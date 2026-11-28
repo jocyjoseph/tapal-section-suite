@@ -48,18 +48,27 @@ const AddressModule = {
   },
 
   updateBadges() {
-    const totalPending = this.queue.length + this.callQueue.filter(c => c.status !== "Completed").length;
+    const pendingCallsCount = this.callQueue.filter(c => c.status !== "Completed").length;
+    const totalPending = this.queue.length + pendingCallsCount;
+
     const navPill = document.getElementById("printCountBadge");
     if (navPill) {
       navPill.textContent = totalPending;
       navPill.classList.toggle("hidden", totalPending === 0);
     }
-    const btnCount = document.getElementById("btnPrintCount");
-    if (btnCount) btnCount.textContent = this.queue.length;
+
+    const queueTabCount = document.getElementById("queueTabCount");
+    if (queueTabCount) queueTabCount.textContent = this.queue.length;
+    const callsTabCount = document.getElementById("callsTabCount");
+    if (callsTabCount) callsTabCount.textContent = this.callQueue.length;
+
+    const dirSelCalls = document.getElementById("dirSelectedCallsCount");
+    if (dirSelCalls) dirSelCalls.textContent = this.selectedDirCodes.size;
+    const dirSelPrint = document.getElementById("dirSelectedPrintCount");
+    if (dirSelPrint) dirSelPrint.textContent = this.selectedDirCodes.size;
+
     const chkCount = document.getElementById("checkedQueueCount");
     if (chkCount) chkCount.textContent = this.checkedQueueKeys.size;
-    const dirSelCount = document.getElementById("dirSelectedCount");
-    if (dirSelCount) dirSelCount.textContent = this.selectedDirCodes.size;
     const chkCalls = document.getElementById("checkedCallsCount");
     if (chkCalls) chkCalls.textContent = this.checkedCallKeys.size;
   },
@@ -191,7 +200,6 @@ const AddressModule = {
         a.Country && a.Country.toLowerCase() !== "india" ? a.Country : ""
       ].filter(Boolean).join(", ");
 
-      // Card-styled phone lines & compact "+ Add" pill
       let contactLinesHTML = "";
       if (cat === "Office") {
         contactLinesHTML = a.Principal_Phone
@@ -212,7 +220,6 @@ const AddressModule = {
         contactLinesHTML = prinLine + clerkLine;
       }
 
-      // Inline Print Stepper Pill: shows "+ Print" when 0, or "[ - | 🖨️ N | + ]" when >= 1
       const printControlHTML = queuedCount > 0
         ? `<div class="print-stepper-pill">
              <button type="button" data-dec-print="${a.Code}" title="Remove 1 copy">−</button>
@@ -254,7 +261,7 @@ const AddressModule = {
   },
 
   // =========================================================
-  // CALLS CAMPAIGN QUEUE (Toggle Add/Remove + Clean Card Phone Style)
+  // CALLS CAMPAIGN QUEUE
   // =========================================================
   toggleInCallQueue(addrObj) {
     const existingIdx = this.callQueue.findIndex(c => String(c.Code) === String(addrObj.Code));
@@ -325,7 +332,7 @@ const AddressModule = {
     const wrap = document.getElementById("callQueueList");
     if (!wrap) return;
     if (!total) {
-      wrap.innerHTML = `<div class="card muted small">No contacts in Calls queue. Select contacts in Directory and tap <strong>+ Calls</strong>.</div>`;
+      wrap.innerHTML = `<div class="card muted small">No contacts in Calls queue. Select contacts in Directory and tap <strong>📞 + Calls</strong>.</div>`;
       return;
     }
 
@@ -360,7 +367,6 @@ const AddressModule = {
       const cardStatusClass = statusClassMap[item.status] || "";
       const statusBadge = statusBadgeMap[item.status] || statusBadgeMap["Pending"];
 
-      // Clean card-aligned phone rows with restored compact green "📞 Call" pill (no bulky rectangles)
       let phoneRowsHTML = "";
       if (cat === "Office") {
         phoneRowsHTML = item.Principal_Phone
@@ -638,7 +644,7 @@ const AddressModule = {
   // =========================================================
   // PRINT QUEUE (+ / - STEPPER) & RECIPIENT DESIGNATION
   // =========================================================
-  addToQueue(addrObj, customDesig = "") {
+  addToQueue(addrObj, customDesig = "", silent = false) {
     const qKey = "Q-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6);
     const entry = {
       ...addrObj,
@@ -648,12 +654,13 @@ const AddressModule = {
     this.queue.push(entry);
     this.checkedQueueKeys.add(qKey);
     this.saveQueueState();
-    this.renderDirectory();
-    this.renderQueue();
+    if (!silent) {
+      this.renderDirectory();
+      this.renderQueue();
+    }
   },
 
   removeOneFromPrintQueue(code) {
-    // Find last added instance of this contact code and remove it
     for (let i = this.queue.length - 1; i >= 0; i--) {
       if (String(this.queue[i].Code) === String(code)) {
         const removed = this.queue[i];
@@ -680,7 +687,7 @@ const AddressModule = {
 
     const wrap = document.getElementById("dispatchQueueList");
     if (!this.queue.length) {
-      wrap.innerHTML = `<div class="card muted small">Print queue is empty. Add contacts from Directory or Add Contact.</div>`;
+      wrap.innerHTML = `<div class="card muted small">Print queue is empty. Select contacts in Directory and tap <strong>🖨️ + Print</strong>.</div>`;
       return;
     }
 
@@ -953,6 +960,7 @@ const AddressModule = {
       this.renderDirectory();
     });
 
+    // Bulk Add Selected Contacts to Calls Tab
     document.getElementById("btnAddSelectedToCalls").addEventListener("click", () => {
       if (!this.selectedDirCodes.size) {
         showToast("Select at least 1 contact first.");
@@ -968,6 +976,27 @@ const AddressModule = {
       this.renderCallQueue();
       this.switchSubView("calls");
       showToast(`Added ${added} contact(s) to Calls ✓`);
+    });
+
+    // Bulk Add Selected Contacts to Print Tab (No longer jumps straight to Print Preview)
+    document.getElementById("btnAddSelectedToPrint").addEventListener("click", () => {
+      if (!this.selectedDirCodes.size) {
+        showToast("Select at least 1 contact first.");
+        return;
+      }
+      let added = 0;
+      this.selectedDirCodes.forEach(code => {
+        const found = AppStore.addresses.find(a => String(a.Code) === String(code));
+        if (found) {
+          this.addToQueue(found, "", true);
+          added++;
+        }
+      });
+      this.selectedDirCodes.clear();
+      this.renderDirectory();
+      this.renderQueue();
+      this.switchSubView("queue");
+      showToast(`Added ${added} contact(s) to Print ✓`);
     });
 
     document.getElementById("view-address").addEventListener("click", (e) => {
@@ -1175,10 +1204,17 @@ const AddressModule = {
       showToast("Print queue cleared");
     });
 
-    const getPrintItems = () => this.queue.length ? this.queue : this.getFilteredAddresses().slice(0, 30);
-    document.getElementById("btnQuickLargeView").addEventListener("click", () => this.openLargeReader(getPrintItems(), 0));
+    // Large View prioritizes checked contacts in Directory, then Print queue, then filtered list
+    const getLargeItems = () => {
+      if (this.selectedDirCodes.size) {
+        return [...this.selectedDirCodes]
+          .map(code => AppStore.addresses.find(a => String(a.Code) === String(code)))
+          .filter(Boolean);
+      }
+      return this.queue.length ? this.queue : this.getFilteredAddresses().slice(0, 30);
+    };
+    document.getElementById("btnQuickLargeView").addEventListener("click", () => this.openLargeReader(getLargeItems(), 0));
     document.getElementById("btnQueueLargeView").addEventListener("click", () => this.openLargeReader(this.queue, 0));
-    document.getElementById("btnQuickPrint").addEventListener("click", () => this.openPrintPreview(getPrintItems()));
     document.getElementById("btnQueuePrint").addEventListener("click", () => this.openPrintPreview(this.queue));
 
     // Add Contact Type Toggle (Office vs Personal ONLY)
