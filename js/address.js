@@ -8,6 +8,7 @@ const AddressModule = {
   checkedCallKeys: new Set(),
   activeCallCtx: null,
   activeMsgCtx: null,
+  pendingMsgChannel: null,
   largeList: [],
   largeIdx: 0,
   largeFontSize: 24,
@@ -72,16 +73,15 @@ const AddressModule = {
     if (subName === "calls") this.renderCallQueue();
   },
 
-  inferCategory(a) {
-    if (a.Category) return a.Category;
-    const name = String(a.School || "").trim().toUpperCase();
-    if (name.startsWith("GVHSS") || name.startsWith("G.V.H.S.S") || name.startsWith("GOVT") || name.includes("GOVERNMENT")) {
-      return "Government";
-    }
-    if (name.includes("VHSS") || name.includes("V.H.S.S") || name.includes("SCHOOL") || name.includes("HSS")) {
-      return "Aided";
-    }
-    return "Office";
+  // Only read actual Category from data — never guess Government vs Aided
+  getCategory(a) {
+    return String(a.Category || "").trim();
+  },
+
+  isSchoolRecord(a) {
+    const cat = this.getCategory(a);
+    if (cat === "Office" || cat === "Personal") return false;
+    return true;
   },
 
   normalizePhonetic(str) {
@@ -113,14 +113,14 @@ const AddressModule = {
       if (this.selectedDistrict !== "ALL" && String(a.District || "").trim() !== this.selectedDistrict) {
         return false;
       }
-      if (this.selectedCategory !== "ALL" && this.inferCategory(a) !== this.selectedCategory) {
+      if (this.selectedCategory !== "ALL" && this.getCategory(a) !== this.selectedCategory) {
         return false;
       }
       if (!rawQuery) return true;
 
       const haystack = [
-        a.Code, a.School, a.Address_Line_1, a.Address_Line_2,
-        a.District, a.PIN, a.Principal_Name, a.Principal_Phone,
+        a.Code, a.School, a.Designation, a.Address_Line_1, a.Address_Line_2,
+        a.District, a.State, a.PIN, a.Country, a.Principal_Name, a.Principal_Phone,
         a.Clerk_Name, a.Clerk_Phone
       ].filter(Boolean).join(" ").toLowerCase();
 
@@ -136,7 +136,7 @@ const AddressModule = {
     const districts = [...new Set((AppStore.addresses || []).map(a => String(a.District || "").trim()).filter(Boolean))]
       .sort((a, b) => a.localeCompare(b));
 
-    sel.innerHTML = `<option value="ALL">District: All</option>` +
+    sel.innerHTML = `<option value="ALL">District</option>` +
       districts.map(d => `<option value="${d}">${d}</option>`).join("");
 
     if (this.selectedDistrict !== "ALL" && districts.includes(this.selectedDistrict)) {
@@ -148,7 +148,9 @@ const AddressModule = {
   },
 
   formatAddressLines(a) {
-    return [a.School, a.Address_Line_1, a.Address_Line_2, a.District, a.PIN ? `PIN: ${a.PIN}` : ""].filter(Boolean);
+    const statePin = [a.State && a.State !== "Kerala" ? a.State : "", a.PIN ? `PIN: ${a.PIN}` : ""].filter(Boolean).join(" - ");
+    const countryLine = a.Country && a.Country.toLowerCase() !== "india" ? a.Country : "";
+    return [a.School, a.Address_Line_1, a.Address_Line_2, a.District, statePin, countryLine].filter(Boolean);
   },
 
   renderDirectory() {
@@ -169,61 +171,63 @@ const AddressModule = {
 
     const wrap = document.getElementById("addressDirectoryList");
     if (!shown.length) {
-      wrap.innerHTML = `<div class="card muted small">No matching contact found. Try another filter or add a new contact.</div>`;
+      wrap.innerHTML = `<div class="card muted small">No matching contact found. Try another filter.</div>`;
       return;
     }
 
     wrap.innerHTML = shown.map(a => {
       const codeStr = String(a.Code);
       const isChecked = this.selectedDirCodes.has(codeStr);
-      const cat = this.inferCategory(a);
-      const catBadge = cat === "Government"
-        ? `<span class="badge online">Govt</span>`
-        : cat === "Aided"
-          ? `<span class="badge" style="background:#fef3c7; color:#92400e;">Aided</span>`
-          : "";
+      const cat = this.getCategory(a);
+      const catBadge = cat ? `<span class="badge offline">${cat}</span>` : "";
 
       const queuedCount = this.queue.filter(q => String(q.Code) === codeStr).length;
       const inCalls = this.callQueue.some(c => String(c.Code) === codeStr);
-      const addrSummary = [a.Address_Line_1, a.Address_Line_2, a.District, a.PIN ? `PIN ${a.PIN}` : ""].filter(Boolean).join(", ");
+      const addrSummary = [
+        a.Address_Line_1, a.Address_Line_2, a.District,
+        a.State && a.State !== "Kerala" ? a.State : "",
+        a.PIN ? `PIN ${a.PIN}` : "",
+        a.Country && a.Country.toLowerCase() !== "india" ? a.Country : ""
+      ].filter(Boolean).join(", ");
 
-      const prinRow = a.Principal_Phone
-        ? `<div class="contact-line-row">
-             <span><strong>Principal:</strong> ${a.Principal_Phone}${a.Principal_Name ? ` (${a.Principal_Name})` : ""}</span>
-             <a href="tel:${a.Principal_Phone}" class="btn-call-pill">📞 Call</a>
-           </div>`
-        : `<div class="contact-line-row">
-             <span class="muted"><strong>Principal:</strong> —</span>
-             <button type="button" class="link-add-phone" data-edit-addr="${a.Code}">+ Add</button>
-           </div>`;
+      // Reverted compact inline phone layout matching surrounding card text size
+      let contactLinesHTML = "";
+      if (cat === "Office") {
+        contactLinesHTML = a.Principal_Phone
+          ? `<div><strong>Office:</strong> <a href="tel:${a.Principal_Phone}" class="phone-link">📞 ${a.Principal_Phone}</a></div>`
+          : `<div><strong>Office:</strong> <span class="muted">—</span> <button type="button" class="link-add-phone" data-edit-addr="${a.Code}">+ Add</button></div>`;
+      } else if (cat === "Personal") {
+        contactLinesHTML = a.Principal_Phone
+          ? `<div><strong>Phone:</strong> <a href="tel:${a.Principal_Phone}" class="phone-link">📞 ${a.Principal_Phone}</a></div>`
+          : `<div><strong>Phone:</strong> <span class="muted">—</span> <button type="button" class="link-add-phone" data-edit-addr="${a.Code}">+ Add</button></div>`;
+      } else {
+        const prinLine = a.Principal_Phone
+          ? `<div><strong>Principal:</strong> <a href="tel:${a.Principal_Phone}" class="phone-link">📞 ${a.Principal_Phone}</a>${a.Principal_Name ? ` (${a.Principal_Name})` : ""}</div>`
+          : `<div><strong>Principal:</strong> <span class="muted">—</span> <button type="button" class="link-add-phone" data-edit-addr="${a.Code}">+ Add</button></div>`;
 
-      const clerkRow = a.Clerk_Phone
-        ? `<div class="contact-line-row">
-             <span><strong>Clerk:</strong> ${a.Clerk_Phone}${a.Clerk_Name ? ` (${a.Clerk_Name})` : ""}</span>
-             <a href="tel:${a.Clerk_Phone}" class="btn-call-pill">📞 Call</a>
-           </div>`
-        : `<div class="contact-line-row">
-             <span class="muted"><strong>Clerk:</strong> —</span>
-             <button type="button" class="link-add-phone" data-edit-addr="${a.Code}">+ Add</button>
-           </div>`;
+        const clerkLine = a.Clerk_Phone
+          ? `<div><strong>Clerk:</strong> <a href="tel:${a.Clerk_Phone}" class="phone-link">📞 ${a.Clerk_Phone}</a>${a.Clerk_Name ? ` (${a.Clerk_Name})` : ""}</div>`
+          : `<div><strong>Clerk:</strong> <span class="muted">—</span> <button type="button" class="link-add-phone" data-edit-addr="${a.Code}">+ Add</button></div>`;
+        contactLinesHTML = prinLine + clerkLine;
+      }
 
       return `
         <div class="history-item ${isChecked ? "checked" : ""}">
           <div class="row-between">
             <label class="row-gap" style="margin:0; cursor:pointer; flex:1; min-width:0;">
               <input type="checkbox" data-dirchk="${codeStr}" ${isChecked ? "checked" : ""} style="width:16px; height:16px; flex-shrink:0;" />
-              ${a.Code ? `<span class="badge primary">${a.Code}</span>` : ""}
+              ${a.Code && !codeStr.startsWith("CUSTOM-") ? `<span class="badge primary">${a.Code}</span>` : ""}
               ${catBadge}
               <strong style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${a.School}</strong>
             </label>
-            <button type="button" class="btn-mini" data-edit-addr="${a.Code}" title="View or Edit Details">✎ Details</button>
+            <button type="button" class="btn-mini" data-edit-addr="${a.Code}" title="View or Edit Contact Details">✎ Details</button>
           </div>
 
+          ${a.Designation ? `<div class="small muted mt-6">Head / To: <strong>${a.Designation}</strong></div>` : ""}
           <div class="small muted mt-6">${addrSummary || "No street line entered"}</div>
 
           <div class="contact-strip">
-            ${prinRow}
-            ${clerkRow}
+            ${contactLinesHTML}
           </div>
 
           <div class="row-between mt-8">
@@ -242,7 +246,7 @@ const AddressModule = {
   },
 
   // =========================================================
-  // CALLS CAMPAIGN QUEUE, OUTCOME LOGGING & PERSONALIZED MESSAGES
+  // CALLS CAMPAIGN QUEUE, EXPLICIT OUTCOME LOGGING & MESSAGES
   // =========================================================
   addToCallQueue(addrObj, silent = false) {
     const existing = this.callQueue.find(c => String(c.Code) === String(addrObj.Code));
@@ -254,7 +258,7 @@ const AddressModule = {
     const entry = {
       ...addrObj,
       _cKey: cKey,
-      status: "Pending", // Pending | Completed | Incomplete | No Response | Not Connected | Other
+      status: "Pending",
       attempts: [],
       messagesSent: 0
     };
@@ -302,7 +306,6 @@ const AddressModule = {
       return;
     }
 
-    // Sort: active/pending first, Completed calls move to the bottom
     const sorted = [...this.callQueue].sort((a, b) => {
       const aDone = a.status === "Completed" ? 1 : 0;
       const bDone = b.status === "Completed" ? 1 : 0;
@@ -313,6 +316,7 @@ const AddressModule = {
       const checked = this.checkedCallKeys.has(item._cKey);
       const attempts = item.attempts || [];
       const lastAttempt = attempts[attempts.length - 1];
+      const cat = this.getCategory(item);
 
       const statusClassMap = {
         "Completed": "status-completed",
@@ -333,14 +337,15 @@ const AddressModule = {
       const cardStatusClass = statusClassMap[item.status] || "";
       const statusBadge = statusBadgeMap[item.status] || statusBadgeMap["Pending"];
 
+      const primaryRole = cat === "Office" ? "Office" : cat === "Personal" ? "Phone" : "Principal";
       const prinBtn = item.Principal_Phone
-        ? `<button type="button" class="btn-call-pill" data-dial-ckey="${item._cKey}" data-dial-role="Principal" data-dial-num="${item.Principal_Phone}" data-dial-name="${item.Principal_Name || "Principal"}">📞 Principal (${item.Principal_Phone})</button>`
+        ? `<button type="button" class="btn-mini accent" data-dial-ckey="${item._cKey}" data-dial-role="${primaryRole}" data-dial-num="${item.Principal_Phone}" data-dial-name="${item.Principal_Name || primaryRole}">📞 ${primaryRole}: ${item.Principal_Phone}</button>`
         : "";
-      const clerkBtn = item.Clerk_Phone
-        ? `<button type="button" class="btn-call-pill" data-dial-ckey="${item._cKey}" data-dial-role="Clerk" data-dial-num="${item.Clerk_Phone}" data-dial-name="${item.Clerk_Name || "Clerk"}">📞 Clerk (${item.Clerk_Phone})</button>`
+      const clerkBtn = (item.Clerk_Phone && cat !== "Office" && cat !== "Personal")
+        ? `<button type="button" class="btn-mini accent" data-dial-ckey="${item._cKey}" data-dial-role="Clerk" data-dial-num="${item.Clerk_Phone}" data-dial-name="${item.Clerk_Name || "Clerk"}">📞 Clerk: ${item.Clerk_Phone}</button>`
         : "";
       const noPhoneNote = (!item.Principal_Phone && !item.Clerk_Phone)
-        ? `<span class="small muted">No phone number saved — <button type="button" class="link-add-phone" data-edit-addr="${item.Code}">+ Add</button></span>`
+        ? `<span class="small muted">No phone number — <button type="button" class="link-add-phone" data-edit-addr="${item.Code}">+ Add</button></span>`
         : "";
 
       return `
@@ -380,6 +385,7 @@ const AddressModule = {
     }).join("");
   },
 
+  // Opens dialer and prompt modal WITHOUT recording an attempt until user explicitly clicks "Save Attempt"
   triggerCallAndLogModal(cKey, role, phoneNum, personName) {
     const item = this.callQueue.find(c => c._cKey === cKey);
     if (!item) return;
@@ -392,7 +398,7 @@ const AddressModule = {
     document.getElementById("logCallTargetInfo").innerHTML = `
       <div>
         <strong>${item.School}</strong>
-        <div class="small muted">${role}${personName && personName !== role ? ` (${personName})` : ""}${phoneNum ? ` • ${phoneNum}` : ""} • Attempt #${(item.attempts || []).length + 1}</div>
+        <div class="small muted">${role}${personName && personName !== role ? ` (${personName})` : ""}${phoneNum ? ` • ${phoneNum}` : ""} • Next: Attempt #${(item.attempts || []).length + 1}</div>
       </div>
     `;
     document.querySelectorAll("#callOutcomeGroup .call-outcome-btn").forEach(b => {
@@ -425,7 +431,7 @@ const AddressModule = {
     this.saveCallQueueState();
     this.renderCallQueue();
     document.getElementById("logCallModal").classList.add("hidden");
-    showToast(`Attempt #${item.attempts.length} logged (${outcome})`);
+    showToast(`Attempt #${item.attempts.length} saved (${outcome})`);
 
     if (openMessageAfter) {
       this.openMessageModal(cKey);
@@ -433,16 +439,44 @@ const AddressModule = {
     this.activeCallCtx = null;
   },
 
+  // Follow-Up Message Modal with Principal / Clerk Choice
   openMessageModal(cKey) {
     const item = this.callQueue.find(c => c._cKey === cKey);
     if (!item) return;
 
-    const defaultName = item.Principal_Name || (item.Principal_Phone ? "Sir/Madam" : (item.Clerk_Name || "Sir/Madam"));
-    const defaultPhone = item.Principal_Phone || item.Clerk_Phone || "";
+    const cat = this.getCategory(item);
+    const primaryRole = cat === "Office" ? "Office" : cat === "Personal" ? "Phone" : "Principal";
+    const options = [];
+    if (item.Principal_Phone) {
+      options.push({
+        role: primaryRole,
+        name: item.Principal_Name || primaryRole,
+        phone: item.Principal_Phone
+      });
+    }
+    if (item.Clerk_Phone && cat !== "Office" && cat !== "Personal") {
+      options.push({
+        role: "Clerk",
+        name: item.Clerk_Name || "Clerk",
+        phone: item.Clerk_Phone
+      });
+    }
 
-    this.activeMsgCtx = { cKey, phone: defaultPhone };
-    document.getElementById("msgRecipientBanner").textContent = `${item.School}${defaultPhone ? ` • ${defaultPhone}` : " (No phone number)"}`;
-    document.getElementById("msgVarName").value = defaultName;
+    const defaultOpt = options[0] || { role: "Contact", name: item.Principal_Name || "Sir/Madam", phone: "" };
+    this.activeMsgCtx = { cKey, options };
+
+    document.getElementById("msgRecipientBanner").textContent = item.School;
+    const selectorWrap = document.getElementById("msgRecipientSelector");
+    if (options.length) {
+      selectorWrap.innerHTML = options.map((opt, idx) =>
+        `<button type="button" class="pill-btn ${idx === 0 ? "selected" : ""}" data-msg-opt-idx="${idx}">${opt.role}: ${opt.phone}${opt.name !== opt.role ? ` (${opt.name})` : ""}</button>`
+      ).join("");
+    } else {
+      selectorWrap.innerHTML = `<span class="small muted">No saved phone numbers — enter number below:</span>`;
+    }
+
+    document.getElementById("msgTargetPhone").value = defaultOpt.phone;
+    document.getElementById("msgVarName").value = defaultOpt.name;
     document.getElementById("msgVarAction").value = localStorage.getItem("tapal_msg_action") || "inform";
     document.getElementById("msgVarDept").value = localStorage.getItem("tapal_msg_dept") || "Directorate of General Education (VHSE Wing)";
     document.getElementById("msgVarMatter").value = localStorage.getItem("tapal_msg_matter") || "";
@@ -451,6 +485,10 @@ const AddressModule = {
 
     const needsDt = ["at", "after", "between"].includes(document.getElementById("msgVarTimingPreset").value);
     document.getElementById("msgVarDateTime").classList.toggle("hidden", !needsDt);
+
+    document.getElementById("msgConfirmSentBox").classList.add("hidden");
+    document.getElementById("msgSendButtonsRow").classList.remove("hidden");
+    this.pendingMsgChannel = null;
 
     this.buildMessagePreview();
     document.getElementById("callMessageModal").classList.remove("hidden");
@@ -478,10 +516,9 @@ const AddressModule = {
       `Dear ${name}, this is from ${dept}. We tried to call you to ${action} about ${matter}. Please call me back ${timingPhrase}.`;
   },
 
-  sendFollowUpMessage(channel) {
+  launchFollowUpMessage(channel) {
     if (!this.activeMsgCtx) return;
-    const { cKey, phone } = this.activeMsgCtx;
-    const item = this.callQueue.find(c => c._cKey === cKey);
+    const phone = document.getElementById("msgTargetPhone").value.trim();
     const text = document.getElementById("msgFinalPreview").value.trim();
     if (!text) {
       showToast("Message cannot be empty.");
@@ -490,25 +527,16 @@ const AddressModule = {
 
     const digits = String(phone || "").replace(/\D/g, "");
     if (!digits) {
-      showToast("No phone number saved for this contact.");
+      showToast("Enter or select a valid phone number.");
+      document.getElementById("msgTargetPhone").focus();
       return;
     }
 
-    if (item) {
-      item.messagesSent = (item.messagesSent || 0) + 1;
-      if (!item.attempts) item.attempts = [];
-      item.attempts.push({
-        dt: DateTimeHelper.nowLocalISO(),
-        role: channel,
-        phone,
-        outcome: `Message Sent (${channel})`,
-        notes: text.slice(0, 60) + (text.length > 60 ? "..." : "")
-      });
-      this.saveCallQueueState();
-      this.renderCallQueue();
-    }
+    this.pendingMsgChannel = channel;
+    document.getElementById("msgConfirmSentText").textContent = `Did you send the ${channel} message to ${phone}?`;
+    document.getElementById("msgSendButtonsRow").classList.add("hidden");
+    document.getElementById("msgConfirmSentBox").classList.remove("hidden");
 
-    document.getElementById("callMessageModal").classList.add("hidden");
     const encoded = encodeURIComponent(text);
     if (channel === "WhatsApp") {
       const waNum = digits.length === 10 ? `91${digits}` : digits;
@@ -516,6 +544,32 @@ const AddressModule = {
     } else {
       window.location.href = `sms:${digits}?body=${encoded}`;
     }
+  },
+
+  confirmMessageSentLog() {
+    if (!this.activeMsgCtx || !this.pendingMsgChannel) return;
+    const { cKey } = this.activeMsgCtx;
+    const item = this.callQueue.find(c => c._cKey === cKey);
+    const phone = document.getElementById("msgTargetPhone").value.trim();
+    const text = document.getElementById("msgFinalPreview").value.trim();
+
+    if (item) {
+      item.messagesSent = (item.messagesSent || 0) + 1;
+      if (!item.attempts) item.attempts = [];
+      item.attempts.push({
+        dt: DateTimeHelper.nowLocalISO(),
+        role: this.pendingMsgChannel,
+        phone,
+        outcome: `${this.pendingMsgChannel} Sent`,
+        notes: text.slice(0, 60) + (text.length > 60 ? "..." : "")
+      });
+      this.saveCallQueueState();
+      this.renderCallQueue();
+      showToast(`${this.pendingMsgChannel} message logged ✓`);
+    }
+
+    this.pendingMsgChannel = null;
+    document.getElementById("callMessageModal").classList.add("hidden");
   },
 
   openCallReportModal() {
@@ -561,7 +615,7 @@ const AddressModule = {
     const entry = {
       ...addrObj,
       _qKey: qKey,
-      Recipient_Designation: customDesig || ""
+      Recipient_Designation: customDesig || addrObj.Designation || ""
     };
     this.queue.push(entry);
     this.checkedQueueKeys.add(qKey);
@@ -603,28 +657,43 @@ const AddressModule = {
           </div>
           <div class="row-gap mt-8">
             <span class="small muted" style="min-width:34px;">To:</span>
-            <input type="text" class="q-desig-input" data-qdesig="${item._qKey}" value="${item.Recipient_Designation || ""}" placeholder="No designation (prints School/Office name first)" />
+            <input type="text" class="q-desig-input" data-qdesig="${item._qKey}" value="${item.Recipient_Designation || ""}" placeholder="No designation (prints Name/Office first)" />
           </div>
         </div>`;
     }).join("");
   },
 
+  // =========================================================
+  // EDIT CONTACT MODAL (Strictly Locks School Code, Name & Category)
+  // =========================================================
   openEditAddressModal(code) {
     const addr = AppStore.addresses.find(a => String(a.Code) === String(code));
     if (!addr) return;
     this.editingAddrCode = code;
+    const cat = this.getCategory(addr);
+    const isSchool = this.isSchoolRecord(addr);
 
     document.getElementById("edCode").value = addr.Code || "";
-    document.getElementById("edCategory").value = this.inferCategory(addr);
+    document.getElementById("edCategory").value = cat || "School";
     document.getElementById("edSchool").value = addr.School || "";
+    document.getElementById("edHeadDesig").value = addr.Designation || "";
     document.getElementById("edLine1").value = addr.Address_Line_1 || "";
     document.getElementById("edLine2").value = addr.Address_Line_2 || "";
     document.getElementById("edDistrict").value = addr.District || "";
     document.getElementById("edPin").value = addr.PIN || "";
+    document.getElementById("edState").value = addr.State || "Kerala";
+    document.getElementById("edCountry").value = addr.Country || "India";
     document.getElementById("edPrinName").value = addr.Principal_Name || "";
     document.getElementById("edPrinPhone").value = addr.Principal_Phone || "";
     document.getElementById("edClerkName").value = addr.Clerk_Name || "";
     document.getElementById("edClerkPhone").value = addr.Clerk_Phone || "";
+
+    // Adapt labels for School vs Office vs Personal
+    document.getElementById("lblEdSchool").textContent = isSchool ? "School Name (Locked)" : "Name / Office";
+    document.getElementById("edHeadDesigGroup").classList.toggle("hidden", isSchool);
+    document.getElementById("edClerkRow").classList.toggle("hidden", cat === "Office" || cat === "Personal");
+    document.getElementById("lblEdPrinName").closest(".form-group").classList.toggle("hidden", cat === "Office" || cat === "Personal");
+    document.getElementById("lblEdPrinPhone").textContent = cat === "Office" ? "Office Phone" : cat === "Personal" ? "Phone Number" : "Principal Phone";
 
     this.setEditFieldsDisabled(true);
     document.getElementById("addrLockBanner").classList.remove("hidden");
@@ -634,7 +703,15 @@ const AddressModule = {
   },
 
   setEditFieldsDisabled(disabled) {
-    ["edCategory", "edSchool", "edLine1", "edLine2", "edDistrict", "edPin", "edPrinName", "edPrinPhone", "edClerkName", "edClerkPhone"].forEach(id => {
+    const orig = AppStore.addresses.find(a => String(a.Code) === String(this.editingAddrCode));
+    const isSchool = orig ? this.isSchoolRecord(orig) : true;
+
+    // Code and Category are ALWAYS locked; School Name is also locked for schools
+    document.getElementById("edCode").disabled = true;
+    document.getElementById("edCategory").disabled = true;
+    document.getElementById("edSchool").disabled = isSchool ? true : disabled;
+
+    ["edHeadDesig", "edLine1", "edLine2", "edDistrict", "edPin", "edState", "edCountry", "edPrinName", "edPrinPhone", "edClerkName", "edClerkPhone"].forEach(id => {
       document.getElementById(id).disabled = disabled;
     });
   },
@@ -645,12 +722,14 @@ const AddressModule = {
 
     const updated = {
       ...orig,
-      Category: document.getElementById("edCategory").value,
       School: document.getElementById("edSchool").value.trim(),
+      Designation: document.getElementById("edHeadDesig").value.trim(),
       Address_Line_1: document.getElementById("edLine1").value.trim(),
       Address_Line_2: document.getElementById("edLine2").value.trim(),
       District: document.getElementById("edDistrict").value.trim(),
       PIN: document.getElementById("edPin").value.trim(),
+      State: document.getElementById("edState").value.trim(),
+      Country: document.getElementById("edCountry").value.trim(),
       Principal_Name: document.getElementById("edPrinName").value.trim(),
       Principal_Phone: document.getElementById("edPrinPhone").value.trim(),
       Clerk_Name: document.getElementById("edClerkName").value.trim(),
@@ -658,23 +737,24 @@ const AddressModule = {
     };
 
     const fieldLabels = {
-      Category: "Category",
       School: "Name",
+      Designation: "Head / Designation",
       Address_Line_1: "Address Line 1",
       Address_Line_2: "Address Line 2",
-      District: "District",
+      District: "District / City",
       PIN: "PIN",
+      State: "State",
+      Country: "Country",
       Principal_Name: "Principal Name",
-      Principal_Phone: "Principal Phone",
+      Principal_Phone: "Phone / Principal Phone",
       Clerk_Name: "Clerk Name",
       Clerk_Phone: "Clerk Phone"
     };
 
     const diffs = [];
     Object.keys(fieldLabels).forEach(k => {
-      const oldVal = k === "Category" ? this.inferCategory(orig) : String(orig[k] || "");
-      if (oldVal !== String(updated[k] || "")) {
-        diffs.push(`<div><strong>${fieldLabels[k]}:</strong> "${oldVal || "empty"}" → <strong>"${updated[k] || "empty"}"</strong></div>`);
+      if (String(orig[k] || "") !== String(updated[k] || "")) {
+        diffs.push(`<div><strong>${fieldLabels[k]}:</strong> "${orig[k] || "empty"}" → <strong>"${updated[k] || "empty"}"</strong></div>`);
       }
     });
 
@@ -735,8 +815,9 @@ const AddressModule = {
     const body = document.getElementById("largeReaderBody");
     body.style.fontSize = `${this.largeFontSize}px`;
 
+    const desig = item.Recipient_Designation || item.Designation || "";
     const lines = [
-      item.Recipient_Designation ? `To: ${item.Recipient_Designation}` : "",
+      desig ? `To: ${desig}` : "",
       ...this.formatAddressLines(item)
     ].filter(Boolean);
 
@@ -771,11 +852,13 @@ const AddressModule = {
 
     this.largeList.forEach(item => {
       const lines = this.formatAddressLines(item);
+      const desig = item.Recipient_Designation || item.Designation || "";
+      const isCustomCode = String(item.Code || "").startsWith("CUSTOM-");
       slots.push(`
         <div class="sticker-cell">
           ${topTag ? `<div class="sticker-tag">${topTag}</div>` : ""}
-          ${showCode && item.Code ? `<div class="sticker-code">Code: ${item.Code}</div>` : ""}
-          ${item.Recipient_Designation ? `<div class="sticker-desig">To: ${item.Recipient_Designation}</div>` : ""}
+          ${showCode && item.Code && !isCustomCode ? `<div class="sticker-code">Code: ${item.Code}</div>` : ""}
+          ${desig ? `<div class="sticker-desig">To: ${desig}</div>` : ""}
           <div class="sticker-body">
             ${lines.map((l, idx) => `<div class="${idx === 0 ? "sticker-school" : ""}">${l}</div>`).join("")}
           </div>
@@ -937,18 +1020,35 @@ const AddressModule = {
       showToast("Cleared completed calls");
     });
 
-    // Log Call Modal Listeners
+    // Log Call Modal Listeners (Cancelling discards without counting an attempt)
     document.querySelectorAll("#callOutcomeGroup .call-outcome-btn").forEach(btn => {
       btn.addEventListener("click", () => {
         document.querySelectorAll("#callOutcomeGroup .call-outcome-btn").forEach(b => b.classList.remove("selected"));
         btn.classList.add("selected");
       });
     });
-    document.getElementById("btnCloseLogCallModal").addEventListener("click", () => document.getElementById("logCallModal").classList.add("hidden"));
+    document.getElementById("btnCloseLogCallModal").addEventListener("click", () => {
+      this.activeCallCtx = null;
+      document.getElementById("logCallModal").classList.add("hidden");
+    });
     document.getElementById("btnSaveCallAttempt").addEventListener("click", () => this.saveCallAttempt(false));
     document.getElementById("btnSaveAndDraftMsg").addEventListener("click", () => this.saveCallAttempt(true));
 
-    // Message Modal Listeners
+    // Message Modal Recipient Selector & Listeners
+    document.getElementById("msgRecipientSelector").addEventListener("click", (e) => {
+      if (e.target.dataset.msgOptIdx !== undefined && this.activeMsgCtx) {
+        const idx = parseInt(e.target.dataset.msgOptIdx, 10);
+        const opt = this.activeMsgCtx.options[idx];
+        if (opt) {
+          document.querySelectorAll("#msgRecipientSelector .pill-btn").forEach(b => b.classList.remove("selected"));
+          e.target.classList.add("selected");
+          document.getElementById("msgTargetPhone").value = opt.phone;
+          document.getElementById("msgVarName").value = opt.name;
+          this.buildMessagePreview();
+        }
+      }
+    });
+
     ["msgVarName", "msgVarAction", "msgVarDept", "msgVarMatter", "msgVarDateTime"].forEach(id => {
       document.getElementById(id).addEventListener("input", () => this.buildMessagePreview());
       document.getElementById(id).addEventListener("change", () => this.buildMessagePreview());
@@ -959,9 +1059,18 @@ const AddressModule = {
       this.buildMessagePreview();
     });
     document.getElementById("btnResetMsgTemplate").addEventListener("click", () => this.buildMessagePreview());
-    document.getElementById("btnCloseCallMsgModal").addEventListener("click", () => document.getElementById("callMessageModal").classList.add("hidden"));
-    document.getElementById("btnSendCallWhatsApp").addEventListener("click", () => this.sendFollowUpMessage("WhatsApp"));
-    document.getElementById("btnSendCallSMS").addEventListener("click", () => this.sendFollowUpMessage("SMS"));
+    document.getElementById("btnCloseCallMsgModal").addEventListener("click", () => {
+      this.pendingMsgChannel = null;
+      document.getElementById("callMessageModal").classList.add("hidden");
+    });
+    document.getElementById("btnSendCallWhatsApp").addEventListener("click", () => this.launchFollowUpMessage("WhatsApp"));
+    document.getElementById("btnSendCallSMS").addEventListener("click", () => this.launchFollowUpMessage("SMS"));
+    document.getElementById("btnConfirmMsgSentYes").addEventListener("click", () => this.confirmMessageSentLog());
+    document.getElementById("btnConfirmMsgSentNo").addEventListener("click", () => {
+      this.pendingMsgChannel = null;
+      document.getElementById("msgConfirmSentBox").classList.add("hidden");
+      document.getElementById("msgSendButtonsRow").classList.remove("hidden");
+    });
 
     // Call Report Modal Listeners
     document.getElementById("btnOpenCallReportModal").addEventListener("click", () => this.openCallReportModal());
@@ -1028,27 +1137,40 @@ const AddressModule = {
     document.getElementById("btnQuickPrint").addEventListener("click", () => this.openPrintPreview(getPrintItems()));
     document.getElementById("btnQueuePrint").addEventListener("click", () => this.openPrintPreview(this.queue));
 
-    const saveNewContact = async (permanent) => {
-      const school = document.getElementById("newAddrSchool").value.trim();
-      if (!school) {
-        showToast("Enter Name / Office / Institution.");
+    // Revamped Add Contact Type Toggle (Office vs Personal ONLY)
+    document.querySelectorAll("#newContactTypeGroup button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#newContactTypeGroup button").forEach(b => b.classList.remove("selected"));
+        btn.classList.add("selected");
+        const isOffice = btn.dataset.ctype === "Office";
+        document.getElementById("addOfficeFormCard").classList.toggle("hidden", !isOffice);
+        document.getElementById("addPersonalFormCard").classList.toggle("hidden", isOffice);
+      });
+    });
+
+    const saveOfficeContact = async (permanent) => {
+      const name = document.getElementById("newOffName").value.trim();
+      if (!name) {
+        showToast("Enter Office / Institution Name.");
         return;
       }
-      const code = document.getElementById("newAddrCode").value.trim() || ("CUSTOM-" + Date.now().toString().slice(-5));
+      const headDesig = document.getElementById("newOffHeadDesig").value.trim();
       const newObj = {
         District_Sl: "",
-        Code: code,
-        Category: document.getElementById("newAddrCategory").value,
-        School: school,
-        Address_Line_1: document.getElementById("newAddrLine1").value.trim(),
-        Address_Line_2: document.getElementById("newAddrLine2").value.trim(),
-        District: document.getElementById("newAddrDistrict").value.trim(),
-        PIN: document.getElementById("newAddrPin").value.trim(),
-        Designation: "",
-        Principal_Name: document.getElementById("newAddrPrinName").value.trim(),
-        Principal_Phone: document.getElementById("newAddrPrinPhone").value.trim(),
-        Clerk_Name: document.getElementById("newAddrClerkName").value.trim(),
-        Clerk_Phone: document.getElementById("newAddrClerkPhone").value.trim()
+        Code: "CUSTOM-OFF-" + Date.now().toString().slice(-5),
+        Category: "Office",
+        School: name,
+        Designation: headDesig,
+        Address_Line_1: document.getElementById("newOffLine1").value.trim(),
+        Address_Line_2: document.getElementById("newOffLine2").value.trim(),
+        District: document.getElementById("newOffDistrict").value.trim(),
+        State: document.getElementById("newOffState").value.trim() || "Kerala",
+        PIN: document.getElementById("newOffPin").value.trim(),
+        Country: document.getElementById("newOffCountry").value.trim() || "India",
+        Principal_Name: "",
+        Principal_Phone: document.getElementById("newOffPhone").value.trim(),
+        Clerk_Name: "",
+        Clerk_Phone: ""
       };
 
       if (permanent) {
@@ -1056,17 +1178,62 @@ const AddressModule = {
         await AppStore.pushAction("saveAddress", newObj);
       }
 
-      this.addToQueue(newObj);
-      ["newAddrCode", "newAddrSchool", "newAddrLine1", "newAddrLine2", "newAddrDistrict", "newAddrPin", "newAddrPrinName", "newAddrPrinPhone", "newAddrClerkName", "newAddrClerkPhone"].forEach(id => {
+      this.addToQueue(newObj, headDesig);
+      ["newOffName", "newOffHeadDesig", "newOffLine1", "newOffLine2", "newOffDistrict", "newOffPin", "newOffPhone"].forEach(id => {
         document.getElementById(id).value = "";
       });
+      document.getElementById("newOffState").value = "Kerala";
+      document.getElementById("newOffCountry").value = "India";
       this.renderDistrictFilters();
       this.switchSubView("queue");
-      showToast(permanent ? "Saved & added to Print ✓" : "Added to today's Print queue");
+      showToast(permanent ? "Office saved & added to Print ✓" : "Office added to today's Print");
     };
 
-    document.getElementById("btnSaveNewAddrPerm").addEventListener("click", () => saveNewContact(true));
-    document.getElementById("btnSaveNewAddrTemp").addEventListener("click", () => saveNewContact(false));
+    const savePersonalContact = async (permanent) => {
+      const name = document.getElementById("newPerName").value.trim();
+      if (!name) {
+        showToast("Enter Full Name.");
+        return;
+      }
+      const desig = document.getElementById("newPerDesig").value.trim();
+      const newObj = {
+        District_Sl: "",
+        Code: "CUSTOM-PER-" + Date.now().toString().slice(-5),
+        Category: "Personal",
+        School: name,
+        Designation: desig,
+        Address_Line_1: document.getElementById("newPerLine1").value.trim(),
+        Address_Line_2: document.getElementById("newPerLine2").value.trim(),
+        District: document.getElementById("newPerDistrict").value.trim(),
+        State: document.getElementById("newPerState").value.trim() || "Kerala",
+        PIN: document.getElementById("newPerPin").value.trim(),
+        Country: document.getElementById("newPerCountry").value.trim() || "India",
+        Principal_Name: "",
+        Principal_Phone: document.getElementById("newPerPhone").value.trim(),
+        Clerk_Name: "",
+        Clerk_Phone: ""
+      };
+
+      if (permanent) {
+        AppStore.addresses.unshift(newObj);
+        await AppStore.pushAction("saveAddress", newObj);
+      }
+
+      this.addToQueue(newObj, desig);
+      ["newPerName", "newPerDesig", "newPerLine1", "newPerLine2", "newPerDistrict", "newPerPin", "newPerPhone"].forEach(id => {
+        document.getElementById(id).value = "";
+      });
+      document.getElementById("newPerState").value = "Kerala";
+      document.getElementById("newPerCountry").value = "India";
+      this.renderDistrictFilters();
+      this.switchSubView("queue");
+      showToast(permanent ? "Contact saved & added to Print ✓" : "Contact added to today's Print");
+    };
+
+    document.getElementById("btnSaveOfficePerm").addEventListener("click", () => saveOfficeContact(true));
+    document.getElementById("btnSaveOfficeTemp").addEventListener("click", () => saveOfficeContact(false));
+    document.getElementById("btnSavePersonalPerm").addEventListener("click", () => savePersonalContact(true));
+    document.getElementById("btnSavePersonalTemp").addEventListener("click", () => savePersonalContact(false));
 
     document.getElementById("btnCloseEditAddrModal").addEventListener("click", () => document.getElementById("editAddressModal").classList.add("hidden"));
     document.getElementById("btnUnlockAddrEdit").addEventListener("click", () => {
