@@ -619,3 +619,108 @@ input[type="text"], input[type="number"], input[type="datetime-local"], input[ty
   font-size: 11.5px;
   color: #991b1b;
 }
+
+/* ========================================================= */
+/* v21 REFINEMENTS: VIEWPORT-LOCKED TOP & PILL STEPPERS      */
+/* ========================================================= */
+
+html, body {
+  height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.app-header,
+.module-nav {
+  flex-shrink: 0;
+}
+
+.module-view {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: 0;
+}
+
+.module-view.hidden,
+.psub-panel.hidden,
+.dsub-panel.hidden,
+.asub-panel.hidden {
+  display: none !important;
+}
+
+.sub-nav-bar {
+  flex-shrink: 0;
+}
+
+.psub-panel,
+.dsub-panel,
+.asub-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.frozen-top-zone {
+  flex-shrink: 0;
+}
+
+.scroll-list-zone {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 24px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.scroll-form-zone {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-bottom: 24px;
+  -webkit-overflow-scrolling: touch;
+}
+
+.btn-add-phone-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #f8fafc;
+  color: #0f4c81;
+  border: 1px solid #cbd5e1;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.print-stepper-pill {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid #0f4c81;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #eff6ff;
+}
+
+.print-stepper-pill button {
+  border: none;
+  background: transparent;
+  color: #0f4c81;
+  font-weight: 800;
+  font-size: 12px;
+  padding: 3px 7px;
+  cursor: pointer;
+}
+
+.print-stepper-pill span {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #0f4c81;
+  padding: 0 4px;
+}
