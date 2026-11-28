@@ -332,7 +332,6 @@
       <button type="button" class="sub-nav-btn" data-dsub="history"><span>Reported</span></button>
     </div>
 
-    <!-- SCHEDULING TAB (Freezes at sub-nav-bar; form scrolls smoothly below) -->
     <div id="dsub-entry" class="dsub-panel">
       <div class="scroll-form-zone">
         <div class="row-between mb-8">
@@ -826,21 +825,20 @@
   </main>
 
   <!-- ===================================================================== -->
-  <!-- MODULE 3: CONTACTS (Directory | Print | Calls | Add Contact)          -->
+  <!-- MODULE 3: CONTACTS (Directory | Print (N) | Calls (N) | Add Contact)  -->
   <!-- ===================================================================== -->
   <main id="view-address" class="container module-view hidden no-print">
-    <!-- Sub-Navigation Bar (Frozen) -->
+    <!-- Sub-Navigation Bar (Frozen with Live Queue Counters) -->
     <div class="sub-nav-bar" style="grid-template-columns: repeat(4, 1fr);">
       <button type="button" class="sub-nav-btn active" data-asub="search"><span>Directory</span></button>
-      <button type="button" class="sub-nav-btn" data-asub="queue"><span>Print</span></button>
-      <button type="button" class="sub-nav-btn" data-asub="calls"><span>Calls</span></button>
+      <button type="button" class="sub-nav-btn" data-asub="queue"><span>Print (<span id="queueTabCount">0</span>)</span></button>
+      <button type="button" class="sub-nav-btn" data-asub="calls"><span>Calls (<span id="callsTabCount">0</span>)</span></button>
       <button type="button" class="sub-nav-btn" data-asub="add"><span>Add Contact</span></button>
     </div>
 
-    <!-- DIRECTORY TAB (Frozen down to Search/Filter + Action Toolbar) -->
+    <!-- DIRECTORY TAB (Frozen down to Search/Filter + Unified Bulk Action Toolbar) -->
     <div id="asub-search" class="asub-panel">
       <div class="frozen-top-zone">
-        <!-- Single-Row Search & Filters -->
         <section class="card" style="padding:8px 10px; margin-bottom:8px;">
           <div class="row-gap" style="gap:6px;">
             <input type="text" id="addrSearchInput" placeholder="Search..." autocomplete="off" style="flex:1.7; min-width:0;" />
@@ -858,16 +856,16 @@
           </div>
         </section>
 
-        <!-- Action Toolbar -->
-        <div class="row-between pb-8" style="flex-wrap:wrap; gap:6px; padding-bottom:8px; border-bottom:1px solid #cbd5e1; margin-bottom:8px;">
+        <!-- Unified Bulk Action Toolbar -->
+        <div class="row-between" style="flex-wrap:wrap; gap:6px; padding-bottom:8px; border-bottom:1px solid #cbd5e1; margin-bottom:8px;">
           <label class="row-gap" style="margin:0; cursor:pointer;">
             <input type="checkbox" id="chkSelectAllDir" style="width:16px; height:16px;" />
             <span class="micro-label" style="margin:0;" id="addrResultCountLabel">All (0)</span>
           </label>
           <div class="row-gap" style="gap:5px;">
-            <button type="button" id="btnAddSelectedToCalls" class="btn-mini accent">📞 + Calls (<span id="dirSelectedCount">0</span>)</button>
+            <button type="button" id="btnAddSelectedToCalls" class="btn-mini accent">📞 + Calls (<span id="dirSelectedCallsCount">0</span>)</button>
+            <button type="button" id="btnAddSelectedToPrint" class="btn-mini accent">🖨️ + Print (<span id="dirSelectedPrintCount">0</span>)</button>
             <button type="button" id="btnQuickLargeView" class="btn-mini">👁️ Large</button>
-            <button type="button" id="btnQuickPrint" class="btn-mini">🖨️ Print (<span id="btnPrintCount">0</span>)</button>
           </div>
         </div>
       </div>
@@ -876,7 +874,7 @@
       <div class="scroll-list-zone" id="addressDirectoryList"></div>
     </div>
 
-    <!-- PRINT TAB (Frozen down to Clear Print / Large Font / Print Labels) -->
+    <!-- PRINT TAB -->
     <div id="asub-queue" class="asub-panel hidden">
       <div class="frozen-top-zone">
         <section class="card" style="margin-bottom:8px;">
@@ -906,7 +904,7 @@
       <div class="scroll-list-zone" id="dispatchQueueList"></div>
     </div>
 
-    <!-- CALLS CAMPAIGN TAB (Frozen down to All / Remove Selected / Clear Completed) -->
+    <!-- CALLS CAMPAIGN TAB -->
     <div id="asub-calls" class="asub-panel hidden">
       <div class="frozen-top-zone">
         <section class="card" style="padding:10px 12px; margin-bottom:8px;">
@@ -932,7 +930,7 @@
       <div class="scroll-list-zone" id="callQueueList"></div>
     </div>
 
-    <!-- ADD CONTACT TAB (Frozen at Sub-Nav Bar; Form Scrolls Smoothly Below) -->
+    <!-- ADD CONTACT TAB -->
     <div id="asub-add" class="asub-panel hidden">
       <div class="scroll-form-zone">
         <div class="dir-hint-banner">
