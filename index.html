@@ -824,33 +824,40 @@
 
     <!-- DIRECTORY TAB -->
     <div id="asub-search" class="asub-panel">
-      <section class="card">
-        <div class="row-gap">
-          <input type="text" id="addrSearchInput" placeholder="Name, Code, Place, PIN..." autocomplete="off" style="flex:1.5;" />
-          <button type="button" id="btnClearAddrSearch" class="btn btn-secondary btn-sm">×</button>
-        </div>
-        <div class="row-gap mt-8">
-          <select id="addrDistrictSelect" style="flex:1;">
-            <option value="ALL">District: All</option>
+      <div class="dir-hint-banner">
+        💡 Spot an outdated phone number or address? Tap <strong>✎ Details</strong> on any card to keep our directory accurate.
+      </div>
+
+      <!-- Single-Row Search & Filters -->
+      <section class="card" style="padding:8px 10px;">
+        <div class="row-gap" style="gap:6px;">
+          <input type="text" id="addrSearchInput" placeholder="Search..." autocomplete="off" style="flex:1.7; min-width:0;" />
+          <select id="addrDistrictSelect" style="flex:1; min-width:0;">
+            <option value="ALL">District</option>
           </select>
-          <select id="addrCategorySelect" style="flex:1;">
-            <option value="ALL">Category: All</option>
+          <select id="addrCategorySelect" style="flex:1; min-width:0;">
+            <option value="ALL">Category</option>
             <option value="Government">Government</option>
             <option value="Aided">Aided</option>
-            <option value="Office">Office / Other</option>
+            <option value="Office">Office</option>
+            <option value="Personal">Personal</option>
           </select>
+          <button type="button" id="btnClearAddrSearch" class="btn btn-secondary btn-sm" style="padding:6px 8px;">×</button>
         </div>
       </section>
 
-      <div class="row-between mb-8" style="flex-wrap:wrap; gap:6px;">
-        <label class="row-gap" style="margin:0; cursor:pointer;">
-          <input type="checkbox" id="chkSelectAllDir" style="width:16px; height:16px;" />
-          <span class="micro-label" style="margin:0;" id="addrResultCountLabel">All (0)</span>
-        </label>
-        <div class="row-gap">
-          <button type="button" id="btnAddSelectedToCalls" class="btn-mini accent">📞 + Calls (<span id="dirSelectedCount">0</span>)</button>
-          <button type="button" id="btnQuickLargeView" class="btn-mini">👁️ Large</button>
-          <button type="button" id="btnQuickPrint" class="btn-mini">🖨️ Print (<span id="btnPrintCount">0</span>)</button>
+      <!-- Sticky Top Toolbar -->
+      <div class="sticky-dir-bar">
+        <div class="row-between" style="flex-wrap:wrap; gap:6px;">
+          <label class="row-gap" style="margin:0; cursor:pointer;">
+            <input type="checkbox" id="chkSelectAllDir" style="width:16px; height:16px;" />
+            <span class="micro-label" style="margin:0;" id="addrResultCountLabel">All (0)</span>
+          </label>
+          <div class="row-gap" style="gap:5px;">
+            <button type="button" id="btnAddSelectedToCalls" class="btn-mini accent">📞 + Calls (<span id="dirSelectedCount">0</span>)</button>
+            <button type="button" id="btnQuickLargeView" class="btn-mini">👁️ Large</button>
+            <button type="button" id="btnQuickPrint" class="btn-mini">🖨️ Print (<span id="btnPrintCount">0</span>)</button>
+          </div>
         </div>
       </div>
 
@@ -909,69 +916,115 @@
       <div id="callQueueList"></div>
     </div>
 
-    <!-- ADD CONTACT TAB -->
+    <!-- REVAMPED ADD CONTACT TAB (Office & Personal ONLY — Zero School Creation) -->
     <div id="asub-add" class="asub-panel hidden">
-      <section class="card">
-        <div class="micro-label">New Contact Details</div>
+      <div class="dir-hint-banner">
+        <strong>Note:</strong> All schools are already listed in the Directory. To update a school's phone number or address, open <strong>Directory → ✎ Details</strong>. Use this form only for external Offices or Personal contacts.
+      </div>
+
+      <section class="card" style="padding:10px 12px;">
+        <div class="micro-label">Contact Type</div>
+        <div class="toggle-row" id="newContactTypeGroup">
+          <button type="button" class="toggle-btn selected" data-ctype="Office">🏢 Office / Institution</button>
+          <button type="button" class="toggle-btn" data-ctype="Personal">👤 Personal / Individual</button>
+        </div>
+      </section>
+
+      <!-- OFFICE / INSTITUTION FORM -->
+      <section class="card" id="addOfficeFormCard">
+        <div class="micro-label">Office / Institution Details</div>
+        <div class="form-group" style="margin-top:0;">
+          <label>Office / Institution Name *</label>
+          <input type="text" id="newOffName" placeholder="e.g. Commissioner for Entrance Examinations" />
+        </div>
+        <div class="form-group">
+          <label>Designation of Head of Office <span class="muted small">(Used on envelope 'To:' line)</span></label>
+          <input type="text" id="newOffHeadDesig" list="dDesigList" placeholder="e.g. The Commissioner, The Director, The Secretary..." />
+        </div>
+        <div class="form-group">
+          <label>Address Line 1 (Building / Complex / Street)</label>
+          <input type="text" id="newOffLine1" placeholder="e.g. 5th Floor, Housing Board Buildings" />
+        </div>
+        <div class="form-group">
+          <label>Address Line 2 (Locality / Post Office)</label>
+          <input type="text" id="newOffLine2" placeholder="e.g. Santhi Nagar" />
+        </div>
         <div class="row-gap">
           <div class="form-group" style="flex:1;">
-            <label>Code / ID <span class="muted small">(Optional)</span></label>
-            <input type="text" id="newAddrCode" placeholder="Optional" />
-          </div>
-          <div class="form-group" style="flex:1;">
-            <label>Category</label>
-            <select id="newAddrCategory">
-              <option value="Government">Government</option>
-              <option value="Aided">Aided</option>
-              <option value="Office">Office / Other</option>
-            </select>
-          </div>
-        </div>
-        <div class="form-group">
-          <label>Name / Office / Institution *</label>
-          <input type="text" id="newAddrSchool" placeholder="e.g. GVHSS Nemom / VHSE Regional Office" />
-        </div>
-        <div class="form-group">
-          <label>Address Line 1 (House / Building / PO / Street)</label>
-          <input type="text" id="newAddrLine1" placeholder="e.g. Housing Board Building, Santhi Nagar" />
-        </div>
-        <div class="form-group">
-          <label>Address Line 2 (Locality / Place / Via)</label>
-          <input type="text" id="newAddrLine2" placeholder="Optional locality" />
-        </div>
-        <div class="row-gap">
-          <div class="form-group" style="flex:2;">
             <label>District / City</label>
-            <input type="text" id="newAddrDistrict" placeholder="Thiruvananthapuram" />
+            <input type="text" id="newOffDistrict" placeholder="Thiruvananthapuram" />
           </div>
           <div class="form-group" style="flex:1;">
-            <label>PIN Code</label>
-            <input type="text" id="newAddrPin" maxlength="6" placeholder="695001" />
+            <label>State</label>
+            <input type="text" id="newOffState" value="Kerala" />
           </div>
         </div>
         <div class="row-gap">
           <div class="form-group" style="flex:1;">
-            <label>Principal Name</label>
-            <input type="text" id="newAddrPrinName" placeholder="Optional" />
+            <label>PIN / Postal Code</label>
+            <input type="text" id="newOffPin" maxlength="10" placeholder="695001" />
           </div>
           <div class="form-group" style="flex:1;">
-            <label>Principal Phone</label>
-            <input type="text" id="newAddrPrinPhone" placeholder="Optional" />
+            <label>Country</label>
+            <input type="text" id="newOffCountry" value="India" />
           </div>
         </div>
-        <div class="row-gap">
-          <div class="form-group" style="flex:1;">
-            <label>Clerk Name</label>
-            <input type="text" id="newAddrClerkName" placeholder="Optional" />
-          </div>
-          <div class="form-group" style="flex:1;">
-            <label>Clerk Phone</label>
-            <input type="text" id="newAddrClerkPhone" placeholder="Optional" />
-          </div>
+        <div class="form-group">
+          <label>Office Phone Number</label>
+          <input type="text" id="newOffPhone" placeholder="e.g. 0471-2332120" />
         </div>
         <div class="row-gap mt-12">
-          <button type="button" id="btnSaveNewAddrPerm" class="btn btn-primary" style="flex:1;">Save & Queue</button>
-          <button type="button" id="btnSaveNewAddrTemp" class="btn btn-secondary" style="flex:1;">Use Today Only</button>
+          <button type="button" id="btnSaveOfficePerm" class="btn btn-primary" style="flex:1;">Save & Print</button>
+          <button type="button" id="btnSaveOfficeTemp" class="btn btn-secondary" style="flex:1;">Use Today Only</button>
+        </div>
+      </section>
+
+      <!-- PERSONAL / INDIVIDUAL FORM -->
+      <section class="card hidden" id="addPersonalFormCard">
+        <div class="micro-label">Personal / Individual Details</div>
+        <div class="form-group" style="margin-top:0;">
+          <label>Full Name *</label>
+          <input type="text" id="newPerName" placeholder="e.g. Sri. Rajan K" />
+        </div>
+        <div class="form-group">
+          <label>Designation / Relation <span class="muted small">(Optional)</span></label>
+          <input type="text" id="newPerDesig" placeholder="e.g. Retired Principal / Parent / Applicant" />
+        </div>
+        <div class="form-group">
+          <label>Address Line 1 (House Name / Flat / Street)</label>
+          <input type="text" id="newPerLine1" placeholder="House name or number" />
+        </div>
+        <div class="form-group">
+          <label>Address Line 2 (Locality / Post Office)</label>
+          <input type="text" id="newPerLine2" placeholder="Place / PO" />
+        </div>
+        <div class="row-gap">
+          <div class="form-group" style="flex:1;">
+            <label>District / City</label>
+            <input type="text" id="newPerDistrict" placeholder="District or City" />
+          </div>
+          <div class="form-group" style="flex:1;">
+            <label>State</label>
+            <input type="text" id="newPerState" value="Kerala" />
+          </div>
+        </div>
+        <div class="row-gap">
+          <div class="form-group" style="flex:1;">
+            <label>PIN / Postal Code</label>
+            <input type="text" id="newPerPin" maxlength="10" placeholder="PIN / ZIP" />
+          </div>
+          <div class="form-group" style="flex:1;">
+            <label>Country</label>
+            <input type="text" id="newPerCountry" value="India" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Mobile / Phone Number</label>
+          <input type="text" id="newPerPhone" placeholder="Mobile number" />
+        </div>
+        <div class="row-gap mt-12">
+          <button type="button" id="btnSavePersonalPerm" class="btn btn-primary" style="flex:1;">Save & Print</button>
+          <button type="button" id="btnSavePersonalTemp" class="btn btn-secondary" style="flex:1;">Use Today Only</button>
         </div>
       </section>
     </div>
@@ -981,7 +1034,7 @@
   <!-- MODALS & PRINT OVERLAYS                                               -->
   <!-- ===================================================================== -->
 
-  <!-- Log Call Attempt Modal -->
+  <!-- Log Call Attempt Modal (Only logs when user explicitly clicks Save Attempt) -->
   <div id="logCallModal" class="modal hidden no-print">
     <div class="modal-card" style="max-width:440px; max-height:90vh; overflow-y:auto;">
       <div class="row-between">
@@ -1023,7 +1076,7 @@
     </div>
   </div>
 
-  <!-- Personalized Follow-Up Message Modal -->
+  <!-- Personalized Follow-Up Message Modal (With Principal / Clerk Selector & Explicit Sent Confirmation) -->
   <div id="callMessageModal" class="modal hidden no-print">
     <div class="modal-card" style="max-width:460px; max-height:90vh; overflow-y:auto;">
       <div class="row-between">
@@ -1032,7 +1085,14 @@
       </div>
       <div id="msgRecipientBanner" class="small muted mt-6"></div>
 
-      <div class="row-gap mt-8">
+      <!-- Choose Principal vs Clerk Number -->
+      <div class="form-group">
+        <label>Select Recipient Number</label>
+        <div id="msgRecipientSelector" class="pill-wrap mb-6"></div>
+        <input type="text" id="msgTargetPhone" placeholder="Phone / WhatsApp number..." />
+      </div>
+
+      <div class="row-gap">
         <div class="form-group" style="flex:1; margin-top:0;">
           <label>Recipient Name</label>
           <input type="text" id="msgVarName" placeholder="Principal / Clerk Name" />
@@ -1075,7 +1135,16 @@
         <textarea id="msgFinalPreview" rows="4"></textarea>
       </div>
 
-      <div class="row-gap mt-12">
+      <!-- Explicit Sent Confirmation Box -->
+      <div id="msgConfirmSentBox" class="no-reason-box hidden mt-8">
+        <div class="small" style="font-weight:700; color:#0f4c81;" id="msgConfirmSentText">Did you send the message?</div>
+        <div class="row-gap mt-8">
+          <button type="button" id="btnConfirmMsgSentYes" class="btn btn-success btn-sm" style="flex:1;">✓ Yes, Log as Sent</button>
+          <button type="button" id="btnConfirmMsgSentNo" class="btn btn-secondary btn-sm">Not Sent</button>
+        </div>
+      </div>
+
+      <div id="msgSendButtonsRow" class="row-gap mt-12">
         <button type="button" id="btnSendCallWhatsApp" class="btn btn-success" style="flex:1;">WhatsApp</button>
         <button type="button" id="btnSendCallSMS" class="btn btn-primary" style="flex:1;">SMS</button>
       </div>
@@ -1097,6 +1166,7 @@
     </div>
   </div>
 
+  <!-- Contact Details Edit Modal (With Do's & Don'ts + Locked School Code/Name/Category) -->
   <div id="editAddressModal" class="modal hidden no-print">
     <div class="modal-card" style="max-width:460px; max-height:90vh; overflow-y:auto;">
       <div class="row-between">
@@ -1104,35 +1174,44 @@
         <button type="button" id="btnCloseEditAddrModal" class="btn btn-secondary btn-sm">×</button>
       </div>
       <div id="addrLockBanner" class="no-reason-box mt-8">
-        <div class="small" style="font-weight:700; color:var(--danger);">⚠️ Official Directory Record (Locked)</div>
-        <div class="small">Unlock fields only if correcting an address error or adding Principal / Clerk phone numbers.</div>
-        <button type="button" id="btnUnlockAddrEdit" class="btn btn-primary btn-sm mt-8">Unlock to Edit</button>
+        <div class="small" style="font-weight:700; color:#0f4c81;">Help Keep Our Directory Accurate</div>
+        <div class="dos-donts-grid">
+          <div class="do-box">
+            <strong>✓ DO:</strong><br/>
+            • Add/update Principal & Clerk names & phone numbers<br/>
+            • Correct street, PO, or PIN code errors
+          </div>
+          <div class="dont-box">
+            <strong>✕ DON'T:</strong><br/>
+            • Alter School Code, Name, or Category (locked)<br/>
+            • Type temporary notes in address fields
+          </div>
+        </div>
+        <button type="button" id="btnUnlockAddrEdit" class="btn btn-primary btn-sm mt-8">Unlock Contact & Address Fields</button>
       </div>
       <div id="editAddrFieldsWrap" class="mt-8">
         <div class="row-gap">
-          <div class="form-group" style="flex:1;"><label>Code</label><input type="text" id="edCode" disabled /></div>
-          <div class="form-group" style="flex:1;">
-            <label>Category</label>
-            <select id="edCategory" disabled>
-              <option value="Government">Government</option>
-              <option value="Aided">Aided</option>
-              <option value="Office">Office / Other</option>
-            </select>
-          </div>
+          <div class="form-group" style="flex:1;"><label>Code (Locked)</label><input type="text" id="edCode" disabled /></div>
+          <div class="form-group" style="flex:1;"><label>Category (Locked)</label><input type="text" id="edCategory" disabled /></div>
         </div>
-        <div class="form-group"><label>Name / Office / School</label><input type="text" id="edSchool" disabled /></div>
+        <div class="form-group"><label id="lblEdSchool">School / Office / Name</label><input type="text" id="edSchool" disabled /></div>
+        <div class="form-group" id="edHeadDesigGroup"><label>Designation / Head of Office</label><input type="text" id="edHeadDesig" disabled /></div>
         <div class="form-group"><label>Address Line 1</label><input type="text" id="edLine1" disabled /></div>
         <div class="form-group"><label>Address Line 2</label><input type="text" id="edLine2" disabled /></div>
         <div class="row-gap">
-          <div class="form-group" style="flex:2;"><label>District</label><input type="text" id="edDistrict" disabled /></div>
+          <div class="form-group" style="flex:2;"><label>District / City</label><input type="text" id="edDistrict" disabled /></div>
           <div class="form-group" style="flex:1;"><label>PIN</label><input type="text" id="edPin" disabled /></div>
+        </div>
+        <div class="row-gap">
+          <div class="form-group" style="flex:1;"><label>State</label><input type="text" id="edState" disabled /></div>
+          <div class="form-group" style="flex:1;"><label>Country</label><input type="text" id="edCountry" disabled /></div>
         </div>
         <hr style="border:none; border-top:1px solid #e2e8f0; margin:12px 0;" />
         <div class="row-gap">
-          <div class="form-group" style="flex:1;"><label>Principal Name</label><input type="text" id="edPrinName" disabled /></div>
-          <div class="form-group" style="flex:1;"><label>Principal Phone</label><input type="text" id="edPrinPhone" disabled /></div>
+          <div class="form-group" style="flex:1;"><label id="lblEdPrinName">Principal Name</label><input type="text" id="edPrinName" disabled /></div>
+          <div class="form-group" style="flex:1;"><label id="lblEdPrinPhone">Principal Phone</label><input type="text" id="edPrinPhone" disabled /></div>
         </div>
-        <div class="row-gap">
+        <div class="row-gap" id="edClerkRow">
           <div class="form-group" style="flex:1;"><label>Clerk Name</label><input type="text" id="edClerkName" disabled /></div>
           <div class="form-group" style="flex:1;"><label>Clerk Phone</label><input type="text" id="edClerkPhone" disabled /></div>
         </div>
