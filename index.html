@@ -38,7 +38,7 @@
       <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M19 7c0-1.1-.9-2-2-2h-3v2h3v2.65L13.52 14H10V9H6c-2.21 0-4 1.79-4 4v3h2c0 1.66 1.34 3 3 3s3-1.34 3-3h4.48L19 10.35V7zM7 17c-.55 0-1-.45-1-1h2c0 .55-.45 1-1 1z"/></svg>
       <span>Inward/Outward</span>
     </button>
-    <button type="button" class="nav-tab" data-tab="address" title="Contacts Directory, Large Reader & Sticker Printing">
+    <button type="button" class="nav-tab" data-tab="address" title="Contacts Directory, Print & Calls">
       <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 3c1.93 0 3.5 1.57 3.5 3.5S13.93 13 12 13s-3.5-1.57-3.5-3.5S10.07 6 12 6zm7 13H5v-.23c0-.62.28-1.2.76-1.58C7.47 15.82 9.64 15 12 15s4.53.82 6.24 2.19c.48.38.76.97.76 1.58V19z"/></svg>
       <span>Contacts</span>
       <span id="printCountBadge" class="nav-pill hidden">0</span>
@@ -86,7 +86,6 @@
           <span class="chevron" id="pChev1">▶</span>
         </div>
         <div class="accordion-body collapsed" id="pBody1">
-          <!-- Compact Auto-Generated SOM & Date/Time Strip -->
           <div class="form-group">
             <div class="auto-dt-strip">
               <span class="auto-dt-value" id="pStage1AutoLabel">SOM #101 • Now</span>
@@ -347,9 +346,7 @@
         </div>
       </section>
 
-      <!-- =============================================================== -->
-      <!-- STAGE 1                                                         -->
-      <!-- =============================================================== -->
+      <!-- STAGE 1 -->
       <section class="accordion-card" id="dCard1">
         <div class="accordion-header" data-dstage="1">
           <div class="row-gap">
@@ -362,7 +359,6 @@
           <span class="chevron" id="dChev1">▶</span>
         </div>
         <div class="accordion-body collapsed" id="dBody1">
-          <!-- COLLECTION RESULT TOGGLE -->
           <div class="form-group hidden" id="dCollectionModeGroup" style="margin-top:0; padding-bottom:8px; border-bottom:1px dashed #cbd5e1;">
             <label>Collection Result</label>
             <div class="toggle-row" id="dCollectionResultToggle">
@@ -371,7 +367,6 @@
             </div>
           </div>
 
-          <!-- 1. Compact Auto Date & Time -->
           <div class="form-group">
             <div class="auto-dt-strip">
               <span class="auto-dt-value" id="dCreatedDTLabel">Date & Time: Now</span>
@@ -385,7 +380,6 @@
             </div>
           </div>
 
-          <!-- ENQUIRY STAGE 1 FIELDS -->
           <div id="dEnquiryStage1Wrap" class="hidden">
             <div class="form-group">
               <label>1. Enquirer</label>
@@ -406,7 +400,6 @@
             </div>
           </div>
 
-          <!-- DOCUMENT STAGE 1 FIELDS -->
           <div id="dDocumentStage1Wrap">
             <div class="form-group hidden" id="dRtFileGivenByGroup">
               <label>1. File Given by</label>
@@ -511,9 +504,7 @@
         </div>
       </section>
 
-      <!-- =============================================================== -->
-      <!-- STAGE 2                                                         -->
-      <!-- =============================================================== -->
+      <!-- STAGE 2 -->
       <section class="accordion-card" id="dCard2">
         <div class="accordion-header" data-dstage="2">
           <div class="row-gap">
@@ -594,9 +585,7 @@
         </div>
       </section>
 
-      <!-- =============================================================== -->
-      <!-- STAGE 3                                                         -->
-      <!-- =============================================================== -->
+      <!-- STAGE 3 -->
       <section class="accordion-card" id="dCard3">
         <div class="accordion-header" data-dstage="3">
           <div class="row-gap">
@@ -734,7 +723,7 @@
       </section>
     </div>
 
-    <!-- UNIFIED SCHEDULED TAB (Includes Delivery, Enquiry, Round-Trip & Prepared Postage SOMs) -->
+    <!-- SCHEDULED TAB -->
     <div id="dsub-tasks" class="dsub-panel hidden">
       <div class="row-between mb-8">
         <span class="micro-label" style="margin:0;">Scheduled Tasks (Sorted by Urgency)</span>
@@ -743,7 +732,7 @@
       <div id="dActiveTasksList"></div>
     </div>
 
-    <!-- COMPLETED TAB (Includes Delivered Outward, Collected Inward, Replied Enquiries & Sent Postage SOMs) -->
+    <!-- COMPLETED TAB -->
     <div id="dsub-unreported" class="dsub-panel hidden">
       <section class="card">
         <div class="row-between">
@@ -823,50 +812,56 @@
   </main>
 
   <!-- ===================================================================== -->
-  <!-- MODULE 3: CONTACTS                                                    -->
+  <!-- MODULE 3: CONTACTS (Directory | Print | Calls | Add Contact)          -->
   <!-- ===================================================================== -->
   <main id="view-address" class="container module-view hidden no-print">
-    <div class="sub-nav-bar">
-      <button type="button" class="sub-nav-btn active" data-asub="search">
-        <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0016 9.5 6.5 6.5 0 109.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
-        <span>Directory</span>
-      </button>
-      <button type="button" class="sub-nav-btn" data-asub="queue">
-        <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor"><path d="M19 8H5c-1.66 0-3 1.34-3 3v6h4v4h12v-4h4v-6c0-1.66-1.34-3-3-3zm-3 11H8v-5h8v5zm3-7c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1zm-1-9H6v4h12V3z"/></svg>
-        <span>Print Queue (<span id="queueTabCount">0</span>)</span>
-      </button>
-      <button type="button" class="sub-nav-btn" data-asub="add">
-        <svg viewBox="0 0 24 24" width="17" height="17" fill="currentColor"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
-        <span>Add Contact</span>
-      </button>
+    <div class="sub-nav-bar" style="grid-template-columns: repeat(4, 1fr);">
+      <button type="button" class="sub-nav-btn active" data-asub="search"><span>Directory</span></button>
+      <button type="button" class="sub-nav-btn" data-asub="queue"><span>Print</span></button>
+      <button type="button" class="sub-nav-btn" data-asub="calls"><span>Calls</span></button>
+      <button type="button" class="sub-nav-btn" data-asub="add"><span>Add Contact</span></button>
     </div>
 
+    <!-- DIRECTORY TAB -->
     <div id="asub-search" class="asub-panel">
       <section class="card">
         <div class="row-gap">
-          <input type="text" id="addrSearchInput" placeholder="Name, Code, Place, PIN..." autocomplete="off" style="flex:1.4;" />
+          <input type="text" id="addrSearchInput" placeholder="Name, Code, Place, PIN..." autocomplete="off" style="flex:1.5;" />
+          <button type="button" id="btnClearAddrSearch" class="btn btn-secondary btn-sm">×</button>
+        </div>
+        <div class="row-gap mt-8">
           <select id="addrDistrictSelect" style="flex:1;">
             <option value="ALL">District: All</option>
           </select>
-          <button type="button" id="btnClearAddrSearch" class="btn btn-secondary btn-sm">×</button>
+          <select id="addrCategorySelect" style="flex:1;">
+            <option value="ALL">Category: All</option>
+            <option value="Government">Government</option>
+            <option value="Aided">Aided</option>
+            <option value="Office">Office / Other</option>
+          </select>
         </div>
       </section>
 
-      <div class="row-between mb-8">
-        <span class="micro-label" style="margin:0;" id="addrResultCountLabel">Showing directory</span>
+      <div class="row-between mb-8" style="flex-wrap:wrap; gap:6px;">
+        <label class="row-gap" style="margin:0; cursor:pointer;">
+          <input type="checkbox" id="chkSelectAllDir" style="width:16px; height:16px;" />
+          <span class="micro-label" style="margin:0;" id="addrResultCountLabel">All (0)</span>
+        </label>
         <div class="row-gap">
-          <button type="button" id="btnQuickLargeView" class="btn-mini accent">👁️ Large View</button>
-          <button type="button" id="btnQuickPrint" class="btn-mini active-filter">🖨️ Print (<span id="btnPrintCount">0</span>)</button>
+          <button type="button" id="btnAddSelectedToCalls" class="btn-mini accent">📞 + Calls (<span id="dirSelectedCount">0</span>)</button>
+          <button type="button" id="btnQuickLargeView" class="btn-mini">👁️ Large</button>
+          <button type="button" id="btnQuickPrint" class="btn-mini">🖨️ Print (<span id="btnPrintCount">0</span>)</button>
         </div>
       </div>
 
       <div id="addressDirectoryList"></div>
     </div>
 
+    <!-- PRINT TAB -->
     <div id="asub-queue" class="asub-panel hidden">
       <section class="card">
         <div class="row-between mb-6">
-          <span class="micro-label" style="margin:0;">Assign Designation to Checked Items (<span id="checkedQueueCount">0</span>)</span>
+          <span class="micro-label" style="margin:0;">Assign Designation (<span id="checkedQueueCount">0</span>)</span>
           <div class="row-gap">
             <button type="button" id="btnCheckAllQueue" class="btn-mini">Select All</button>
             <button type="button" id="btnUncheckAllQueue" class="btn-mini">None</button>
@@ -875,12 +870,12 @@
         <div id="bulkDesigPills" class="chip-wrap mb-6"></div>
         <div class="row-gap">
           <input type="text" id="bulkDesigInput" placeholder="Choose pill or type designation / name..." />
-          <button type="button" id="btnApplyBulkDesig" class="btn btn-primary btn-sm">Apply Selected</button>
+          <button type="button" id="btnApplyBulkDesig" class="btn btn-primary btn-sm">Apply</button>
         </div>
       </section>
 
       <div class="row-between mb-8">
-        <button type="button" id="btnClearQueue" class="btn btn-secondary btn-sm">Clear Queue</button>
+        <button type="button" id="btnClearQueue" class="btn btn-secondary btn-sm">Clear Print</button>
         <div class="row-gap">
           <button type="button" id="btnQueueLargeView" class="btn btn-secondary btn-sm">👁️ Large Font</button>
           <button type="button" id="btnQueuePrint" class="btn btn-success btn-sm">🖨️ Print Labels</button>
@@ -890,6 +885,31 @@
       <div id="dispatchQueueList"></div>
     </div>
 
+    <!-- CALLS CAMPAIGN TAB -->
+    <div id="asub-calls" class="asub-panel hidden">
+      <section class="card" style="padding:10px 12px;">
+        <div class="row-between mb-6">
+          <span class="micro-label" style="margin:0;">Call Campaign Summary</span>
+          <button type="button" id="btnOpenCallReportModal" class="btn-mini accent">📊 Report</button>
+        </div>
+        <div id="callCampaignStatsBar" class="call-stats-bar"></div>
+      </section>
+
+      <div class="row-between mb-8">
+        <label class="row-gap" style="margin:0; cursor:pointer;">
+          <input type="checkbox" id="chkSelectAllCalls" style="width:16px; height:16px;" />
+          <span class="micro-label" style="margin:0;">All (<span id="checkedCallsCount">0</span>)</span>
+        </label>
+        <div class="row-gap">
+          <button type="button" id="btnRemoveSelectedCalls" class="btn-mini" style="color:var(--danger);">Remove Selected</button>
+          <button type="button" id="btnClearCompletedCalls" class="btn-mini">Clear Completed</button>
+        </div>
+      </div>
+
+      <div id="callQueueList"></div>
+    </div>
+
+    <!-- ADD CONTACT TAB -->
     <div id="asub-add" class="asub-panel hidden">
       <section class="card">
         <div class="micro-label">New Contact Details</div>
@@ -898,10 +918,18 @@
             <label>Code / ID <span class="muted small">(Optional)</span></label>
             <input type="text" id="newAddrCode" placeholder="Optional" />
           </div>
-          <div class="form-group" style="flex:2;">
-            <label>Name / Office / Institution *</label>
-            <input type="text" id="newAddrSchool" placeholder="e.g. VHSE Regional Office / Sri. Rajan K" />
+          <div class="form-group" style="flex:1;">
+            <label>Category</label>
+            <select id="newAddrCategory">
+              <option value="Government">Government</option>
+              <option value="Aided">Aided</option>
+              <option value="Office">Office / Other</option>
+            </select>
           </div>
+        </div>
+        <div class="form-group">
+          <label>Name / Office / Institution *</label>
+          <input type="text" id="newAddrSchool" placeholder="e.g. GVHSS Nemom / VHSE Regional Office" />
         </div>
         <div class="form-group">
           <label>Address Line 1 (House / Building / PO / Street)</label>
@@ -953,6 +981,122 @@
   <!-- MODALS & PRINT OVERLAYS                                               -->
   <!-- ===================================================================== -->
 
+  <!-- Log Call Attempt Modal -->
+  <div id="logCallModal" class="modal hidden no-print">
+    <div class="modal-card" style="max-width:440px; max-height:90vh; overflow-y:auto;">
+      <div class="row-between">
+        <h3 style="margin:0;">Log Call Attempt</h3>
+        <button type="button" id="btnCloseLogCallModal" class="btn btn-secondary btn-sm">×</button>
+      </div>
+      <div id="logCallTargetInfo" class="som-strip mt-8" style="margin-bottom:8px;"></div>
+
+      <div class="form-group">
+        <label>Select Call Outcome</label>
+        <div class="call-outcome-grid" id="callOutcomeGroup">
+          <button type="button" class="call-outcome-btn selected" data-outcome="Completed">
+            <span>🟢 Connected — Conversation Completed</span>
+          </button>
+          <button type="button" class="call-outcome-btn" data-outcome="Incomplete">
+            <span>🟠 Connected — Conversation Incomplete</span>
+          </button>
+          <button type="button" class="call-outcome-btn" data-outcome="No Response">
+            <span>🟡 Bell Rings — No Response</span>
+          </button>
+          <button type="button" class="call-outcome-btn" data-outcome="Not Connected">
+            <span>🔴 Not Connected (Switched Off / Wrong No.)</span>
+          </button>
+          <button type="button" class="call-outcome-btn" data-outcome="Other">
+            <span>⚪ Other Reason</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Conversation Notes / Remarks <span class="muted small">(Optional)</span></label>
+        <textarea id="callAttemptNotes" rows="2" placeholder="Enter summary of conversation or reason..."></textarea>
+      </div>
+
+      <div class="row-gap mt-12">
+        <button type="button" id="btnSaveCallAttempt" class="btn btn-primary" style="flex:1;">Save Attempt</button>
+        <button type="button" id="btnSaveAndDraftMsg" class="btn btn-secondary" style="flex:1;">💬 Save & Message</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Personalized Follow-Up Message Modal -->
+  <div id="callMessageModal" class="modal hidden no-print">
+    <div class="modal-card" style="max-width:460px; max-height:90vh; overflow-y:auto;">
+      <div class="row-between">
+        <h3 style="margin:0;">Send Follow-Up Message</h3>
+        <button type="button" id="btnCloseCallMsgModal" class="btn btn-secondary btn-sm">×</button>
+      </div>
+      <div id="msgRecipientBanner" class="small muted mt-6"></div>
+
+      <div class="row-gap mt-8">
+        <div class="form-group" style="flex:1; margin-top:0;">
+          <label>Recipient Name</label>
+          <input type="text" id="msgVarName" placeholder="Principal / Clerk Name" />
+        </div>
+        <div class="form-group" style="flex:1; margin-top:0;">
+          <label>Purpose</label>
+          <select id="msgVarAction">
+            <option value="inform">inform</option>
+            <option value="talk">talk</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Department & Section (Saved for batch)</label>
+        <input type="text" id="msgVarDept" placeholder="e.g. Directorate of General Education (VHSE Wing)" />
+      </div>
+
+      <div class="form-group">
+        <label>Matter / Subject (Saved for batch)</label>
+        <input type="text" id="msgVarMatter" placeholder="e.g. urgent submission of examination details" />
+      </div>
+
+      <div class="form-group">
+        <label>Callback Timing</label>
+        <select id="msgVarTimingPreset">
+          <option value="as soon as you see this message">as soon as you see this message</option>
+          <option value="at">at {Date/Time}</option>
+          <option value="after">after {Date/Time}</option>
+          <option value="between">between {Date/Time}</option>
+        </select>
+        <input type="text" id="msgVarDateTime" class="hidden mt-6" placeholder="e.g. 2:30 PM today / 10:30 AM and 5:00 PM" />
+      </div>
+
+      <div class="form-group">
+        <div class="row-between mb-6">
+          <label style="margin:0;">Message Preview (Editable)</label>
+          <button type="button" id="btnResetMsgTemplate" class="btn-mini">Reset Template</button>
+        </div>
+        <textarea id="msgFinalPreview" rows="4"></textarea>
+      </div>
+
+      <div class="row-gap mt-12">
+        <button type="button" id="btnSendCallWhatsApp" class="btn btn-success" style="flex:1;">WhatsApp</button>
+        <button type="button" id="btnSendCallSMS" class="btn btn-primary" style="flex:1;">SMS</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Call Campaign Report Modal -->
+  <div id="callReportModal" class="modal hidden no-print">
+    <div class="modal-card" style="max-width:460px; max-height:90vh; overflow-y:auto;">
+      <div class="row-between">
+        <h3 style="margin:0;">Call Campaign Report</h3>
+        <button type="button" id="btnCloseCallReportModal" class="btn btn-secondary btn-sm">×</button>
+      </div>
+      <div id="callReportBody" class="mt-8"></div>
+      <div class="row-gap mt-12">
+        <button type="button" id="btnCopyCallReport" class="btn btn-secondary btn-sm" style="flex:1;">📋 Copy Summary</button>
+        <button type="button" id="btnCloseCallReportModal2" class="btn btn-primary btn-sm">Close</button>
+      </div>
+    </div>
+  </div>
+
   <div id="editAddressModal" class="modal hidden no-print">
     <div class="modal-card" style="max-width:460px; max-height:90vh; overflow-y:auto;">
       <div class="row-between">
@@ -967,8 +1111,16 @@
       <div id="editAddrFieldsWrap" class="mt-8">
         <div class="row-gap">
           <div class="form-group" style="flex:1;"><label>Code</label><input type="text" id="edCode" disabled /></div>
-          <div class="form-group" style="flex:2;"><label>Name / Office / School</label><input type="text" id="edSchool" disabled /></div>
+          <div class="form-group" style="flex:1;">
+            <label>Category</label>
+            <select id="edCategory" disabled>
+              <option value="Government">Government</option>
+              <option value="Aided">Aided</option>
+              <option value="Office">Office / Other</option>
+            </select>
+          </div>
         </div>
+        <div class="form-group"><label>Name / Office / School</label><input type="text" id="edSchool" disabled /></div>
         <div class="form-group"><label>Address Line 1</label><input type="text" id="edLine1" disabled /></div>
         <div class="form-group"><label>Address Line 2</label><input type="text" id="edLine2" disabled /></div>
         <div class="row-gap">
