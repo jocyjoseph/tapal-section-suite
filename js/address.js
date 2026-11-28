@@ -73,7 +73,6 @@ const AddressModule = {
     if (subName === "calls") this.renderCallQueue();
   },
 
-  // Only read actual Category from data — never guess Government vs Aided
   getCategory(a) {
     return String(a.Category || "").trim();
   },
@@ -179,6 +178,8 @@ const AddressModule = {
       const codeStr = String(a.Code);
       const isChecked = this.selectedDirCodes.has(codeStr);
       const cat = this.getCategory(a);
+      const isPersonal = cat === "Personal";
+      const showCodeBadge = a.Code && !isPersonal && !codeStr.startsWith("CUSTOM-");
       const catBadge = cat ? `<span class="badge offline">${cat}</span>` : "";
 
       const queuedCount = this.queue.filter(q => String(q.Code) === codeStr).length;
@@ -190,33 +191,42 @@ const AddressModule = {
         a.Country && a.Country.toLowerCase() !== "india" ? a.Country : ""
       ].filter(Boolean).join(", ");
 
-      // Reverted compact inline phone layout matching surrounding card text size
+      // Card-styled phone lines & compact "+ Add" pill
       let contactLinesHTML = "";
       if (cat === "Office") {
         contactLinesHTML = a.Principal_Phone
-          ? `<div><strong>Office:</strong> <a href="tel:${a.Principal_Phone}" class="phone-link">📞 ${a.Principal_Phone}</a></div>`
-          : `<div><strong>Office:</strong> <span class="muted">—</span> <button type="button" class="link-add-phone" data-edit-addr="${a.Code}">+ Add</button></div>`;
-      } else if (cat === "Personal") {
+          ? `<div class="contact-line-row"><span><strong>Office:</strong> ${a.Principal_Phone}</span><a href="tel:${a.Principal_Phone}" class="btn-call-pill">📞 Call</a></div>`
+          : `<div class="contact-line-row"><span class="muted"><strong>Office:</strong> Not added</span><button type="button" class="btn-add-phone-pill" data-edit-addr="${a.Code}">+ Add</button></div>`;
+      } else if (isPersonal) {
         contactLinesHTML = a.Principal_Phone
-          ? `<div><strong>Phone:</strong> <a href="tel:${a.Principal_Phone}" class="phone-link">📞 ${a.Principal_Phone}</a></div>`
-          : `<div><strong>Phone:</strong> <span class="muted">—</span> <button type="button" class="link-add-phone" data-edit-addr="${a.Code}">+ Add</button></div>`;
+          ? `<div class="contact-line-row"><span><strong>Phone:</strong> ${a.Principal_Phone}</span><a href="tel:${a.Principal_Phone}" class="btn-call-pill">📞 Call</a></div>`
+          : `<div class="contact-line-row"><span class="muted"><strong>Phone:</strong> Not added</span><button type="button" class="btn-add-phone-pill" data-edit-addr="${a.Code}">+ Add</button></div>`;
       } else {
         const prinLine = a.Principal_Phone
-          ? `<div><strong>Principal:</strong> <a href="tel:${a.Principal_Phone}" class="phone-link">📞 ${a.Principal_Phone}</a>${a.Principal_Name ? ` (${a.Principal_Name})` : ""}</div>`
-          : `<div><strong>Principal:</strong> <span class="muted">—</span> <button type="button" class="link-add-phone" data-edit-addr="${a.Code}">+ Add</button></div>`;
+          ? `<div class="contact-line-row"><span><strong>Principal:</strong> ${a.Principal_Phone}${a.Principal_Name ? ` (${a.Principal_Name})` : ""}</span><a href="tel:${a.Principal_Phone}" class="btn-call-pill">📞 Call</a></div>`
+          : `<div class="contact-line-row"><span class="muted"><strong>Principal:</strong> Not added</span><button type="button" class="btn-add-phone-pill" data-edit-addr="${a.Code}">+ Add</button></div>`;
 
         const clerkLine = a.Clerk_Phone
-          ? `<div><strong>Clerk:</strong> <a href="tel:${a.Clerk_Phone}" class="phone-link">📞 ${a.Clerk_Phone}</a>${a.Clerk_Name ? ` (${a.Clerk_Name})` : ""}</div>`
-          : `<div><strong>Clerk:</strong> <span class="muted">—</span> <button type="button" class="link-add-phone" data-edit-addr="${a.Code}">+ Add</button></div>`;
+          ? `<div class="contact-line-row"><span><strong>Clerk:</strong> ${a.Clerk_Phone}${a.Clerk_Name ? ` (${a.Clerk_Name})` : ""}</span><a href="tel:${a.Clerk_Phone}" class="btn-call-pill">📞 Call</a></div>`
+          : `<div class="contact-line-row"><span class="muted"><strong>Clerk:</strong> Not added</span><button type="button" class="btn-add-phone-pill" data-edit-addr="${a.Code}">+ Add</button></div>`;
         contactLinesHTML = prinLine + clerkLine;
       }
+
+      // Inline Print Stepper Pill: shows "+ Print" when 0, or "[ - | 🖨️ N | + ]" when >= 1
+      const printControlHTML = queuedCount > 0
+        ? `<div class="print-stepper-pill">
+             <button type="button" data-dec-print="${a.Code}" title="Remove 1 copy">−</button>
+             <span>🖨️ ${queuedCount}</span>
+             <button type="button" data-queue-addr="${a.Code}" title="Add 1 copy">+</button>
+           </div>`
+        : `<button type="button" class="btn-mini accent" data-queue-addr="${a.Code}">+ Print</button>`;
 
       return `
         <div class="history-item ${isChecked ? "checked" : ""}">
           <div class="row-between">
             <label class="row-gap" style="margin:0; cursor:pointer; flex:1; min-width:0;">
               <input type="checkbox" data-dirchk="${codeStr}" ${isChecked ? "checked" : ""} style="width:16px; height:16px; flex-shrink:0;" />
-              ${a.Code && !codeStr.startsWith("CUSTOM-") ? `<span class="badge primary">${a.Code}</span>` : ""}
+              ${showCodeBadge ? `<span class="badge primary">${a.Code}</span>` : ""}
               ${catBadge}
               <strong style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${a.School}</strong>
             </label>
@@ -233,12 +243,10 @@ const AddressModule = {
           <div class="row-between mt-8">
             <button type="button" class="btn-mini" data-large-single="${a.Code}">👁️ Enlarge</button>
             <div class="row-gap">
-              <button type="button" class="btn-mini ${inCalls ? "active-filter" : ""}" data-callq-addr="${a.Code}">
+              <button type="button" class="btn-mini ${inCalls ? "active-filter" : ""}" data-toggle-callq="${a.Code}">
                 ${inCalls ? "✓ In Calls" : "+ Calls"}
               </button>
-              <button type="button" class="btn-mini ${queuedCount ? "active-filter" : "accent"}" data-queue-addr="${a.Code}">
-                ${queuedCount ? `✓ Print (${queuedCount}) +` : "+ Print"}
-              </button>
+              ${printControlHTML}
             </div>
           </div>
         </div>`;
@@ -246,8 +254,23 @@ const AddressModule = {
   },
 
   // =========================================================
-  // CALLS CAMPAIGN QUEUE, EXPLICIT OUTCOME LOGGING & MESSAGES
+  // CALLS CAMPAIGN QUEUE (Toggle Add/Remove + Clean Card Phone Style)
   // =========================================================
+  toggleInCallQueue(addrObj) {
+    const existingIdx = this.callQueue.findIndex(c => String(c.Code) === String(addrObj.Code));
+    if (existingIdx !== -1) {
+      const removed = this.callQueue[existingIdx];
+      this.callQueue.splice(existingIdx, 1);
+      this.checkedCallKeys.delete(removed._cKey);
+      this.saveCallQueueState();
+      this.renderDirectory();
+      this.renderCallQueue();
+      showToast(`Removed ${addrObj.School} from Calls`);
+      return;
+    }
+    this.addToCallQueue(addrObj, false);
+  },
+
   addToCallQueue(addrObj, silent = false) {
     const existing = this.callQueue.find(c => String(c.Code) === String(addrObj.Code));
     if (existing) {
@@ -337,16 +360,26 @@ const AddressModule = {
       const cardStatusClass = statusClassMap[item.status] || "";
       const statusBadge = statusBadgeMap[item.status] || statusBadgeMap["Pending"];
 
-      const primaryRole = cat === "Office" ? "Office" : cat === "Personal" ? "Phone" : "Principal";
-      const prinBtn = item.Principal_Phone
-        ? `<button type="button" class="btn-mini accent" data-dial-ckey="${item._cKey}" data-dial-role="${primaryRole}" data-dial-num="${item.Principal_Phone}" data-dial-name="${item.Principal_Name || primaryRole}">📞 ${primaryRole}: ${item.Principal_Phone}</button>`
-        : "";
-      const clerkBtn = (item.Clerk_Phone && cat !== "Office" && cat !== "Personal")
-        ? `<button type="button" class="btn-mini accent" data-dial-ckey="${item._cKey}" data-dial-role="Clerk" data-dial-num="${item.Clerk_Phone}" data-dial-name="${item.Clerk_Name || "Clerk"}">📞 Clerk: ${item.Clerk_Phone}</button>`
-        : "";
-      const noPhoneNote = (!item.Principal_Phone && !item.Clerk_Phone)
-        ? `<span class="small muted">No phone number — <button type="button" class="link-add-phone" data-edit-addr="${item.Code}">+ Add</button></span>`
-        : "";
+      // Clean card-aligned phone rows with restored compact green "📞 Call" pill (no bulky rectangles)
+      let phoneRowsHTML = "";
+      if (cat === "Office") {
+        phoneRowsHTML = item.Principal_Phone
+          ? `<div class="contact-line-row"><span><strong>Office:</strong> ${item.Principal_Phone}</span><button type="button" class="btn-call-pill" data-dial-ckey="${item._cKey}" data-dial-role="Office" data-dial-num="${item.Principal_Phone}" data-dial-name="${item.School}">📞 Call</button></div>`
+          : `<div class="contact-line-row"><span class="muted"><strong>Office:</strong> Not added</span><button type="button" class="btn-add-phone-pill" data-edit-addr="${item.Code}">+ Add</button></div>`;
+      } else if (cat === "Personal") {
+        phoneRowsHTML = item.Principal_Phone
+          ? `<div class="contact-line-row"><span><strong>Phone:</strong> ${item.Principal_Phone}</span><button type="button" class="btn-call-pill" data-dial-ckey="${item._cKey}" data-dial-role="Phone" data-dial-num="${item.Principal_Phone}" data-dial-name="${item.School}">📞 Call</button></div>`
+          : `<div class="contact-line-row"><span class="muted"><strong>Phone:</strong> Not added</span><button type="button" class="btn-add-phone-pill" data-edit-addr="${item.Code}">+ Add</button></div>`;
+      } else {
+        const prinRow = item.Principal_Phone
+          ? `<div class="contact-line-row"><span><strong>Principal:</strong> ${item.Principal_Phone}${item.Principal_Name ? ` (${item.Principal_Name})` : ""}</span><button type="button" class="btn-call-pill" data-dial-ckey="${item._cKey}" data-dial-role="Principal" data-dial-num="${item.Principal_Phone}" data-dial-name="${item.Principal_Name || "Principal"}">📞 Call</button></div>`
+          : `<div class="contact-line-row"><span class="muted"><strong>Principal:</strong> Not added</span><button type="button" class="btn-add-phone-pill" data-edit-addr="${item.Code}">+ Add</button></div>`;
+
+        const clerkRow = item.Clerk_Phone
+          ? `<div class="contact-line-row"><span><strong>Clerk:</strong> ${item.Clerk_Phone}${item.Clerk_Name ? ` (${item.Clerk_Name})` : ""}</span><button type="button" class="btn-call-pill" data-dial-ckey="${item._cKey}" data-dial-role="Clerk" data-dial-num="${item.Clerk_Phone}" data-dial-name="${item.Clerk_Name || "Clerk"}">📞 Call</button></div>`
+          : `<div class="contact-line-row"><span class="muted"><strong>Clerk:</strong> Not added</span><button type="button" class="btn-add-phone-pill" data-edit-addr="${item.Code}">+ Add</button></div>`;
+        phoneRowsHTML = prinRow + clerkRow;
+      }
 
       return `
         <div class="history-item call-card ${cardStatusClass} ${checked ? "checked" : ""}">
@@ -357,7 +390,7 @@ const AddressModule = {
             </label>
             <div class="row-gap" style="flex-shrink:0;">
               ${statusBadge}
-              <button type="button" class="btn-mini" data-rm-call="${item._cKey}" title="Remove">×</button>
+              <button type="button" class="btn-mini" data-rm-call="${item._cKey}" title="Remove from Calls">×</button>
             </div>
           </div>
 
@@ -365,27 +398,23 @@ const AddressModule = {
             ${item.District || ""}${attempts.length ? ` • <strong>${attempts.length} Attempt(s)</strong>` : " • 0 Attempts"}${item.messagesSent ? ` • 💬 ${item.messagesSent} Msg` : ""}
           </div>
 
+          <div class="contact-strip">
+            ${phoneRowsHTML}
+          </div>
+
           ${lastAttempt ? `
             <div class="small mt-6" style="color:#1e293b;">
               Last (#${attempts.length} ${lastAttempt.role}): <strong>${lastAttempt.outcome}</strong> (${DateTimeHelper.formatShort(lastAttempt.dt)})${lastAttempt.notes ? ` — <em>${lastAttempt.notes}</em>` : ""}
             </div>` : ""}
 
-          <div class="row-between mt-8" style="flex-wrap:wrap; gap:6px;">
-            <div class="row-gap" style="flex-wrap:wrap;">
-              ${prinBtn}
-              ${clerkBtn}
-              ${noPhoneNote}
-            </div>
-            <div class="row-gap">
-              <button type="button" class="btn-mini" data-log-manual-ckey="${item._cKey}">Log Status</button>
-              <button type="button" class="btn-mini accent" data-msg-ckey="${item._cKey}">💬 Message</button>
-            </div>
+          <div class="row-between mt-8">
+            <button type="button" class="btn-mini" data-log-manual-ckey="${item._cKey}">Log Status</button>
+            <button type="button" class="btn-mini accent" data-msg-ckey="${item._cKey}">💬 Message</button>
           </div>
         </div>`;
     }).join("");
   },
 
-  // Opens dialer and prompt modal WITHOUT recording an attempt until user explicitly clicks "Save Attempt"
   triggerCallAndLogModal(cKey, role, phoneNum, personName) {
     const item = this.callQueue.find(c => c._cKey === cKey);
     if (!item) return;
@@ -439,7 +468,6 @@ const AddressModule = {
     this.activeCallCtx = null;
   },
 
-  // Follow-Up Message Modal with Principal / Clerk Choice
   openMessageModal(cKey) {
     const item = this.callQueue.find(c => c._cKey === cKey);
     if (!item) return;
@@ -608,7 +636,7 @@ const AddressModule = {
   },
 
   // =========================================================
-  // PRINT QUEUE & RECIPIENT DESIGNATION ASSIGNMENT
+  // PRINT QUEUE (+ / - STEPPER) & RECIPIENT DESIGNATION
   // =========================================================
   addToQueue(addrObj, customDesig = "") {
     const qKey = "Q-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6);
@@ -622,6 +650,21 @@ const AddressModule = {
     this.saveQueueState();
     this.renderDirectory();
     this.renderQueue();
+  },
+
+  removeOneFromPrintQueue(code) {
+    // Find last added instance of this contact code and remove it
+    for (let i = this.queue.length - 1; i >= 0; i--) {
+      if (String(this.queue[i].Code) === String(code)) {
+        const removed = this.queue[i];
+        this.queue.splice(i, 1);
+        this.checkedQueueKeys.delete(removed._qKey);
+        this.saveQueueState();
+        this.renderDirectory();
+        this.renderQueue();
+        break;
+      }
+    }
   },
 
   renderQueue() {
@@ -664,7 +707,7 @@ const AddressModule = {
   },
 
   // =========================================================
-  // EDIT CONTACT MODAL (Strictly Locks School Code, Name & Category)
+  // EDIT CONTACT MODAL
   // =========================================================
   openEditAddressModal(code) {
     const addr = AppStore.addresses.find(a => String(a.Code) === String(code));
@@ -688,7 +731,6 @@ const AddressModule = {
     document.getElementById("edClerkName").value = addr.Clerk_Name || "";
     document.getElementById("edClerkPhone").value = addr.Clerk_Phone || "";
 
-    // Adapt labels for School vs Office vs Personal
     document.getElementById("lblEdSchool").textContent = isSchool ? "School Name (Locked)" : "Name / Office";
     document.getElementById("edHeadDesigGroup").classList.toggle("hidden", isSchool);
     document.getElementById("edClerkRow").classList.toggle("hidden", cat === "Office" || cat === "Personal");
@@ -706,7 +748,6 @@ const AddressModule = {
     const orig = AppStore.addresses.find(a => String(a.Code) === String(this.editingAddrCode));
     const isSchool = orig ? this.isSchoolRecord(orig) : true;
 
-    // Code and Category are ALWAYS locked; School Name is also locked for schools
     document.getElementById("edCode").disabled = true;
     document.getElementById("edCategory").disabled = true;
     document.getElementById("edSchool").disabled = isSchool ? true : disabled;
@@ -853,11 +894,12 @@ const AddressModule = {
     this.largeList.forEach(item => {
       const lines = this.formatAddressLines(item);
       const desig = item.Recipient_Designation || item.Designation || "";
+      const isPersonal = this.getCategory(item) === "Personal";
       const isCustomCode = String(item.Code || "").startsWith("CUSTOM-");
       slots.push(`
         <div class="sticker-cell">
           ${topTag ? `<div class="sticker-tag">${topTag}</div>` : ""}
-          ${showCode && item.Code && !isCustomCode ? `<div class="sticker-code">Code: ${item.Code}</div>` : ""}
+          ${showCode && item.Code && !isPersonal && !isCustomCode ? `<div class="sticker-code">Code: ${item.Code}</div>` : ""}
           ${desig ? `<div class="sticker-desig">To: ${desig}</div>` : ""}
           <div class="sticker-body">
             ${lines.map((l, idx) => `<div class="${idx === 0 ? "sticker-school" : ""}">${l}</div>`).join("")}
@@ -893,7 +935,6 @@ const AddressModule = {
       this.renderDirectory();
     });
 
-    // Directory multi-select checkbox & bulk add to Calls
     document.getElementById("addressDirectoryList").addEventListener("change", (e) => {
       if (e.target.dataset.dirchk) {
         if (e.target.checked) this.selectedDirCodes.add(e.target.dataset.dirchk);
@@ -937,9 +978,12 @@ const AddressModule = {
           showToast(`Added ${found.School} to Print`);
         }
       }
-      if (e.target.dataset.callqAddr) {
-        const found = AppStore.addresses.find(a => String(a.Code) === String(e.target.dataset.callqAddr));
-        if (found) this.addToCallQueue(found, false);
+      if (e.target.dataset.decPrint) {
+        this.removeOneFromPrintQueue(e.target.dataset.decPrint);
+      }
+      if (e.target.dataset.toggleCallq) {
+        const found = AppStore.addresses.find(a => String(a.Code) === String(e.target.dataset.toggleCallq));
+        if (found) this.toggleInCallQueue(found);
       }
       if (e.target.dataset.largeSingle) {
         const found = AppStore.addresses.find(a => String(a.Code) === String(e.target.dataset.largeSingle));
@@ -1020,7 +1064,7 @@ const AddressModule = {
       showToast("Cleared completed calls");
     });
 
-    // Log Call Modal Listeners (Cancelling discards without counting an attempt)
+    // Log Call Modal Listeners
     document.querySelectorAll("#callOutcomeGroup .call-outcome-btn").forEach(btn => {
       btn.addEventListener("click", () => {
         document.querySelectorAll("#callOutcomeGroup .call-outcome-btn").forEach(b => b.classList.remove("selected"));
@@ -1137,7 +1181,7 @@ const AddressModule = {
     document.getElementById("btnQuickPrint").addEventListener("click", () => this.openPrintPreview(getPrintItems()));
     document.getElementById("btnQueuePrint").addEventListener("click", () => this.openPrintPreview(this.queue));
 
-    // Revamped Add Contact Type Toggle (Office vs Personal ONLY)
+    // Add Contact Type Toggle (Office vs Personal ONLY)
     document.querySelectorAll("#newContactTypeGroup button").forEach(btn => {
       btn.addEventListener("click", () => {
         document.querySelectorAll("#newContactTypeGroup button").forEach(b => b.classList.remove("selected"));
