@@ -863,3 +863,128 @@ input[type="text"], input[type="number"], input[type="datetime-local"], input[ty
   .sticker-cell.auto-compacted,
   .sticker-cell.auto-shrunk { border: 1px solid transparent !important; }
 }
+
+/* ========================================================= */
+/* v25 REFINEMENTS: GUTTERLESS TABLE LABELS, CUT MARKS & 2PT */
+/* ========================================================= */
+
+.card-action-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.card-action-grid-4 > button,
+.card-action-grid-4 > .print-stepper-pill {
+  width: 100%;
+  justify-content: center;
+  text-align: center;
+  padding-left: 4px;
+  padding-right: 4px;
+}
+
+/* Gutterless Table Layout for A4 Sticker Sheet */
+.a4-sheet {
+  width: 210mm;
+  min-height: 297mm;
+  margin: 0 auto;
+  background: #fff;
+  padding: 6mm;
+  display: grid;
+  gap: 0 !important;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
+}
+
+/* 2-Point Proportional Font Scaling Across Sticker Formats */
+.a4-sheet.grid-3x7 {
+  grid-template-columns: repeat(3, 1fr);
+  grid-auto-rows: 38mm;
+  font-size: 11pt;
+}
+
+.a4-sheet.grid-2x5 {
+  grid-template-columns: repeat(2, 1fr);
+  grid-auto-rows: 54mm;
+  font-size: 13pt;
+}
+
+.a4-sheet.grid-2x4 {
+  grid-template-columns: repeat(2, 1fr);
+  grid-auto-rows: 68mm;
+  font-size: 15pt;
+}
+
+.sticker-cell {
+  border: none;
+  border-radius: 0;
+  padding: 4mm 5mm;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: flex-start;
+  text-align: left;
+  line-height: 1.32;
+  font-weight: 400;
+  color: #0f172a;
+  overflow: hidden;
+  position: relative;
+}
+
+/* Cut Marks On vs Off */
+.a4-sheet.cut-marks-on {
+  border-top: 1px dashed #64748b;
+  border-left: 1px dashed #64748b;
+}
+
+.a4-sheet.cut-marks-on .sticker-cell {
+  border-right: 1px dashed #64748b;
+  border-bottom: 1px dashed #64748b;
+}
+
+.a4-sheet.cut-marks-off,
+.a4-sheet.cut-marks-off .sticker-cell {
+  border: none !important;
+}
+
+.sticker-tag {
+  font-size: 0.78em;
+  font-weight: 700;
+  text-decoration: underline;
+  margin-bottom: 2px;
+  align-self: flex-end;
+}
+
+.sticker-to-word {
+  font-weight: 700;
+  margin-bottom: 1px;
+}
+
+.sticker-indented-body {
+  padding-left: 3mm;
+  font-weight: 400;
+  width: 100%;
+}
+
+.sticker-cell.auto-compacted,
+.sticker-cell.auto-shrunk {
+  outline: 1.5px solid #f59e0b;
+  outline-offset: -2px;
+}
+
+@media print {
+  .a4-sheet {
+    width: 100%;
+    min-height: auto;
+    margin: 0;
+    padding: 4mm;
+    box-shadow: none;
+  }
+  .sticker-cell.auto-compacted,
+  .sticker-cell.auto-shrunk {
+    outline: none !important;
+  }
+  .a4-sheet.cut-marks-off .sticker-cell {
+    border: none !important;
+  }
+}
