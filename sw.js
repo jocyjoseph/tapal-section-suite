@@ -1,13 +1,44 @@
-const CACHE = "tapal-suite-v24";
-const FILES = ["./", "./index.html", "./style.css", "./js/config.js", "./js/api.js", "./js/postage.js", "./js/delivery.js", "./js/address.js"];
+const CACHE_NAME = "tapal-suite-v24";
+const ASSETS = [
+  "./",
+  "./index.html",
+  "./style.css",
+  "./manifest.json",
+  "./icon-192.png",
+  "./icon-512.png",
+  "./js/config.js",
+  "./js/api.js",
+  "./js/postage.js",
+  "./js/delivery.js",
+  "./js/address.js"
+];
 
-self.addEventListener("install", e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)));
+self.addEventListener("install", (e) => {
+  self.skipWaiting();
+  e.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS).catch(() => {}))
+  );
 });
 
-self.addEventListener("fetch", e => {
-  if (e.request.url.includes("script.google.com") || location.hostname === "localhost" || location.hostname === "127.0.0.1") {
-    return; // Always fetch fresh files while running locally in VS Code
-  }
-  e.respondWith(caches.match(e.request).then(r => r || fetch(e.request)));
+self.addEventListener("activate", (e) => {
+  e.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+    )
+  );
+  self.clients.claim();
+});
+
+self.addEventListener("fetch", (e) => {
+  if (e.request.method !== "GET") return;
+  if (e.request.url.includes("script.google.com")) return;
+  e.respondWith(
+    fetch(e.request)
+      .then((res) => {
+        const clone = res.clone();
+        caches.open(CACHE_NAME).then((cache) => cache.put(e.request, clone));
+        return res;
+      })
+      .catch(() => caches.match(e.request))
+  );
 });
