@@ -525,14 +525,15 @@
           <div class="accordion-body collapsed" id="dBody2">
             <div id="dStage2StandardWrap">
               <div class="form-group">
-                <label>1. Delivery Status</label>
-                <div class="toggle-row" id="dStatusGroup">
+                <label id="lblDStage2Status">1. Delivery Status</label>
+                <div class="toggle-row" id="dStatusGroup" style="flex-wrap:wrap;">
                   <button type="button" class="toggle-btn" data-val="Delivered">Delivered</button>
                   <button type="button" class="toggle-btn" data-val="Not Delivered">Not Delivered</button>
+                  <button type="button" class="toggle-btn" data-val="Returned">↩ Returned / Rejected</button>
                 </div>
               </div>
               <div id="dNotDeliveredBox" class="no-reason-box hidden">
-                <label class="danger-text">2. Not Delivered Reason (Required)</label>
+                <label class="danger-text" id="lblDNotDelivReason">2. Not Delivered Reason (Required)</label>
                 <input type="text" id="dNotDelivReason" placeholder="Why was it not delivered?" />
                 <div id="dNotDelivChips" class="chip-wrap"></div>
               </div>
@@ -604,6 +605,49 @@
             <span class="chevron" id="dChev3">▶</span>
           </div>
           <div class="accordion-body collapsed" id="dBody3">
+            <!-- RETURN / REJECTION HANDOVER WRAP (When Stage 2 was Returned/Rejected) -->
+            <div id="dStage3ReturnWrap" class="hidden">
+              <div class="no-reason-box" style="margin-top:0; margin-bottom:10px;">
+                <div class="small" style="font-weight:800; color:var(--danger);">↩ File Returned / Rejected for Correction</div>
+                <div class="small mt-6" id="dReturnDefectBanner"></div>
+              </div>
+              <div class="form-group">
+                <label>1. File Returned To (Section / Staff Name) *</label>
+                <input type="text" id="dReturnSectionReceiver" placeholder="Staff or section clerk who took back the file..." />
+                <div id="dReturnSectionChips" class="chip-wrap"></div>
+              </div>
+              <div class="form-group">
+                <div class="auto-dt-strip">
+                  <span class="auto-dt-value" id="dReturnHandoverDTLabel">Return Handover Time: Now</span>
+                  <button type="button" class="btn-mini" data-toggle-edit="dReturnHandoverDTWrap">✎ Edit</button>
+                </div>
+                <div id="dReturnHandoverDTWrap" class="dt-controls hidden mt-6">
+                  <input type="datetime-local" id="dReturnHandoverDT" />
+                  <button type="button" class="btn-mini" data-step-dt="dReturnHandoverDT" data-days="-1">−1d</button>
+                  <button type="button" class="btn-mini" data-step-dt="dReturnHandoverDT" data-days="1">+1d</button>
+                  <button type="button" class="btn-mini accent" data-now-dt="dReturnHandoverDT">Now</button>
+                </div>
+              </div>
+              <div class="form-group">
+                <label>2. Next Action for This File *</label>
+                <div class="call-outcome-grid" id="dReturnNextActionGroup">
+                  <button type="button" class="call-outcome-btn selected" data-rnext="HOLD">
+                    <span>⏸ Hold with Section for Correction (Send Later)</span>
+                  </button>
+                  <button type="button" class="call-outcome-btn" data-rnext="REDELIVER_NOW">
+                    <span>🔄 Queue Re-Delivery Now (Move to Scheduled)</span>
+                  </button>
+                  <button type="button" class="call-outcome-btn" data-rnext="CLOSE">
+                    <span>🛑 Close / End Process (Do Not Re-Send)</span>
+                  </button>
+                </div>
+              </div>
+              <div class="form-group">
+                <label>3. Remarks / Correction Notes <span class="muted small">(Optional)</span></label>
+                <input type="text" id="dReturnHandoverComments" placeholder="Notes on correction required..." />
+              </div>
+            </div>
+
             <div id="dStage3OutwardWrap">
               <div id="dBatchReportBanner" class="som-strip hidden">
                 <span class="som-strip-title" id="dBatchReportText">Batch Reporting</span>
@@ -778,9 +822,12 @@
                 <option value="Round-Trip">Round-Trip</option>
               </select>
               <select id="dHistoryFilterStatus" style="flex:1; min-width:120px;">
-                <option value="ALL">Receipt: All</option>
+                <option value="ALL">Status: All</option>
                 <option value="GIVEN">Receipt Given</option>
                 <option value="NOT_GIVEN">No Receipt</option>
+                <option value="HELD">⏸ Held for Correction</option>
+                <option value="RETURNED_CLOSED">↩ Returned & Closed</option>
+                <option value="CANCELLED">✕ Cancelled</option>
               </select>
               <select id="dHistorySort" style="flex:1; min-width:120px;">
                 <option value="NEWEST">Sort: Newest</option>
@@ -874,7 +921,6 @@
     <!-- PRINT TAB (Multiple Named Batches, Custom Batch Address, Per-Label Postage Type) -->
     <div id="asub-queue" class="asub-panel hidden">
       <div class="frozen-top-zone">
-        <!-- Named Print Batch Switcher -->
         <section class="card" style="padding:8px 10px; margin-bottom:8px;">
           <div class="row-gap" style="gap:5px;">
             <select id="printBatchSelector" style="flex:1; min-width:0; font-weight:700;"></select>
@@ -884,7 +930,6 @@
           </div>
         </section>
 
-        <!-- Focus-Reveal Bulk Designation & Postage Type Assignment -->
         <section class="card" style="padding:8px 10px; margin-bottom:8px;">
           <div class="form-group" style="margin-top:0;">
             <div class="row-gap" style="gap:5px;">
@@ -899,7 +944,6 @@
               </select>
               <button type="button" id="btnApplyBulkDesig" class="btn btn-primary btn-sm">Apply</button>
             </div>
-            <!-- Hidden at rest; appears only when user clicks inside Designation box -->
             <div id="bulkDesigPills" class="chip-wrap"></div>
           </div>
         </section>
@@ -938,7 +982,6 @@
             </div>
           </div>
 
-          <!-- Collapsible Event / Campaign Reference Note -->
           <div id="callEventInfoPanel" class="hidden mt-8" style="padding-top:8px; border-top:1px dashed #cbd5e1;">
             <div class="row-between mb-6">
               <span class="micro-label" style="margin:0;">Event / Call Reference Info (Auto-saved)</span>
@@ -964,7 +1007,7 @@
       <div class="scroll-list-zone" id="callQueueList"></div>
     </div>
 
-    <!-- ADD CONTACT TAB (Saves Permanently to Directory Only; No Auto-Jump to Print) -->
+    <!-- ADD CONTACT TAB (Saves Permanently to Directory Only) -->
     <div id="asub-add" class="asub-panel hidden">
       <div class="scroll-form-zone">
         <div class="dir-hint-banner">
@@ -1175,7 +1218,6 @@
         <textarea id="massMsgBody" rows="4" placeholder="Type your message..."></textarea>
       </div>
 
-      <!-- Sequential WhatsApp Runner Box -->
       <div id="massWaRunnerBox" class="no-reason-box hidden mt-8" style="background:#f0fdf4; border-color:#bbf7d0;">
         <div class="row-between">
           <strong style="color:#166534; font-size:12.5px;">WhatsApp Queue Runner</strong>
@@ -1584,7 +1626,7 @@
     </div>
   </div>
 
-  <!-- Structured 3-Section Task Detailed Report Modal -->
+  <!-- Structured 3-Section Task Detailed Report Modal (With Movement Chain, Resume & Post-Delivery Return) -->
   <div id="deliveryReportModal" class="modal hidden no-print">
     <div class="modal-card" style="max-width:460px; max-height:90vh; overflow-y:auto;">
       <div class="row-between">
@@ -1592,6 +1634,30 @@
         <button type="button" id="btnCloseDeliveryReport" class="btn btn-secondary btn-sm">×</button>
       </div>
       <div id="deliveryReportBody" class="mt-8"></div>
+
+      <!-- Action Bar for Held / Delivered Records (Resume Re-Delivery or Record Post-Delivery Return) -->
+      <div id="deliveryLifecycleActionBox" class="som-strip hidden mt-12" style="flex-direction:column; align-items:stretch; gap:8px;"></div>
+
+      <!-- Post-Delivery Return Inline Form -->
+      <div id="postDeliveryReturnBox" class="no-reason-box hidden mt-12">
+        <div class="small" style="font-weight:800; color:var(--danger);">↩ Record Post-Delivery Return for Correction</div>
+        <div class="form-group" style="margin-top:6px;">
+          <label class="danger-text">Mistake / Reason Reported by Receiving Office *</label>
+          <input type="text" id="postReturnReasonInput" placeholder="e.g. Correction needed in enclosure / calculation..." />
+        </div>
+        <div class="form-group" style="margin-top:6px;">
+          <label>File Collection Status</label>
+          <div class="toggle-row" id="postReturnModeGroup">
+            <button type="button" class="toggle-btn selected" data-prmode="PICKUP">Schedule Pickup</button>
+            <button type="button" class="toggle-btn" data-prmode="COLLECTED">Already Collected Back</button>
+          </div>
+        </div>
+        <div class="row-gap mt-8">
+          <button type="button" id="btnConfirmPostDeliveryReturn" class="btn btn-danger btn-sm" style="flex:1;">Confirm Return</button>
+          <button type="button" id="btnCancelPostDeliveryReturn" class="btn btn-secondary btn-sm">Cancel</button>
+        </div>
+      </div>
+
       <div id="deliveryEditWarningBox" class="no-reason-box hidden mt-12">
         <div class="small" style="font-weight:800; color:var(--danger);">⚠️ Warning: Completed Record</div>
         <div class="small mt-6">This task has already completed its lifecycle. Edit only if correcting a genuine mistake.</div>
