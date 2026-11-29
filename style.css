@@ -800,3 +800,90 @@ input[type="text"], input[type="number"], input[type="datetime-local"], input[ty
   .a4-sheet { width: 100%; min-height: auto; margin: 0; padding: 4mm; box-shadow: none; }
   .sticker-cell { border: 1px solid transparent; }
 }
+
+/* ========================================================= */
+/* v20 REFINEMENTS: EQUAL CARD ACTIONS, CALL LIST & STICKERS */
+/* ========================================================= */
+
+.card-actions-4 {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.card-actions-4 .btn-mini {
+  width: 100%;
+  text-align: center;
+  padding: 5px 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.export-menu-wrap {
+  position: relative;
+  flex: 1;
+}
+
+.export-dropdown {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.16);
+  z-index: 30;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.export-dropdown button {
+  border: none;
+  background: #ffffff;
+  padding: 10px 12px;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 600;
+  color: #1e293b;
+  cursor: pointer;
+}
+
+.export-dropdown button:hover {
+  background: #f1f5f9;
+}
+
+.export-dropdown button + button {
+  border-top: 1px solid #e2e8f0;
+}
+
+/* Top-Left Aligned Sticker Labels with 3mm Indented Body */
+.a4-sheet .sticker-cell {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start !important;
+  align-items: flex-start !important;
+  text-align: left !important;
+  overflow: hidden;
+}
+
+.sticker-to-hdr {
+  font-weight: 700;
+  line-height: 1.25;
+  margin-bottom: 1px;
+}
+
+.sticker-indented-body {
+  padding-left: 3mm;
+  font-weight: 400;
+  line-height: 1.28;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.sticker-indented-body > div {
+  font-weight: 400 !important;
+}
