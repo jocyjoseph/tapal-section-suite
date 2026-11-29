@@ -27,7 +27,6 @@ const AddressModule = {
   pendingAddrUpdate: null,
 
   init() {
-    // Load multiple named print batches (and migrate legacy single queue if present)
     try {
       const savedBatches = JSON.parse(localStorage.getItem("tapal_print_batches_v1") || "null");
       if (Array.isArray(savedBatches) && savedBatches.length) {
@@ -55,7 +54,6 @@ const AddressModule = {
       this.activePrintBatchId = fallbackBatchId;
     }
 
-    // Load multiple named call lists
     try {
       const savedLists = JSON.parse(localStorage.getItem("tapal_call_lists_v1") || "null");
       if (Array.isArray(savedLists) && savedLists.length) {
@@ -562,7 +560,6 @@ const AddressModule = {
 
       return `
         <div class="history-item call-card ${cardStatusClass} ${checked ? "checked" : ""}">
-          <!-- Attempts count placed right beside Name; District line removed -->
           <div class="row-between">
             <label class="row-gap" style="margin:0; cursor:pointer; flex:1; min-width:0;">
               <input type="checkbox" data-cchk="${item._cKey}" ${checked ? "checked" : ""} style="width:16px; height:16px; flex-shrink:0;" />
@@ -709,7 +706,6 @@ const AddressModule = {
     const digits = String(cur.phone).replace(/\D/g, "");
     const waNum = digits.length === 10 ? `91${digits}` : digits;
 
-    // Log sent message on that contact
     const activeList = this.getActiveCallList();
     if (activeList) {
       const card = activeList.items.find(c => c._cKey === cur.cKey);
@@ -728,7 +724,7 @@ const AddressModule = {
       }
     }
 
-    window.open(`[https://wa.me/$](https://wa.me/$){waNum}?text=${encodeURIComponent(personalized)}`, "_blank");
+    window.open(`https://wa.me/${waNum}?text=${encodeURIComponent(personalized)}`, "_blank");
     this.massWaIdx++;
     this.renderCurrentMassWaStep();
   },
@@ -892,7 +888,7 @@ const AddressModule = {
     const encoded = encodeURIComponent(text);
     if (channel === "WhatsApp") {
       const waNum = digits.length === 10 ? `91${digits}` : digits;
-      window.open(`[https://wa.me/$](https://wa.me/$){waNum}?text=${encoded}`, "_blank");
+      window.open(`https://wa.me/${waNum}?text=${encoded}`, "_blank");
     } else {
       window.location.href = `sms:${digits}?body=${encoded}`;
     }
@@ -1336,25 +1332,61 @@ const AddressModule = {
   },
 
   // =========================================================
-  // PRINT PREVIEW, SHEET POSITION MEMORY & CUT MARKS
+  // PER-FORMAT SHEET POSITION MEMORY & INSIDE-ONLY CUT MARKS
   // =========================================================
-  getSheetMemory() {
-    try {
-      return JSON.parse(localStorage.getItem("tapal_sheet_memory_v1") || "null");
-    } catch (e) {
-      return null;
-    }
+  getFormatCapacity(format) {
+    const capMap = { "grid-2x4": 8, "grid-2x5": 10, "grid-3x7": 21 };
+    return capMap[format] || 10;
   },
 
-  saveSheetMemory(format, nextSlot) {
-    const capMap = { "grid-2x4": 8, "grid-2x5": 10, "grid-3x7": 21 };
-    const maxCap = capMap[format] || 10;
-    const normalizedNext = nextSlot > maxCap ? 1 : nextSlot;
-    localStorage.setItem("tapal_sheet_memory_v1", JSON.stringify({
-      format,
+  getFormatSheetMemory() {
+    try {
+      const raw = JSON.parse(localStorage.getItem("tapal_sheet_memory_v2") || "null");
+      if (raw && typeof raw === "object") {
+        return {
+          lastUsedFormat: raw.lastUsedFormat || "grid-2x5",
+          formats: raw.formats || {}
+        };
+      }
+    } catch (e) {}
+    return { lastUsedFormat: "grid-2x5", formats: {} };
+  },
+
+  saveFormatSheetMemory(format, nextSlot) {
+    const mem = this.getFormatSheetMemory();
+    const maxCap = this.getFormatCapacity(format);
+    const normalizedNext = nextSlot > maxCap ? 1 : Math.max(1, nextSlot);
+    mem.lastUsedFormat = format;
+    mem.formats[format] = {
       nextSlot: normalizedNext,
       updatedAt: DateTimeHelper.nowLocalISO()
-    }));
+    };
+    localStorage.setItem("tapal_sheet_memory_v2", JSON.stringify(mem));
+  },
+
+  syncFormatSlotControls(format) {
+    const maxCap = this.getFormatCapacity(format);
+    const slotSel = document.getElementById("labelStartSlot");
+
+    // Cap "Print From" options to the selected format's maximum capacity
+    Array.from(slotSel.options).forEach(opt => {
+      const val = parseInt(opt.value, 10);
+      opt.hidden = val > maxCap;
+      opt.disabled = val > maxCap;
+    });
+
+    const mem = this.getFormatSheetMemory();
+    const fmtState = mem.formats[format];
+    const savedNext = fmtState && fmtState.nextSlot >= 1 && fmtState.nextSlot <= maxCap ? fmtState.nextSlot : 1;
+    slotSel.value = String(savedNext);
+
+    const banner = document.getElementById("sheetResumeBanner");
+    if (savedNext > 1) {
+      banner.innerHTML = `Resumed this format at <strong>Label ${savedNext}</strong> (${savedNext - 1} used) — <button type="button" id="btnResetSheetSlot1" class="btn-mini" style="padding:2px 6px;">Reset to Label 1</button>`;
+      banner.classList.remove("hidden");
+    } else {
+      banner.classList.add("hidden");
+    }
   },
 
   openPrintPreview(items) {
@@ -1364,17 +1396,10 @@ const AddressModule = {
     }
     this.largeList = items;
 
-    // Auto-restore remembered Sticker Format & Print From slot if partially used sheet exists
-    const mem = this.getSheetMemory();
-    const banner = document.getElementById("sheetResumeBanner");
-    if (mem && mem.format && mem.nextSlot > 1) {
-      document.getElementById("labelGridSelect").value = mem.format;
-      document.getElementById("labelStartSlot").value = String(mem.nextSlot);
-      banner.innerHTML = `Resumed from previous sheet at <strong>Label ${mem.nextSlot}</strong> (${mem.nextSlot - 1} used) — <button type="button" id="btnResetSheetSlot1" class="btn-mini" style="padding:2px 6px;">Reset to Label 1</button>`;
-      banner.classList.remove("hidden");
-    } else {
-      banner.classList.add("hidden");
-    }
+    const mem = this.getFormatSheetMemory();
+    const gridSel = document.getElementById("labelGridSelect");
+    gridSel.value = mem.lastUsedFormat || "grid-2x5";
+    this.syncFormatSlotControls(gridSel.value);
 
     document.getElementById("printPreviewModal").classList.remove("hidden");
     this.renderPrintSheet();
@@ -1402,7 +1427,8 @@ const AddressModule = {
   renderPrintSheet() {
     const sheet = document.getElementById("printableSheet");
     const gridClass = document.getElementById("labelGridSelect").value;
-    const startSlot = Math.max(1, parseInt(document.getElementById("labelStartSlot").value || "1", 10));
+    const maxCap = this.getFormatCapacity(gridClass);
+    const startSlot = Math.min(maxCap, Math.max(1, parseInt(document.getElementById("labelStartSlot").value || "1", 10)));
     const globalTagMode = document.getElementById("labelTagSelect").value;
     const showCode = document.getElementById("chkShowCodeOnLabel").checked;
     const cutMarksOn = document.getElementById("chkShowCutMarks").checked;
@@ -1410,10 +1436,12 @@ const AddressModule = {
     sheet.className = `a4-sheet ${gridClass} ${cutMarksOn ? "cut-marks-on" : "cut-marks-off"}`;
     const slots = [];
 
+    // Empty slots before Print From position
     for (let s = 1; s < startSlot; s++) {
       slots.push(`<div class="sticker-cell empty"></div>`);
     }
 
+    // Populated label cells
     this.largeList.forEach((item, idx) => {
       const lines = this.buildStickerLines(item, showCode, false);
       const effectiveTag = globalTagMode === "PER_LABEL" ? (item.Postage_Type || "") : globalTagMode;
@@ -1427,6 +1455,14 @@ const AddressModule = {
         </div>
       `);
     });
+
+    // Pad remaining slots up to full sheet multiples so Word-style inside borders extend cleanly across every row/column
+    const totalUsedSlots = (startSlot - 1) + this.largeList.length;
+    const remainder = totalUsedSlots % maxCap;
+    const trailingEmpty = remainder === 0 ? 0 : (maxCap - remainder);
+    for (let t = 0; t < trailingEmpty; t++) {
+      slots.push(`<div class="sticker-cell empty"></div>`);
+    }
 
     sheet.innerHTML = slots.join("");
 
@@ -1467,7 +1503,7 @@ const AddressModule = {
     const gridClass = document.getElementById("labelGridSelect").value;
     const startSlot = Math.max(1, parseInt(document.getElementById("labelStartSlot").value || "1", 10));
     const nextSlot = startSlot + this.largeList.length;
-    this.saveSheetMemory(gridClass, nextSlot);
+    this.saveFormatSheetMemory(gridClass, nextSlot);
 
     const origTitle = document.title;
     document.title = `Address_Labels_${this.getTimestampFileSlug()}`;
@@ -2060,7 +2096,13 @@ const AddressModule = {
       this.renderLargeReaderCard();
     });
 
-    ["labelGridSelect", "labelStartSlot", "labelTagSelect", "chkShowCodeOnLabel", "chkShowCutMarks"].forEach(id => {
+    // Switching Sticker Format automatically loads that format's own remembered slot
+    document.getElementById("labelGridSelect").addEventListener("change", (e) => {
+      this.syncFormatSlotControls(e.target.value);
+      this.renderPrintSheet();
+    });
+
+    ["labelStartSlot", "labelTagSelect", "chkShowCodeOnLabel", "chkShowCutMarks"].forEach(id => {
       document.getElementById(id).addEventListener("change", () => this.renderPrintSheet());
     });
     document.getElementById("printPreviewModal").addEventListener("click", (e) => {
