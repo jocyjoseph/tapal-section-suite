@@ -29,6 +29,24 @@ const DeliveryModule = {
     if (subName === "history") this.renderHistory();
   },
 
+  // =========================================================
+  // MOVEMENT CHAIN & ATTEMPT HELPERS
+  // =========================================================
+  getMovementChain(t) {
+    try {
+      const arr = JSON.parse(t.Movement_Chain_JSON || "[]");
+      return Array.isArray(arr) ? arr : [];
+    } catch (e) {
+      return [];
+    }
+  },
+
+  getAttemptNumber(t) {
+    const chain = this.getMovementChain(t);
+    const maxLogged = chain.reduce((m, entry) => Math.max(m, Number(entry.attempt || 0)), 0);
+    return Math.max(1, Number(t.Attempt_Count || 0), maxLogged + (t.Delivery_Status === "Held for Correction" ? 0 : 1));
+  },
+
   isNilCollection(t) {
     return (t.Direction || "Outward") === "Inward" && (t.Nature === "Nil Visit" || Number(t.Item_Count) === 0);
   },
@@ -37,8 +55,22 @@ const DeliveryModule = {
     return t.Delivery_Status === "Cancelled";
   },
 
+  isHeldForCorrection(t) {
+    return t.Delivery_Status === "Held for Correction";
+  },
+
+  isReturnedClosed(t) {
+    return t.Delivery_Status === "Returned & Closed";
+  },
+
+  isReturnPickup(t) {
+    return t.Delivery_Status === "Return Pickup";
+  },
+
   isCompletedLifecycle(t) {
     if (this.isCancelledTask(t)) return true;
+    if (this.isHeldForCorrection(t)) return true;
+    if (this.isReturnedClosed(t)) return true;
     const dir = t.Direction || "Outward";
     if (dir === "Inward") {
       return t.Delivery_Status === "Delivered";
@@ -56,7 +88,19 @@ const DeliveryModule = {
     if (this.isCancelledTask(t)) {
       return `<span class="badge cancelled">✕ Cancelled</span>`;
     }
+    if (this.isHeldForCorrection(t)) {
+      return `<span class="badge" style="background:#fef3c7; color:#92400e; border:1px solid #f59e0b;">⏸ Held (Attempt #${this.getAttemptNumber(t)})</span>`;
+    }
+    if (this.isReturnedClosed(t)) {
+      return `<span class="badge cancelled">↩ Returned & Closed</span>`;
+    }
+    if (this.isReturnPickup(t)) {
+      return `<span class="badge" style="background:#fee2e2; color:#991b1b;">↩ Return Pickup</span>`;
+    }
     const d = t.Direction || "Outward";
+    const att = this.getAttemptNumber(t);
+    const attSuffix = att > 1 ? ` • Attempt #${att}` : "";
+
     if (d === "Inward") {
       if (this.isNilCollection(t)) {
         return `<span class="badge" style="background:#f1f5f9; color:#334155; border:1px solid #cbd5e1;">📥 Nil Visit</span>`;
@@ -65,7 +109,10 @@ const DeliveryModule = {
     }
     if (d === "Enquiry") return `<span class="badge" style="background:#fef3c7; color:#92400e;">🔍 Enquiry</span>`;
     if (d === "Round-Trip") return `<span class="badge" style="background:#ede9fe; color:#5b21b6;">🔄 Round-Trip</span>`;
-    return `<span class="badge primary">📤 Delivery</span>`;
+    if (t.Delivery_Status === "Returned") {
+      return `<span class="badge" style="background:#fee2e2; color:#991b1b;">↩ Returned (Attempt #${att})</span>`;
+    }
+    return `<span class="badge primary">📤 Delivery${attSuffix}</span>`;
   },
 
   buildItemLinesHTML(t) {
@@ -112,7 +159,8 @@ const DeliveryModule = {
       ["dReplyDT", "dReplyDTLabel", "Reply Time"],
       ["dReportedDT", "dReportedDTLabel", "Receipt Time"],
       ["dEnquiryReportedDT", "dEnquiryReportedDTLabel", "Reporting Time"],
-      ["dRtReturnDT", "dRtReturnDTLabel", "Return Time"]
+      ["dRtReturnDT", "dRtReturnDTLabel", "Return Time"],
+      ["dReturnHandoverDT", "dReturnHandoverDTLabel", "Return Handover Time"]
     ];
     pairs.forEach(([inpId, lblId, prefix]) => {
       const inp = document.getElementById(inpId);
@@ -136,8 +184,9 @@ const DeliveryModule = {
     this.setToggle("dDirectionGroup", dir);
 
     const isExisting = this.currentTask && AppStore.deliveries.some(t => t.Task_ID === this.currentTask.Task_ID);
+    const attNum = this.currentTask ? this.getAttemptNumber(this.currentTask) : 1;
     const dirTitles = {
-      "Outward": "Delivery",
+      "Outward": attNum > 1 ? `Delivery (Attempt #${attNum})` : "Delivery",
       "Inward": "Collection",
       "Enquiry": "Enquiry",
       "Round-Trip": "Round-Trip"
@@ -202,6 +251,11 @@ const DeliveryModule = {
     document.getElementById("dStage2EnquiryWrap").classList.toggle("hidden", !isEnquiry);
     document.getElementById("dStage2RoundTripWrap").classList.toggle("hidden", !isRoundTrip);
 
+    const statusBtns = document.querySelectorAll("#dStatusGroup button");
+    statusBtns.forEach(b => {
+      if (b.dataset.val === "Returned") b.classList.toggle("hidden", !isOutward);
+    });
+
     if (isEnquiry) {
       document.getElementById("dTitle2").textContent = "Reply";
       document.getElementById("btnSaveDStage2").textContent = "Save Reply";
@@ -210,18 +264,22 @@ const DeliveryModule = {
       document.getElementById("btnSaveDStage2").textContent = "Save Movement";
     } else if (isInward) {
       document.getElementById("dTitle2").textContent = "Handover";
+      document.getElementById("lblDStage2Status").textContent = "1. Handover Status";
       document.getElementById("lblDStage2Receiver").textContent = "3. Receiver's Name (Our Office Staff)";
       document.getElementById("dStage2ReceiverName").placeholder = "Staff in our office who received the collected file/doc...";
       document.getElementById("btnSaveDStage2").textContent = "Save Handover";
     } else {
-      document.getElementById("dTitle2").textContent = "Delivery";
+      document.getElementById("dTitle2").textContent = attNum > 1 ? `Delivery (Attempt #${attNum})` : "Delivery";
+      document.getElementById("lblDStage2Status").textContent = "1. Delivery Outcome";
       document.getElementById("lblDStage2Receiver").textContent = "3. Receiver's Name (At External Office)";
-      document.getElementById("dStage2ReceiverName").placeholder = "Person at external office who accepted the file/doc...";
+      document.getElementById("dStage2ReceiverName").placeholder = "Person at external office who accepted / returned the file...";
       document.getElementById("btnSaveDStage2").textContent = "Save Delivery";
     }
 
+    const isReturnedOutward = isOutward && this.currentTask && (this.currentTask.Delivery_Status === "Returned" || this.getToggle("dStatusGroup") === "Returned");
     document.getElementById("dCard3").classList.toggle("hidden", isInward);
-    document.getElementById("dStage3OutwardWrap").classList.toggle("hidden", !isOutward);
+    document.getElementById("dStage3OutwardWrap").classList.toggle("hidden", !isOutward || isReturnedOutward);
+    document.getElementById("dStage3ReturnWrap").classList.toggle("hidden", !isReturnedOutward);
     document.getElementById("dStage3EnquiryWrap").classList.toggle("hidden", !isEnquiry);
     document.getElementById("dStage3RoundTripWrap").classList.toggle("hidden", !isRoundTrip);
 
@@ -231,6 +289,10 @@ const DeliveryModule = {
     } else if (isRoundTrip) {
       document.getElementById("dTitle3").textContent = "Return";
       document.getElementById("btnSaveDStage3").textContent = "Save Return";
+    } else if (isReturnedOutward) {
+      document.getElementById("dTitle3").textContent = "Return Handover";
+      document.getElementById("dReturnDefectBanner").textContent = `Reason: ${this.currentTask.Not_Delivered_Reason || document.getElementById("dNotDelivReason").value || "Returned for correction"}`;
+      document.getElementById("btnSaveDStage3").textContent = "Save Return Handover";
     } else {
       document.getElementById("dTitle3").textContent = "Reporting";
       document.getElementById("btnSaveDStage3").textContent = "Save Reporting";
@@ -321,7 +383,9 @@ const DeliveryModule = {
       File_Given_By: "",
       RoundTrip_Purpose: "",
       RoundTrip_Stops_JSON: JSON.stringify([{ office: "", designation: "", section: "", action: "", dt: DateTimeHelper.nowLocalISO(), connectNext: "No" }]),
-      RoundTrip_Custody: "With Me / In Transit"
+      RoundTrip_Custody: "With Me / In Transit",
+      Attempt_Count: 1,
+      Movement_Chain_JSON: "[]"
     };
 
     this.populateForm(this.currentTask);
@@ -379,6 +443,11 @@ const DeliveryModule = {
         if (!rtInp.value) rtInp.value = DateTimeHelper.toDateTimeLocalValue(this.currentTask.Reported_DateTime) || DateTimeHelper.nowLocalISO();
         rtInp.max = DateTimeHelper.nowLocalISO();
         document.getElementById("dRtReturnDTWrap").classList.add("hidden");
+      } else if (this.currentTask.Delivery_Status === "Returned") {
+        const rhInp = document.getElementById("dReturnHandoverDT");
+        if (!rhInp.value) rhInp.value = DateTimeHelper.nowLocalISO();
+        rhInp.max = DateTimeHelper.nowLocalISO();
+        document.getElementById("dReturnHandoverDTWrap").classList.add("hidden");
       } else {
         const inp = document.getElementById("dReportedDT");
         if (!inp.value) inp.value = DateTimeHelper.toDateTimeLocalValue(this.currentTask.Reported_DateTime) || DateTimeHelper.nowLocalISO();
@@ -409,7 +478,7 @@ const DeliveryModule = {
     this.allExpanded = !this.allExpanded;
     document.getElementById("btnToggleExpandAllDelivery").textContent = this.allExpanded ? "Collapse All" : "Expand All";
     if (this.allExpanded) {
-      ["dCreatedDT", "dCompletedDT", "dReportedDT", "dReplyDT", "dEnquiryReportedDT", "dRtReturnDT"].forEach(id => {
+      ["dCreatedDT", "dCompletedDT", "dReportedDT", "dReplyDT", "dEnquiryReportedDT", "dRtReturnDT", "dReturnHandoverDT"].forEach(id => {
         const inp = document.getElementById(id);
         if (inp && !inp.value) inp.value = DateTimeHelper.nowLocalISO();
         if (inp) inp.max = DateTimeHelper.nowLocalISO();
@@ -428,6 +497,9 @@ const DeliveryModule = {
     if (dir === "Inward") {
       this.setToggle("dCollectionResultToggle", isNil ? "Nil" : "Docs");
     }
+
+    const s2Status = (t.Delivery_Status === "Return Pickup" || t.Delivery_Status === "Held for Correction") ? "" : (t.Delivery_Status || "");
+    this.setToggle("dStatusGroup", s2Status);
     this.applyDirectionUI(dir);
 
     document.getElementById("dCreatedDT").value = DateTimeHelper.toDateTimeLocalValue(t.Created_DateTime);
@@ -467,12 +539,23 @@ const DeliveryModule = {
     document.getElementById("dPlannedDT").value = DateTimeHelper.toDateTimeLocalValue(t.Planned_Delivery_DT);
     this.setToggle("dUrgencyGroup", t.Urgency || "Normal");
 
-    this.setToggle("dStatusGroup", t.Delivery_Status || "");
-    document.getElementById("dNotDeliveredBox").classList.toggle("hidden", t.Delivery_Status !== "Not Delivered");
+    const showReason = s2Status === "Not Delivered" || s2Status === "Returned";
+    document.getElementById("dNotDeliveredBox").classList.toggle("hidden", !showReason);
+    document.getElementById("lblDNotDelivReason").textContent = s2Status === "Returned"
+      ? "2. Defect / Return Reason (Required)"
+      : "2. Not Delivered Reason (Required)";
     document.getElementById("dNotDelivReason").value = t.Not_Delivered_Reason || "";
     document.getElementById("dCompletedDT").value = DateTimeHelper.toDateTimeLocalValue(t.Completed_DateTime);
     document.getElementById("dStage2ReceiverName").value = t.Stage2_Receiver_Name || "";
     document.getElementById("dStage2Comments").value = t.Stage2_Comments || "";
+
+    // Stage 3 Return Handover fields
+    document.getElementById("dReturnSectionReceiver").value = t.Receiver_Name || t.Section || "";
+    document.getElementById("dReturnHandoverDT").value = DateTimeHelper.toDateTimeLocalValue(t.Reported_DateTime) || DateTimeHelper.nowLocalISO();
+    document.getElementById("dReturnHandoverComments").value = "";
+    document.querySelectorAll("#dReturnNextActionGroup button").forEach(b => {
+      b.classList.toggle("selected", b.dataset.rnext === "HOLD");
+    });
 
     document.getElementById("dReplyText").value = t.Reply_Text || "";
     document.getElementById("dRespondentName").value = t.Respondent_Name || "";
@@ -699,7 +782,7 @@ const DeliveryModule = {
   },
 
   // =========================================================
-  // SAVE STAGES 1, 2 & 3
+  // SAVE STAGES 1, 2 & 3 (WITH RETURN & MULTI-ATTEMPT LOOP)
   // =========================================================
   async saveStage1() {
     const direction = this.getToggle("dDirectionGroup") || "Outward";
@@ -909,13 +992,13 @@ const DeliveryModule = {
 
     const status = this.getToggle("dStatusGroup");
     if (!status) {
-      showToast("Select Delivered or Not Delivered.");
+      showToast("Select Delivery Outcome.");
       return;
     }
 
     const reason = document.getElementById("dNotDelivReason").value.trim();
-    if (status === "Not Delivered" && !reason) {
-      showToast("Enter reason why it was not delivered.");
+    if ((status === "Not Delivered" || status === "Returned") && !reason) {
+      showToast(status === "Returned" ? "Enter defect / return reason." : "Enter reason why it was not delivered.");
       document.getElementById("dNotDelivReason").focus();
       return;
     }
@@ -927,12 +1010,31 @@ const DeliveryModule = {
       return;
     }
 
-    this.currentTask.Delivery_Status = status;
-    this.currentTask.Not_Delivered_Reason = status === "Not Delivered" ? reason : "";
-    this.currentTask.Completed_DateTime = document.getElementById("dCompletedDT").value || DateTimeHelper.nowLocalISO();
-    this.currentTask.Stage2_Receiver_Name = s2Receiver;
-    this.currentTask.Stage2_Comments = document.getElementById("dStage2Comments").value.trim();
+    const eventDT = document.getElementById("dCompletedDT").value || DateTimeHelper.nowLocalISO();
+    const comments = document.getElementById("dStage2Comments").value.trim();
 
+    this.currentTask.Delivery_Status = status;
+    this.currentTask.Not_Delivered_Reason = (status === "Not Delivered" || status === "Returned") ? reason : "";
+    this.currentTask.Completed_DateTime = eventDT;
+    this.currentTask.Stage2_Receiver_Name = s2Receiver;
+    this.currentTask.Stage2_Comments = comments;
+
+    // Record attempt outcome in Movement Chain
+    const chain = this.getMovementChain(this.currentTask);
+    const attNum = this.getAttemptNumber(this.currentTask);
+    if (status === "Delivered" || status === "Returned") {
+      chain.push({
+        attempt: attNum,
+        outcome: status,
+        dt: eventDT,
+        receiver: s2Receiver,
+        reason: status === "Returned" ? reason : "",
+        comments
+      });
+      this.currentTask.Movement_Chain_JSON = JSON.stringify(chain);
+    }
+
+    this.applyDirectionUI(dir);
     this.upsertLocalTask(this.currentTask);
     this.updateStageSummaries();
     await AppStore.pushAction("saveDelivery", this.currentTask);
@@ -944,6 +1046,9 @@ const DeliveryModule = {
     } else if (status === "Delivered") {
       showToast("Delivered ✓ Proceed to Reporting");
       this.openStage(3);
+    } else if (status === "Returned") {
+      showToast("Marked Returned ✓ Log handover to section in Stage 3");
+      this.openStage(3);
     } else {
       showToast("Marked Not Delivered — remains in Scheduled");
       this.collapseAllStages();
@@ -952,6 +1057,77 @@ const DeliveryModule = {
 
   async saveStage3() {
     const dir = this.currentTask.Direction || "Outward";
+
+    // Handle Return / Rejection Handover to Originating Section
+    if (dir === "Outward" && this.currentTask.Delivery_Status === "Returned") {
+      const secReceiver = document.getElementById("dReturnSectionReceiver").value.trim();
+      if (!secReceiver) {
+        showToast("Enter Staff / Section Name who received the returned file.");
+        document.getElementById("dReturnSectionReceiver").focus();
+        return;
+      }
+      const nextBtn = document.querySelector("#dReturnNextActionGroup button.selected");
+      const nextAction = nextBtn ? nextBtn.dataset.rnext : "HOLD";
+      const handoverDT = document.getElementById("dReturnHandoverDT").value || DateTimeHelper.nowLocalISO();
+      const handoverComments = document.getElementById("dReturnHandoverComments").value.trim();
+
+      const chain = this.getMovementChain(this.currentTask);
+      const attNum = this.getAttemptNumber(this.currentTask);
+      chain.push({
+        attempt: attNum,
+        outcome: "Returned to Section",
+        dt: handoverDT,
+        receiver: secReceiver,
+        nextAction,
+        comments: handoverComments
+      });
+      this.currentTask.Movement_Chain_JSON = JSON.stringify(chain);
+      this.currentTask.Receiver_Name = secReceiver;
+      this.currentTask.Reported_DateTime = handoverDT;
+      if (handoverComments) {
+        this.currentTask.Stage2_Comments = handoverComments;
+      }
+
+      if (nextAction === "CLOSE") {
+        this.currentTask.Delivery_Status = "Returned & Closed";
+        this.upsertLocalTask(this.currentTask);
+        this.updateStageSummaries();
+        await AppStore.pushAction("saveDelivery", this.currentTask);
+        showToast("Returned file closed & moved to Reported ✓");
+        this.collapseAllStages();
+        this.switchSubView("history");
+        return;
+      }
+
+      if (nextAction === "HOLD") {
+        this.currentTask.Delivery_Status = "Held for Correction";
+        this.upsertLocalTask(this.currentTask);
+        this.updateStageSummaries();
+        await AppStore.pushAction("saveDelivery", this.currentTask);
+        showToast("Placed on Hold in Reported — resume when corrected ✓");
+        this.collapseAllStages();
+        this.switchSubView("history");
+        return;
+      }
+
+      // REDELIVER_NOW: Increment to next Attempt and re-queue in Scheduled
+      this.currentTask.Attempt_Count = attNum + 1;
+      this.currentTask.Delivery_Status = "";
+      this.currentTask.Not_Delivered_Reason = "";
+      this.currentTask.Completed_DateTime = "";
+      this.currentTask.Stage2_Receiver_Name = "";
+      this.currentTask.Receipt_Given = "";
+      this.currentTask.Receipt_No_Reason = "";
+      this.currentTask.Reported_DateTime = "";
+
+      this.upsertLocalTask(this.currentTask);
+      this.updateStageSummaries();
+      await AppStore.pushAction("saveDelivery", this.currentTask);
+      showToast(`Re-queued in Scheduled as Attempt #${this.currentTask.Attempt_Count} ✓`);
+      this.collapseAllStages();
+      this.switchSubView("tasks");
+      return;
+    }
 
     if (dir === "Enquiry") {
       if (!this.currentTask.Reply_Text) {
@@ -1068,12 +1244,126 @@ const DeliveryModule = {
     this.currentTask.Receiver_Name = given === "Yes" ? receiver : "";
     this.currentTask.Reported_DateTime = given === "Yes" ? repDT : DateTimeHelper.nowLocalISO();
 
+    const chain = this.getMovementChain(this.currentTask);
+    const attNum = this.getAttemptNumber(this.currentTask);
+    chain.push({
+      attempt: attNum,
+      outcome: given === "Yes" ? "Receipt Submitted" : "Completed (No Receipt)",
+      dt: this.currentTask.Reported_DateTime,
+      receiver: given === "Yes" ? receiver : "",
+      reason: given === "No" ? noReason : ""
+    });
+    this.currentTask.Movement_Chain_JSON = JSON.stringify(chain);
+
     this.upsertLocalTask(this.currentTask);
     this.updateStageSummaries();
     await AppStore.pushAction("saveDelivery", this.currentTask);
     showToast("Saved & moved to Reported ✓");
     this.collapseAllStages();
     this.switchSubView("history");
+  },
+
+  // =========================================================
+  // RESUME HELD FILE & POST-DELIVERY RETURN HANDLERS
+  // =========================================================
+  async resumeHeldTaskForRedelivery(taskId) {
+    const t = AppStore.deliveries.find(x => String(x.Task_ID) === String(taskId));
+    if (!t) return;
+
+    const chain = this.getMovementChain(t);
+    const prevAtt = this.getAttemptNumber(t);
+    const nextAtt = prevAtt + 1;
+    const nowIso = DateTimeHelper.nowLocalISO();
+
+    chain.push({
+      attempt: nextAtt,
+      outcome: "Resumed from Correction Hold",
+      dt: nowIso
+    });
+
+    t.Attempt_Count = nextAtt;
+    t.Movement_Chain_JSON = JSON.stringify(chain);
+    t.Delivery_Status = "";
+    t.Not_Delivered_Reason = "";
+    t.Completed_DateTime = "";
+    t.Stage2_Receiver_Name = "";
+    t.Receipt_Given = "";
+    t.Receipt_No_Reason = "";
+    t.Reported_DateTime = "";
+    t.Created_DateTime = nowIso;
+
+    await AppStore.pushAction("saveDelivery", t);
+    document.getElementById("deliveryReportModal").classList.add("hidden");
+    this.renderActiveTasks();
+    this.renderUnreportedTasks();
+    this.renderHistory();
+    this.switchSubView("tasks");
+    showToast(`Resumed in Scheduled as Attempt #${nextAtt} ✓`);
+  },
+
+  async confirmPostDeliveryReturn(taskId) {
+    const t = AppStore.deliveries.find(x => String(x.Task_ID) === String(taskId));
+    if (!t) return;
+
+    const reason = document.getElementById("postReturnReasonInput").value.trim();
+    if (!reason) {
+      showToast("Enter the mistake / return reason reported by the office.");
+      document.getElementById("postReturnReasonInput").focus();
+      return;
+    }
+
+    const modeBtn = document.querySelector("#postReturnModeGroup button.selected");
+    const mode = modeBtn ? modeBtn.dataset.prmode : "PICKUP";
+    const nowIso = DateTimeHelper.nowLocalISO();
+    const chain = this.getMovementChain(t);
+    const attNum = this.getAttemptNumber(t);
+
+    // Ensure Attempt #1 delivery is captured in chain if it predated Movement_Chain_JSON
+    if (!chain.length && t.Completed_DateTime) {
+      chain.push({
+        attempt: 1,
+        outcome: "Delivered",
+        dt: t.Completed_DateTime,
+        receiver: t.Stage2_Receiver_Name || ""
+      });
+    }
+
+    if (mode === "PICKUP") {
+      chain.push({
+        attempt: attNum,
+        outcome: "Post-Delivery Return Requested",
+        dt: nowIso,
+        reason
+      });
+      t.Movement_Chain_JSON = JSON.stringify(chain);
+      t.Delivery_Status = "Return Pickup";
+      t.Not_Delivered_Reason = reason;
+      t.Urgency = "Urgent";
+
+      await AppStore.pushAction("saveDelivery", t);
+      document.getElementById("deliveryReportModal").classList.add("hidden");
+      this.renderActiveTasks();
+      this.renderUnreportedTasks();
+      this.renderHistory();
+      this.switchSubView("tasks");
+      showToast("Return pickup added to Scheduled ✓");
+    } else {
+      chain.push({
+        attempt: attNum,
+        outcome: "Returned (Post-Delivery)",
+        dt: nowIso,
+        reason
+      });
+      t.Movement_Chain_JSON = JSON.stringify(chain);
+      t.Delivery_Status = "Returned";
+      t.Not_Delivered_Reason = reason;
+      t.Completed_DateTime = nowIso;
+
+      await AppStore.pushAction("saveDelivery", t);
+      document.getElementById("deliveryReportModal").classList.add("hidden");
+      this.loadTask(t.Task_ID, 3);
+      showToast("Log handover to section in Stage 3");
+    }
   },
 
   upsertLocalTask(taskObj) {
@@ -1099,9 +1389,18 @@ const DeliveryModule = {
     const t = AppStore.deliveries.find(x => String(x.Task_ID) === String(this.cancellingTaskId));
     if (t) {
       const reason = document.getElementById("cancelTaskReason").value.trim();
+      const nowIso = DateTimeHelper.nowLocalISO();
+      const chain = this.getMovementChain(t);
+      chain.push({
+        attempt: this.getAttemptNumber(t),
+        outcome: "Cancelled",
+        dt: nowIso,
+        reason: reason || "Cancelled by section/user"
+      });
+      t.Movement_Chain_JSON = JSON.stringify(chain);
       t.Delivery_Status = "Cancelled";
       t.Not_Delivered_Reason = reason || "Cancelled by user";
-      t.Reported_DateTime = DateTimeHelper.nowLocalISO();
+      t.Reported_DateTime = nowIso;
       await AppStore.pushAction("saveDelivery", t);
       showToast("Task cancelled and moved to Reported");
     }
@@ -1186,6 +1485,15 @@ const DeliveryModule = {
         t.Receipt_No_Reason = given === "No" ? noReason : "";
         t.Receiver_Name = given === "Yes" ? receiver : "";
         t.Reported_DateTime = given === "Yes" ? repDT : DateTimeHelper.nowLocalISO();
+        const chain = this.getMovementChain(t);
+        chain.push({
+          attempt: this.getAttemptNumber(t),
+          outcome: given === "Yes" ? "Receipt Submitted" : "Completed (No Receipt)",
+          dt: t.Reported_DateTime,
+          receiver: given === "Yes" ? receiver : "",
+          reason: given === "No" ? noReason : ""
+        });
+        t.Movement_Chain_JSON = JSON.stringify(chain);
         updatedList.push({ ...t });
       }
     });
@@ -1258,16 +1566,18 @@ const DeliveryModule = {
       : "Not saved yet";
     document.getElementById("dCard1").classList.toggle("completed", s1Done);
 
-    const s2Done = t.Delivery_Status === "Delivered";
+    const s2Done = t.Delivery_Status === "Delivered" || t.Delivery_Status === "Returned";
     document.getElementById("dSummary2").textContent = t.Delivery_Status
       ? `${t.Delivery_Status}${t.Stage2_Receiver_Name ? " → " + t.Stage2_Receiver_Name : ""} (${DateTimeHelper.formatShort(t.Completed_DateTime)})`
       : "Pending";
     document.getElementById("dCard2").classList.toggle("completed", s2Done);
 
-    const s3Done = Boolean(t.Receipt_Given);
-    document.getElementById("dSummary3").textContent = s3Done
-      ? `Receipt: ${t.Receipt_Given}${t.Receiver_Name ? " (" + t.Receiver_Name + ")" : ""}`
-      : "Pending";
+    const s3Done = Boolean(t.Receipt_Given) || t.Delivery_Status === "Returned & Closed" || t.Delivery_Status === "Held for Correction";
+    document.getElementById("dSummary3").textContent = t.Delivery_Status === "Returned"
+      ? "Awaiting handover back to section"
+      : s3Done
+        ? `${t.Delivery_Status === "Held for Correction" ? "Held for Correction" : t.Delivery_Status === "Returned & Closed" ? "Returned & Closed" : `Receipt: ${t.Receipt_Given}`}${t.Receiver_Name ? " (" + t.Receiver_Name + ")" : ""}`
+        : "Pending";
     document.getElementById("dCard3").classList.toggle("completed", s3Done);
   },
 
@@ -1315,7 +1625,10 @@ const DeliveryModule = {
       `<button type="button" class="smart-chip" data-dpattern="${p}">+ ${p}...</button>`
     ).join("");
 
-    const notDelivReasons = AppStore.rankByFrequency(AppStore.deliveries.map(t => t.Not_Delivered_Reason), CONFIG.DEFAULT_NOT_DELIVERED_REASONS).slice(0, 5);
+    const notDelivReasons = AppStore.rankByFrequency(
+      AppStore.deliveries.map(t => t.Not_Delivered_Reason),
+      [...CONFIG.DEFAULT_NOT_DELIVERED_REASONS, "Signature missing", "Wrong enclosure", "Correction required"]
+    ).slice(0, 6);
     document.getElementById("dNotDelivChips").innerHTML = notDelivReasons.map(r =>
       `<button type="button" class="smart-chip" data-dfill="dNotDelivReason" data-dval="${r}">${r}</button>`
     ).join("");
@@ -1340,6 +1653,9 @@ const DeliveryModule = {
     ).join("");
     document.getElementById("dRtReceiptReceiverChips").innerHTML = ourStaff.map(n =>
       `<button type="button" class="smart-chip" data-dfill="dRtReceiptReceiverName" data-dval="${n}">${n}</button>`
+    ).join("");
+    document.getElementById("dReturnSectionChips").innerHTML = [...ourStaff, ...sections.slice(0, 3)].slice(0, 6).map(n =>
+      `<button type="button" class="smart-chip" data-dfill="dReturnSectionReceiver" data-dval="${n}">${n}</button>`
     ).join("");
 
     const respondents = AppStore.rankByFrequency(AppStore.deliveries.map(t => t.Respondent_Name)).slice(0, 6);
@@ -1377,15 +1693,12 @@ const DeliveryModule = {
     return 1;
   },
 
-  // SCHEDULED TAB:
-  // Includes Delivery, Enquiry, Round-Trip AND Prepared (unposted) Postage SOMs
-  // (Inward Collections go directly to Completed!)
   renderActiveTasks() {
     const activeTasks = AppStore.deliveries.filter(t => {
       if (this.isCompletedLifecycle(t)) return false;
       const dir = t.Direction || "Outward";
       if (dir === "Inward") return false;
-      if (dir === "Outward" && t.Delivery_Status === "Delivered" && !t.Receipt_Given) return false;
+      if (dir === "Outward" && (t.Delivery_Status === "Delivered" || t.Delivery_Status === "Returned") && !t.Receipt_Given) return false;
       if (dir === "Enquiry" && t.Reply_Text && t.Report_Status !== "Reported") return false;
       return true;
     });
@@ -1442,7 +1755,10 @@ const DeliveryModule = {
       let nextBtnText = "Delivery →";
       let nextStage = 2;
 
-      if (dir === "Enquiry") {
+      if (this.isReturnPickup(t)) {
+        nextBtnText = "Log Pickup →";
+        nextStage = 2;
+      } else if (dir === "Enquiry") {
         nextBtnText = "Reply →";
       } else if (dir === "Round-Trip") {
         let stops = [];
@@ -1469,6 +1785,7 @@ const DeliveryModule = {
             </div>
           </div>
           ${this.buildItemLinesHTML(t)}
+          ${this.isReturnPickup(t) && t.Not_Delivered_Reason ? `<div class="exception-pill">Reason: ${t.Not_Delivered_Reason}</div>` : ""}
           <div class="row-between mt-8">
             <div class="row-gap">
               <button type="button" class="btn-mini" data-load-dtask="${t.Task_ID}" data-dopen-stage="1">Edit</button>
@@ -1482,14 +1799,11 @@ const DeliveryModule = {
     wrap.innerHTML = taskCardsHTML + postageCardsHTML;
   },
 
-  // COMPLETED TAB:
-  // Includes Delivered Outward (awaiting receipt), Collected Inward (awaiting handover),
-  // Replied Enquiries (awaiting reporting), and Posted Postage SOMs (awaiting Tapal reporting)
   renderUnreportedTasks() {
     const unrepTasks = AppStore.deliveries.filter(t => {
-      if (this.isCancelledTask(t)) return false;
+      if (this.isCancelledTask(t) || this.isHeldForCorrection(t) || this.isReturnedClosed(t)) return false;
       const dir = t.Direction || "Outward";
-      if (dir === "Outward" && t.Delivery_Status === "Delivered" && !t.Receipt_Given) return true;
+      if (dir === "Outward" && (t.Delivery_Status === "Delivered" || t.Delivery_Status === "Returned") && !t.Receipt_Given) return true;
       if (dir === "Inward" && !this.isNilCollection(t) && t.Delivery_Status !== "Delivered") return true;
       if (dir === "Enquiry" && t.Reply_Text && t.Report_Status !== "Reported") return true;
       return false;
@@ -1503,7 +1817,7 @@ const DeliveryModule = {
     document.getElementById("dUnrepCount").textContent = totalUnrep;
     document.getElementById("dSelectedUnrepCount").textContent = this.selectedUnrepIds.size;
 
-    const batchableTasks = unrepTasks.filter(t => (t.Direction || "Outward") === "Outward");
+    const batchableTasks = unrepTasks.filter(t => (t.Direction || "Outward") === "Outward" && t.Delivery_Status === "Delivered");
     const masterChk = document.getElementById("chkSelectAllUnrep");
     if (masterChk) {
       masterChk.checked = batchableTasks.length > 0 && batchableTasks.every(t => this.selectedUnrepIds.has(t.Task_ID));
@@ -1518,27 +1832,33 @@ const DeliveryModule = {
     const taskHTML = unrepTasks.map(t => {
       const dir = t.Direction || "Outward";
       const checked = this.selectedUnrepIds.has(t.Task_ID);
-      const isOutward = dir === "Outward";
+      const isBatchable = dir === "Outward" && t.Delivery_Status === "Delivered";
       const isInward = dir === "Inward";
       const isEnq = dir === "Enquiry";
+      const isReturned = t.Delivery_Status === "Returned";
 
-      const row3Text = isInward
-        ? `Collected: ${DateTimeHelper.formatShort(t.Created_DateTime) || "—"}`
-        : isEnq
-          ? `${DateTimeHelper.formatShort(t.Reply_DateTime) || "—"} - ${t.Respondent_Name || t.Reply_Text || "—"}`
-          : `${DateTimeHelper.formatShort(t.Completed_DateTime) || "—"} - ${t.Stage2_Receiver_Name || "—"}`;
+      const row3Text = isReturned
+        ? `Returned (${DateTimeHelper.formatShort(t.Completed_DateTime) || "—"}) — ${t.Not_Delivered_Reason || "Needs correction"}`
+        : isInward
+          ? `Collected: ${DateTimeHelper.formatShort(t.Created_DateTime) || "—"}`
+          : isEnq
+            ? `${DateTimeHelper.formatShort(t.Reply_DateTime) || "—"} - ${t.Respondent_Name || t.Reply_Text || "—"}`
+            : `${DateTimeHelper.formatShort(t.Completed_DateTime) || "—"} - ${t.Stage2_Receiver_Name || "—"}`;
 
-      const actionLabel = isInward ? "Handover →" : "Reporting →";
+      const actionLabel = isReturned ? "Return Handover →" : isInward ? "Handover →" : "Reporting →";
       const targetStage = isInward ? 2 : 3;
 
       return `
         <div class="history-item ${checked ? "checked" : ""}">
           <div class="card-line">
             <label class="card-line-text" style="display:flex; align-items:center; gap:6px; margin:0; cursor:pointer;">
-              ${isOutward ? `<input type="checkbox" data-unrep-chk="${t.Task_ID}" ${checked ? "checked" : ""} style="width:16px; height:16px; flex-shrink:0;" />` : ""}
+              ${isBatchable ? `<input type="checkbox" data-unrep-chk="${t.Task_ID}" ${checked ? "checked" : ""} style="width:16px; height:16px; flex-shrink:0;" />` : ""}
               ${this.getDirectionBadgeHTML(t)}
               <strong>${t.Office_Name}</strong>${t.Section ? ` <span class="muted small">• ${t.Section}</span>` : ""}
             </label>
+            <div class="card-line-actions">
+              <button type="button" class="btn-mini accent" data-inspect-dtask="${t.Task_ID}">View</button>
+            </div>
           </div>
           ${this.buildItemLinesHTML(t)}
           <div class="card-line small muted">
@@ -1630,6 +1950,10 @@ const DeliveryModule = {
 
     if (fStatus === "GIVEN") list = list.filter(t => t.Receipt_Given === "Yes");
     if (fStatus === "NOT_GIVEN") list = list.filter(t => t.Receipt_Given === "No");
+    if (fStatus === "HELD") list = list.filter(t => this.isHeldForCorrection(t));
+    if (fStatus === "RETURNED_CLOSED") list = list.filter(t => this.isReturnedClosed(t));
+    if (fStatus === "CANCELLED") list = list.filter(t => this.isCancelledTask(t));
+
     if (fOffice !== "ALL") list = list.filter(t => t.Office_Name === fOffice);
     if (fNature !== "ALL") list = list.filter(t => t.Nature === fNature);
     if (fDesig !== "ALL") list = list.filter(t => t.Designation === fDesig);
@@ -1644,7 +1968,7 @@ const DeliveryModule = {
         t.Office_Name, t.Designation, t.Section, t.Nature, t.Items_Summary,
         t.Description, t.Stage2_Comments, t.Stage2_Receiver_Name, t.Receiver_Name,
         t.Enquirer_Name, t.Respondent_Name, t.Enquiry_Text, t.Reply_Text,
-        t.File_Given_By, t.RoundTrip_Stops_JSON, t.Items_JSON
+        t.File_Given_By, t.RoundTrip_Stops_JSON, t.Items_JSON, t.Not_Delivered_Reason
       ].filter(Boolean).join(" ").toLowerCase().includes(q));
     }
 
@@ -1664,12 +1988,17 @@ const DeliveryModule = {
       const dir = t.Direction || "Outward";
       const isNil = this.isNilCollection(t);
       const isCancelled = this.isCancelledTask(t);
+      const isHeld = this.isHeldForCorrection(t);
+      const isRetClosed = this.isReturnedClosed(t);
 
       let row3Text = "";
       let row4Text = "";
 
       if (isCancelled) {
         row3Text = `${DateTimeHelper.formatShort(t.Reported_DateTime || t.Created_DateTime) || "—"} - ${t.Not_Delivered_Reason || "Cancelled"}`;
+      } else if (isHeld || isRetClosed) {
+        row3Text = `Returned to ${t.Receiver_Name || "Section"} (${DateTimeHelper.formatShort(t.Reported_DateTime) || "—"})`;
+        row4Text = t.Not_Delivered_Reason ? `Reason: ${t.Not_Delivered_Reason}` : "";
       } else if (isNil) {
         row3Text = `${DateTimeHelper.formatShort(t.Created_DateTime) || "—"} - Nil Visit`;
       } else if (dir === "Inward") {
@@ -1721,7 +2050,7 @@ const DeliveryModule = {
   },
 
   // =========================================================
-  // CUSTOM REPORT CARD DESIGNS (ENQUIRY, NIL VISIT, DELIVERY, COLLECTION, ROUND-TRIP)
+  // TASK DETAILED REPORT MODAL (WITH MOVEMENT CHAIN & ACTIONS)
   // =========================================================
   openReportModal(taskId) {
     const t = AppStore.deliveries.find(x => String(x.Task_ID) === String(taskId));
@@ -1729,6 +2058,7 @@ const DeliveryModule = {
     this.inspectingTaskId = taskId;
     const dir = t.Direction || "Outward";
     const isNil = this.isNilCollection(t);
+    const chain = this.getMovementChain(t);
 
     let atts = [];
     try { atts = JSON.parse(t.Attachments_JSON || "[]"); } catch (e) {}
@@ -1746,10 +2076,23 @@ const DeliveryModule = {
       return `<div class="report-item-line"><strong>${idx + 1}. ${nat}${num}</strong>${desc ? ` - ${desc}` : ""}</div>`;
     }).join("");
 
+    const chainTimelineHTML = chain.length ? `
+      <div class="report-section">
+        <div class="report-section-title">Movement History (${chain.length} Event${chain.length === 1 ? "" : "s"})</div>
+        ${chain.map(ev => `
+          <div class="report-item-line" style="padding:5px 0; border-bottom:1px dashed #f1f5f9;">
+            <strong>Attempt #${ev.attempt}: ${ev.outcome}</strong>
+            <div class="small muted">${DateTimeHelper.formatShort(ev.dt) || "—"}${ev.receiver ? ` • To: ${ev.receiver}` : ""}</div>
+            ${ev.reason ? `<div class="small" style="color:var(--danger);">Reason: ${ev.reason}</div>` : ""}
+            ${ev.comments ? `<div class="small muted">Note: ${ev.comments}</div>` : ""}
+          </div>
+        `).join("")}
+      </div>
+    ` : "";
+
     let bodyHTML = "";
 
     if (isNil) {
-      // Nil visit: office name - Visit time - Comments
       bodyHTML = `
         <div class="report-hero">
           <div class="row-between">
@@ -1765,10 +2108,6 @@ const DeliveryModule = {
         </div>
       `;
     } else if (dir === "Enquiry") {
-      // Enquiry:
-      // Enquiry time - From where?
-      // Date-time of questions - Name of the enquirer - question
-      // Date-time of response - Respondent - Answer
       let enqs = [];
       try { enqs = JSON.parse(t.Enquiries_JSON || "[]"); } catch (e) {}
       const validEnqs = enqs.filter(e => e.question);
@@ -1796,10 +2135,6 @@ const DeliveryModule = {
         ${t.Stage2_Comments ? `<div class="report-note-box"><strong>Comments:</strong> ${t.Stage2_Comments}</div>` : ""}
       `;
     } else if (dir === "Inward") {
-      // Collection:
-      // collected office - section - collected date-time
-      // file number - description
-      // received by - received date-time
       bodyHTML = `
         <div class="report-hero">
           <div class="row-between">
@@ -1855,10 +2190,6 @@ const DeliveryModule = {
         ${t.Stage2_Comments ? `<div class="report-note-box"><strong>Comments:</strong> ${t.Stage2_Comments}</div>` : ""}
       `;
     } else {
-      // Delivery:
-      // office - section
-      // file number - description
-      // Delivery date time - receiver
       bodyHTML = `
         <div class="report-hero">
           <div class="row-between">
@@ -1873,8 +2204,9 @@ const DeliveryModule = {
           ${itemsSectionHTML}
           ${t.Has_Attachments === "Yes" ? `<div class="small muted mt-6"><strong>Attachments:</strong> ${atts.map(a => `${a.nature} ${a.number}`).join(", ")}</div>` : ""}
         </div>
+        ${chainTimelineHTML}
         <div class="report-section">
-          <div class="report-section-title">Delivery & Receipt</div>
+          <div class="report-section-title">Current Delivery & Receipt Status</div>
           <div class="report-item-line">${DateTimeHelper.formatShort(t.Completed_DateTime) || "Pending delivery"}${t.Stage2_Receiver_Name ? ` - <strong>${t.Stage2_Receiver_Name}</strong>` : ""}</div>
           ${t.Receipt_Given ? `<div class="small muted mt-6">Receipt: ${t.Receipt_Given === "Yes" ? `${DateTimeHelper.formatShort(t.Reported_DateTime)} - ${t.Receiver_Name}` : `No (${t.Receipt_No_Reason})`}</div>` : ""}
         </div>
@@ -1883,6 +2215,27 @@ const DeliveryModule = {
     }
 
     document.getElementById("deliveryReportBody").innerHTML = bodyHTML;
+
+    // Lifecycle Action Box (Resume Held File OR Post-Delivery Return)
+    const actionBox = document.getElementById("deliveryLifecycleActionBox");
+    document.getElementById("postDeliveryReturnBox").classList.add("hidden");
+
+    if (dir === "Outward" && this.isHeldForCorrection(t)) {
+      const nextAtt = this.getAttemptNumber(t) + 1;
+      actionBox.innerHTML = `
+        <div class="small" style="font-weight:700; color:#0f4c81;">Section finished correcting this file?</div>
+        <button type="button" id="btnResumeHeldTaskNow" class="btn btn-primary btn-sm">🔄 Resume / Re-Deliver (Attempt #${nextAtt})</button>
+      `;
+      actionBox.classList.remove("hidden");
+    } else if (dir === "Outward" && t.Delivery_Status === "Delivered") {
+      actionBox.innerHTML = `
+        <div class="small" style="font-weight:700; color:#0f4c81;">Receiving office found a mistake later?</div>
+        <button type="button" id="btnOpenPostDeliveryReturn" class="btn btn-secondary btn-sm" style="color:var(--danger); border-color:#fecaca;">↩ Record Return for Correction</button>
+      `;
+      actionBox.classList.remove("hidden");
+    } else {
+      actionBox.classList.add("hidden");
+    }
 
     document.getElementById("deliveryEditWarningBox").classList.add("hidden");
     document.getElementById("deliveryDeleteWarningBox").classList.add("hidden");
@@ -1935,7 +2288,7 @@ const DeliveryModule = {
     });
     document.getElementById("btnToggleExpandAllDelivery").addEventListener("click", () => this.toggleExpandAll());
 
-    ["dCreatedDT", "dCompletedDT", "dReportedDT", "dReplyDT", "dEnquiryReportedDT", "dRtReturnDT"].forEach(id => {
+    ["dCreatedDT", "dCompletedDT", "dReportedDT", "dReplyDT", "dEnquiryReportedDT", "dRtReturnDT", "dReturnHandoverDT"].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.addEventListener("change", () => this.updateAutoLabels());
     });
@@ -2082,8 +2435,21 @@ const DeliveryModule = {
 
     document.querySelectorAll("#dStatusGroup button").forEach(btn => {
       btn.addEventListener("click", () => {
-        this.setToggle("dStatusGroup", btn.dataset.val);
-        document.getElementById("dNotDeliveredBox").classList.toggle("hidden", btn.dataset.val !== "Not Delivered");
+        const val = btn.dataset.val;
+        this.setToggle("dStatusGroup", val);
+        const showReason = val === "Not Delivered" || val === "Returned";
+        document.getElementById("dNotDeliveredBox").classList.toggle("hidden", !showReason);
+        document.getElementById("lblDNotDelivReason").textContent = val === "Returned"
+          ? "2. Defect / Return Reason (Required)"
+          : "2. Not Delivered Reason (Required)";
+        this.applyDirectionUI(this.currentTask.Direction || "Outward");
+      });
+    });
+
+    document.querySelectorAll("#dReturnNextActionGroup button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#dReturnNextActionGroup button").forEach(b => b.classList.remove("selected"));
+        btn.classList.add("selected");
       });
     });
 
@@ -2160,7 +2526,6 @@ const DeliveryModule = {
       }
     });
 
-    // Select All / Deselect All Checkbox Toggle in Completed Tab
     document.getElementById("chkSelectAllUnrep").addEventListener("change", (e) => {
       if (e.target.checked) {
         AppStore.deliveries
@@ -2224,6 +2589,31 @@ const DeliveryModule = {
       document.getElementById("dHistoryDateFrom").value = "";
       document.getElementById("dHistoryDateTo").value = "";
       this.renderHistory();
+    });
+
+    // Report Modal Lifecycle Actions (Resume Held File & Post-Delivery Return)
+    document.getElementById("deliveryReportModal").addEventListener("click", (e) => {
+      if (e.target.id === "btnResumeHeldTaskNow" && this.inspectingTaskId) {
+        this.resumeHeldTaskForRedelivery(this.inspectingTaskId);
+      }
+      if (e.target.id === "btnOpenPostDeliveryReturn") {
+        document.getElementById("deliveryLifecycleActionBox").classList.add("hidden");
+        document.getElementById("postReturnReasonInput").value = "";
+        document.getElementById("postDeliveryReturnBox").classList.remove("hidden");
+      }
+      if (e.target.dataset.prmode) {
+        document.querySelectorAll("#postReturnModeGroup button").forEach(b => b.classList.remove("selected"));
+        e.target.classList.add("selected");
+      }
+    });
+    document.getElementById("btnCancelPostDeliveryReturn").addEventListener("click", () => {
+      document.getElementById("postDeliveryReturnBox").classList.add("hidden");
+      document.getElementById("deliveryLifecycleActionBox").classList.remove("hidden");
+    });
+    document.getElementById("btnConfirmPostDeliveryReturn").addEventListener("click", () => {
+      if (this.inspectingTaskId) {
+        this.confirmPostDeliveryReturn(this.inspectingTaskId);
+      }
     });
 
     document.getElementById("btnCloseDeliveryReport").addEventListener("click", () => document.getElementById("deliveryReportModal").classList.add("hidden"));
