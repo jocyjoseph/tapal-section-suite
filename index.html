@@ -588,7 +588,10 @@
               <div id="dRoundTripStopsList"></div>
             </div>
 
-            <button type="button" id="btnSaveDStage2" class="btn btn-primary btn-block mt-12">Save Delivery</button>
+            <div class="row-gap mt-12">
+              <button type="button" id="btnSaveDStage2" class="btn btn-primary" style="flex:1;">Save Delivery</button>
+              <button type="button" id="btnSaveInwardAndNextLeg" class="btn btn-success hidden" style="flex:1.1;">Save & Queue Delivery →</button>
+            </div>
           </div>
         </section>
 
@@ -1626,7 +1629,7 @@
     </div>
   </div>
 
-  <!-- Structured 3-Section Task Detailed Report Modal (With Movement Chain, Resume & Post-Delivery Return) -->
+  <!-- Structured 3-Section Task Detailed Report Modal (With Relay Chain, Resume & Post-Delivery Return) -->
   <div id="deliveryReportModal" class="modal hidden no-print">
     <div class="modal-card" style="max-width:460px; max-height:90vh; overflow-y:auto;">
       <div class="row-between">
@@ -1635,15 +1638,72 @@
       </div>
       <div id="deliveryReportBody" class="mt-8"></div>
 
-      <!-- Action Bar for Held / Delivered Records (Resume Re-Delivery or Record Post-Delivery Return) -->
+      <!-- Action Bar for Held / Delivered / Collected Records -->
       <div id="deliveryLifecycleActionBox" class="som-strip hidden mt-12" style="flex-direction:column; align-items:stretch; gap:8px;"></div>
+
+      <!-- Inline Resume Held File Box (Same Edited OR New Replacement Number) -->
+      <div id="resumeHeldFileBox" class="no-reason-box hidden mt-12" style="background:#eff6ff; border-color:#93c5fd;">
+        <div class="small" style="font-weight:800; color:#0f4c81;">🔄 Resume / Send Corrected or Replacement File</div>
+        <div class="form-group" style="margin-top:6px;">
+          <label>File / Bill Status</label>
+          <div class="toggle-row" id="resumeDocModeGroup">
+            <button type="button" class="toggle-btn selected" data-rmode="SAME">Same File Edited</button>
+            <button type="button" class="toggle-btn" data-rmode="REPLACEMENT">New Replacement No.</button>
+          </div>
+        </div>
+        <div id="resumeReplacementFields" class="hidden">
+          <div class="form-group" style="margin-top:6px;">
+            <label>New Replacement File / Bill Number *</label>
+            <input type="text" id="resumeNewNumberInput" placeholder="Enter new bill / file number..." />
+          </div>
+          <div class="form-group" style="margin-top:6px;">
+            <label>Updated Description <span class="muted small">(Optional)</span></label>
+            <input type="text" id="resumeNewDescInput" placeholder="Leave blank to keep existing description..." />
+          </div>
+        </div>
+        <div class="row-gap mt-8">
+          <button type="button" id="btnConfirmResumeHeldFile" class="btn btn-primary btn-sm" style="flex:1;">Queue in Scheduled →</button>
+          <button type="button" id="btnCancelResumeHeldFile" class="btn btn-secondary btn-sm">Cancel</button>
+        </div>
+      </div>
+
+      <!-- Inline Continue Relay Box (Add Next Leg: Delivery <-> Collection) -->
+      <div id="continueRelayBox" class="no-reason-box hidden mt-12" style="background:#f0fdf4; border-color:#bbf7d0;">
+        <div class="small" style="font-weight:800; color:#166534;">➕ Continue Relay (Spawn Next Leg)</div>
+        <div class="form-group" style="margin-top:6px;">
+          <label>Next Leg Type</label>
+          <div class="toggle-row" id="relayNextDirGroup">
+            <button type="button" class="toggle-btn selected" data-rdir="Outward">📤 Delivery (Take to Office)</button>
+            <button type="button" class="toggle-btn" data-rdir="Inward">📥 Collection (Pick Up)</button>
+          </div>
+        </div>
+        <div class="form-group" style="margin-top:6px;">
+          <label>Destination / Source Office</label>
+          <input type="text" id="relayNextOfficeInput" list="dOfficeList" placeholder="Office name..." />
+        </div>
+        <div class="form-group" style="margin-top:6px;">
+          <label>File / Document Number <span class="muted small">(Edit if replaced)</span></label>
+          <input type="text" id="relayNextNumberInput" placeholder="File / Bill number..." />
+        </div>
+        <div class="form-group" style="margin-top:6px;">
+          <label>When?</label>
+          <div class="toggle-row" id="relayTimingGroup">
+            <button type="button" class="toggle-btn selected" data-rtiming="NOW">Schedule Now</button>
+            <button type="button" class="toggle-btn" data-rtiming="HOLD">Hold Until Ready</button>
+          </div>
+        </div>
+        <div class="row-gap mt-8">
+          <button type="button" id="btnConfirmContinueRelay" class="btn btn-success btn-sm" style="flex:1;">Create Next Leg →</button>
+          <button type="button" id="btnCancelContinueRelay" class="btn btn-secondary btn-sm">Cancel</button>
+        </div>
+      </div>
 
       <!-- Post-Delivery Return Inline Form -->
       <div id="postDeliveryReturnBox" class="no-reason-box hidden mt-12">
-        <div class="small" style="font-weight:800; color:var(--danger);">↩ Record Post-Delivery Return for Correction</div>
+        <div class="small" style="font-weight:800; color:var(--danger);">↩ Record Post-Delivery Return / Rejection</div>
         <div class="form-group" style="margin-top:6px;">
-          <label class="danger-text">Mistake / Reason Reported by Receiving Office *</label>
-          <input type="text" id="postReturnReasonInput" placeholder="e.g. Correction needed in enclosure / calculation..." />
+          <label class="danger-text">Mistake / Objection Reported by Office *</label>
+          <input type="text" id="postReturnReasonInput" placeholder="e.g. Treasury objection / correction needed..." />
         </div>
         <div class="form-group" style="margin-top:6px;">
           <label>File Collection Status</label>
