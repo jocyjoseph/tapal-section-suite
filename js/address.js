@@ -26,6 +26,7 @@ const AddressModule = {
       savedQ.forEach(item => this.checkedQueueKeys.add(item._qKey));
     } catch (e) {}
 
+    // Load multiple named call lists (and migrate legacy single callQueue if present)
     try {
       const savedLists = JSON.parse(localStorage.getItem("tapal_call_lists_v1") || "null");
       if (Array.isArray(savedLists) && savedLists.length) {
@@ -287,6 +288,7 @@ const AddressModule = {
 
       return `
         <div class="history-item ${isChecked ? "checked" : ""}">
+          <!-- Full-width Title Row (Details moved to bottom bar so long names never hide) -->
           <label class="row-gap" style="margin:0; cursor:pointer; width:100%;">
             <input type="checkbox" data-dirchk="${codeStr}" ${isChecked ? "checked" : ""} style="width:16px; height:16px; flex-shrink:0;" />
             ${showCodeBadge ? `<span class="badge primary">${a.Code}</span>` : ""}
@@ -301,6 +303,7 @@ const AddressModule = {
             ${contactLinesHTML}
           </div>
 
+          <!-- 4 Equal-Width Bottom Buttons -->
           <div class="card-action-grid-4">
             <button type="button" class="btn-mini" data-edit-addr="${a.Code}">✎ Details</button>
             <button type="button" class="btn-mini" data-large-single="${a.Code}">👁️ Enlarge</button>
@@ -314,7 +317,7 @@ const AddressModule = {
   },
 
   // =========================================================
-  // MULTIPLE NAMED CALL LISTS
+  // MULTIPLE NAMED CALL LISTS (Switch, Create, Rename, Restart & Export)
   // =========================================================
   createNewCallList() {
     const name = prompt("Enter a name for the new Call List:", `Call List ${this.callLists.length + 1}`);
@@ -698,7 +701,7 @@ const AddressModule = {
     const encoded = encodeURIComponent(text);
     if (channel === "WhatsApp") {
       const waNum = digits.length === 10 ? `91${digits}` : digits;
-      window.open(`https://wa.me/${waNum}?text=${encoded}`, "_blank");
+      window.open(`[https://wa.me/$](https://wa.me/$){waNum}?text=${encoded}`, "_blank");
     } else {
       window.location.href = `sms:${digits}?body=${encoded}`;
     }
@@ -735,4 +738,930 @@ const AddressModule = {
   openCallReportModal() {
     const activeList = this.getActiveCallList();
     const items = activeList ? activeList.items : [];
-    const total = items.
+    const total = items.length;
+    const called = items.filter(c => (c.attempts || []).length > 0).length;
+    const uncalled = total - called;
+    const completed = items.filter(c => c.status === "Completed").length;
+    const incomplete = items.filter(c => c.status === "Incomplete").length;
+    const noResp = items.filter(c => c.status === "No Response").length;
+    const notConn = items.filter(c => c.status === "Not Connected").length;
+    const other = items.filter(c => c.status === "Other").length;
+
+    const breakdownLines = items.map((c, i) => {
+      const cnt = (c.attempts || []).length;
+      const last = cnt ? c.attempts[cnt - 1] : null;
+      return `<div class="report-item-line"><strong>${i + 1}. ${c.School}</strong> — ${c.status} (${cnt} attempt${cnt === 1 ? "" : "s"})${last && last.notes ? ` • <em>${last.notes}</em>` : ""}</div>`;
+    }).join("");
+
+    document.getElementById("callExportMenuBox").classList.add("hidden");
+    document.getElementById("callReportBody").innerHTML = `
+      <div class="report-section">
+        <div class="report-section-title">List: ${activeList ? activeList.name : "Call List"}</div>
+        <div class="report-kv"><span class="report-kv-lbl">Total Contacts</span><span class="report-kv-val">${total}</span></div>
+        <div class="report-kv"><span class="report-kv-lbl">Called / Uncalled</span><span class="report-kv-val">${called} / ${uncalled}</span></div>
+        <div class="report-kv"><span class="report-kv-lbl">Completed</span><span class="report-kv-val">${completed}</span></div>
+        <div class="report-kv"><span class="report-kv-lbl">Incomplete</span><span class="report-kv-val">${incomplete}</span></div>
+        <div class="report-kv"><span class="report-kv-lbl">No Response</span><span class="report-kv-val">${noResp}</span></div>
+        <div class="report-kv"><span class="report-kv-lbl">Not Connected</span><span class="report-kv-val">${notConn}</span></div>
+        ${other ? `<div class="report-kv"><span class="report-kv-lbl">Other</span><span class="report-kv-val">${other}</span></div>` : ""}
+      </div>
+      <div class="report-section">
+        <div class="report-section-title">Contact-Wise Status</div>
+        ${breakdownLines || "<div class='small muted'>No contacts in list</div>"}
+      </div>
+    `;
+    document.getElementById("callReportModal").classList.remove("hidden");
+  },
+
+  exportCallReportExcel() {
+    const activeList = this.getActiveCallList();
+    if (!activeList || !activeList.items.length) {
+      showToast("No contacts in this list to export.");
+      return;
+    }
+    if (typeof XLSX === "undefined") {
+      showToast("Excel export library unavailable offline.");
+      return;
+    }
+
+    const rows = activeList.items.map((c, idx) => {
+      const attempts = c.attempts || [];
+      const last = attempts.length ? attempts[attempts.length - 1] : null;
+      return {
+        "Sl No": idx + 1,
+        "Code": String(c.Code || "").startsWith("CUSTOM-") ? "" : (c.Code || ""),
+        "Name / School / Office": c.School || "",
+        "District": c.District || "",
+        "Principal Phone": c.Principal_Phone || "",
+        "Clerk Phone": c.Clerk_Phone || "",
+        "Current Status": c.status || "Pending",
+        "Total Attempts": attempts.length,
+        "Last Attempt Time": last ? DateTimeHelper.formatShort(last.dt) : "",
+        "Last Attempt Notes": last ? (last.notes || "") : "",
+        "Messages Sent": c.messagesSent || 0
+      };
+    });
+
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Call List Report");
+    const safeName = activeList.name.replace(/[^a-zA-Z0-9_-]/g, "_");
+    const stamp = this.getTimestampFileSlug();
+    XLSX.writeFile(wb, `Call_Report_${safeName}_${stamp}.xlsx`);
+    showToast("Excel report downloaded ✓");
+  },
+
+  exportCallReportPDF() {
+    const activeList = this.getActiveCallList();
+    if (!activeList || !activeList.items.length) {
+      showToast("No contacts in this list to export.");
+      return;
+    }
+
+    const reportHTML = document.getElementById("callReportBody").innerHTML;
+    document.getElementById("callReportPrintableDoc").innerHTML = `
+      <h2 style="margin:0 0 4px; color:#0f4c81;">VHSE Tapal Suite — Call List Report</h2>
+      <div style="font-size:12px; color:#64748b; margin-bottom:14px;">Generated: ${this.formatLastUpdated(DateTimeHelper.nowLocalISO())}</div>
+      ${reportHTML}
+    `;
+
+    const origTitle = document.title;
+    const safeName = activeList.name.replace(/[^a-zA-Z0-9_-]/g, "_");
+    document.title = `Call_Report_${safeName}_${this.getTimestampFileSlug()}`;
+
+    document.getElementById("callReportModal").classList.add("hidden");
+    document.getElementById("callReportPrintOverlay").classList.remove("hidden");
+
+    setTimeout(() => {
+      window.print();
+      document.title = origTitle;
+      document.getElementById("callReportPrintOverlay").classList.add("hidden");
+    }, 150);
+  },
+
+  getTimestampFileSlug() {
+    const now = new Date();
+    const dd = String(now.getDate()).padStart(2, "0");
+    const mm = String(now.getMonth() + 1).padStart(2, "0");
+    const yyyy = now.getFullYear();
+    const hh = String(now.getHours()).padStart(2, "0");
+    const min = String(now.getMinutes()).padStart(2, "0");
+    return `${dd}-${mm}-${yyyy}_${hh}-${min}`;
+  },
+
+  // =========================================================
+  // PRINT QUEUE & UNIFIED ALL CHECKBOX
+  // =========================================================
+  addToQueue(addrObj, customDesig = "", silent = false) {
+    const qKey = "Q-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6);
+    const entry = {
+      ...addrObj,
+      _qKey: qKey,
+      Recipient_Designation: customDesig || addrObj.Designation || ""
+    };
+    this.queue.push(entry);
+    this.checkedQueueKeys.add(qKey);
+    this.saveQueueState();
+    if (!silent) {
+      this.renderDirectory();
+      this.renderQueue();
+    }
+  },
+
+  removeOneFromPrintQueue(code) {
+    for (let i = this.queue.length - 1; i >= 0; i--) {
+      if (String(this.queue[i].Code) === String(code)) {
+        const removed = this.queue[i];
+        this.queue.splice(i, 1);
+        this.checkedQueueKeys.delete(removed._qKey);
+        this.saveQueueState();
+        this.renderDirectory();
+        this.renderQueue();
+        break;
+      }
+    }
+  },
+
+  renderQueue() {
+    this.updateBadges();
+    const desigs = AppStore.rankByFrequency(
+      this.queue.map(q => q.Recipient_Designation),
+      CONFIG.DEFAULT_DESIGNATIONS
+    ).slice(0, 6);
+
+    document.getElementById("bulkDesigPills").innerHTML = desigs.map(d =>
+      `<button type="button" class="smart-chip" data-pick-desig="${d}">${d}</button>`
+    ).join("");
+
+    const masterPrintChk = document.getElementById("chkSelectAllPrint");
+    if (masterPrintChk) {
+      masterPrintChk.checked = this.queue.length > 0 && this.queue.every(q => this.checkedQueueKeys.has(q._qKey));
+    }
+
+    const wrap = document.getElementById("dispatchQueueList");
+    if (!this.queue.length) {
+      wrap.innerHTML = `<div class="card muted small">Print queue is empty. Select contacts in Directory and tap <strong>🖨️ + Print</strong>.</div>`;
+      return;
+    }
+
+    wrap.innerHTML = this.queue.map((item, idx) => {
+      const checked = this.checkedQueueKeys.has(item._qKey);
+      return `
+        <div class="history-item ${checked ? "checked" : ""}">
+          <div class="row-between">
+            <label class="row-gap" style="margin:0; cursor:pointer; flex:1;">
+              <input type="checkbox" data-qchk="${item._qKey}" ${checked ? "checked" : ""} style="width:18px; height:18px;" />
+              <div>
+                <strong>${idx + 1}. ${item.School}</strong>
+                <div class="small muted">${item.District || ""} ${item.PIN ? "• PIN: " + item.PIN : ""}</div>
+              </div>
+            </label>
+            <button type="button" class="btn-mini" data-rm-q="${item._qKey}" title="Remove from queue">×</button>
+          </div>
+          <div class="row-gap mt-8">
+            <span class="small muted" style="min-width:34px;">To:</span>
+            <input type="text" class="q-desig-input" data-qdesig="${item._qKey}" value="${item.Recipient_Designation || ""}" placeholder="No designation (prints Name/Office first)" />
+          </div>
+        </div>`;
+    }).join("");
+  },
+
+  // =========================================================
+  // EDIT CONTACT MODAL (With Last Updated Timestamp)
+  // =========================================================
+  openEditAddressModal(code) {
+    const addr = AppStore.addresses.find(a => String(a.Code) === String(code));
+    if (!addr) return;
+    this.editingAddrCode = code;
+    const cat = this.getCategory(addr);
+    const isSchool = this.isSchoolRecord(addr);
+
+    document.getElementById("edLastUpdatedLabel").textContent = `Last updated: ${this.formatLastUpdated(addr.Updated_At)}`;
+    document.getElementById("edCode").value = addr.Code || "";
+    document.getElementById("edCategory").value = cat || "School";
+    document.getElementById("edSchool").value = addr.School || "";
+    document.getElementById("edHeadDesig").value = addr.Designation || "";
+    document.getElementById("edLine1").value = addr.Address_Line_1 || "";
+    document.getElementById("edLine2").value = addr.Address_Line_2 || "";
+    document.getElementById("edDistrict").value = addr.District || "";
+    document.getElementById("edPin").value = addr.PIN || "";
+    document.getElementById("edState").value = addr.State || "Kerala";
+    document.getElementById("edCountry").value = addr.Country || "India";
+    document.getElementById("edPrinName").value = addr.Principal_Name || "";
+    document.getElementById("edPrinPhone").value = addr.Principal_Phone || "";
+    document.getElementById("edClerkName").value = addr.Clerk_Name || "";
+    document.getElementById("edClerkPhone").value = addr.Clerk_Phone || "";
+
+    document.getElementById("lblEdSchool").textContent = isSchool ? "School Name (Locked)" : "Name / Office";
+    document.getElementById("edHeadDesigGroup").classList.toggle("hidden", isSchool);
+    document.getElementById("edClerkRow").classList.toggle("hidden", cat === "Office" || cat === "Personal");
+    document.getElementById("lblEdPrinName").closest(".form-group").classList.toggle("hidden", cat === "Office" || cat === "Personal");
+    document.getElementById("lblEdPrinPhone").textContent = cat === "Office" ? "Office Phone" : cat === "Personal" ? "Phone Number" : "Principal Phone";
+
+    this.setEditFieldsDisabled(true);
+    document.getElementById("addrLockBanner").classList.remove("hidden");
+    document.getElementById("editAddrFooterBtns").classList.add("hidden");
+    document.getElementById("addrDiffConfirmBox").classList.add("hidden");
+    document.getElementById("editAddressModal").classList.remove("hidden");
+  },
+
+  setEditFieldsDisabled(disabled) {
+    const orig = AppStore.addresses.find(a => String(a.Code) === String(this.editingAddrCode));
+    const isSchool = orig ? this.isSchoolRecord(orig) : true;
+
+    document.getElementById("edCode").disabled = true;
+    document.getElementById("edCategory").disabled = true;
+    document.getElementById("edSchool").disabled = isSchool ? true : disabled;
+
+    ["edHeadDesig", "edLine1", "edLine2", "edDistrict", "edPin", "edState", "edCountry", "edPrinName", "edPrinPhone", "edClerkName", "edClerkPhone"].forEach(id => {
+      document.getElementById(id).disabled = disabled;
+    });
+  },
+
+  reviewAddressChanges() {
+    const orig = AppStore.addresses.find(a => String(a.Code) === String(this.editingAddrCode));
+    if (!orig) return;
+
+    const updated = {
+      ...orig,
+      School: document.getElementById("edSchool").value.trim(),
+      Designation: document.getElementById("edHeadDesig").value.trim(),
+      Address_Line_1: document.getElementById("edLine1").value.trim(),
+      Address_Line_2: document.getElementById("edLine2").value.trim(),
+      District: document.getElementById("edDistrict").value.trim(),
+      PIN: document.getElementById("edPin").value.trim(),
+      State: document.getElementById("edState").value.trim(),
+      Country: document.getElementById("edCountry").value.trim(),
+      Principal_Name: document.getElementById("edPrinName").value.trim(),
+      Principal_Phone: document.getElementById("edPrinPhone").value.trim(),
+      Clerk_Name: document.getElementById("edClerkName").value.trim(),
+      Clerk_Phone: document.getElementById("edClerkPhone").value.trim(),
+      Updated_At: DateTimeHelper.nowLocalISO()
+    };
+
+    const fieldLabels = {
+      School: "Name",
+      Designation: "Head / Designation",
+      Address_Line_1: "Address Line 1",
+      Address_Line_2: "Address Line 2",
+      District: "District / City",
+      PIN: "PIN",
+      State: "State",
+      Country: "Country",
+      Principal_Name: "Principal Name",
+      Principal_Phone: "Phone / Principal Phone",
+      Clerk_Name: "Clerk Name",
+      Clerk_Phone: "Clerk Phone"
+    };
+
+    const diffs = [];
+    Object.keys(fieldLabels).forEach(k => {
+      if (String(orig[k] || "") !== String(updated[k] || "")) {
+        diffs.push(`<div><strong>${fieldLabels[k]}:</strong> "${orig[k] || "empty"}" → <strong>"${updated[k] || "empty"}"</strong></div>`);
+      }
+    });
+
+    if (!diffs.length) {
+      showToast("No changes were made.");
+      return;
+    }
+
+    this.pendingAddrUpdate = updated;
+    document.getElementById("addrDiffSummary").innerHTML = diffs.join("");
+    document.getElementById("editAddrFooterBtns").classList.add("hidden");
+    document.getElementById("addrDiffConfirmBox").classList.remove("hidden");
+  },
+
+  async confirmSaveAddressUpdate() {
+    if (!this.pendingAddrUpdate) return;
+    const idx = AppStore.addresses.findIndex(a => String(a.Code) === String(this.pendingAddrUpdate.Code));
+    if (idx !== -1) AppStore.addresses[idx] = { ...this.pendingAddrUpdate };
+
+    this.queue = this.queue.map(q =>
+      String(q.Code) === String(this.pendingAddrUpdate.Code)
+        ? { ...this.pendingAddrUpdate, _qKey: q._qKey, Recipient_Designation: q.Recipient_Designation }
+        : q
+    );
+    this.saveQueueState();
+
+    this.callLists.forEach(list => {
+      list.items = list.items.map(c =>
+        String(c.Code) === String(this.pendingAddrUpdate.Code)
+          ? { ...c, ...this.pendingAddrUpdate }
+          : c
+      );
+    });
+    this.saveCallListsState();
+
+    document.getElementById("editAddressModal").classList.add("hidden");
+    await AppStore.pushAction("saveAddress", this.pendingAddrUpdate);
+    this.pendingAddrUpdate = null;
+    this.renderDistrictFilters();
+    this.renderDirectory();
+    this.renderQueue();
+    this.renderCallQueue();
+    showToast("Contact updated & synced ✓");
+  },
+
+  openLargeReader(items, startIndex = 0) {
+    if (!items.length) {
+      showToast("No addresses to display.");
+      return;
+    }
+    this.largeList = items;
+    this.largeIdx = startIndex;
+    this.renderLargeReaderCard();
+    document.getElementById("largeReaderModal").classList.remove("hidden");
+  },
+
+  renderLargeReaderCard() {
+    const item = this.largeList[this.largeIdx];
+    document.getElementById("largeReaderIndex").textContent = `${this.largeIdx + 1} of ${this.largeList.length}`;
+    const body = document.getElementById("largeReaderBody");
+    body.style.fontSize = `${this.largeFontSize}px`;
+
+    const desig = item.Recipient_Designation || item.Designation || "";
+    const lines = [
+      desig ? `To: ${desig}` : "",
+      ...this.formatAddressLines(item)
+    ].filter(Boolean);
+
+    body.innerHTML = lines.map((l, i) =>
+      `<div style="${i === 0 ? "font-weight:800; color:#0f4c81;" : ""}">${l}</div>`
+    ).join("");
+  },
+
+  // =========================================================
+  // PRINT PREVIEW & TWO-STEP AUTO-FIT STICKER ENGINE
+  // =========================================================
+  openPrintPreview(items) {
+    if (!items.length) {
+      showToast("Add at least 1 contact to print.");
+      return;
+    }
+    this.largeList = items;
+    document.getElementById("printPreviewModal").classList.remove("hidden");
+    this.renderPrintSheet();
+  },
+
+  buildStickerLines(item, showCode, compactMode = false) {
+    const isPersonal = this.getCategory(item) === "Personal";
+    const isCustomCode = String(item.Code || "").startsWith("CUSTOM-");
+    const codeText = (showCode && item.Code && !isPersonal && !isCustomCode) ? ` (${item.Code})` : "";
+    const schoolWithCode = `${item.School || ""}${codeText}`;
+    const desig = item.Recipient_Designation || item.Designation || "";
+
+    const statePin = [item.State && item.State !== "Kerala" ? item.State : "", item.PIN ? `PIN: ${item.PIN}` : ""].filter(Boolean).join(" - ");
+    const countryLine = item.Country && item.Country.toLowerCase() !== "india" ? item.Country : "";
+
+    if (!compactMode) {
+      return [desig, schoolWithCode, item.Address_Line_1, item.Address_Line_2, item.District, statePin, countryLine].filter(Boolean);
+    }
+
+    // Step 1 Compact Mode: join street lines and locality/PIN onto wrapped lines to save vertical height
+    const streetCombined = [item.Address_Line_1, item.Address_Line_2].filter(Boolean).join(", ");
+    const locCombined = [item.District, statePin, countryLine].filter(Boolean).join(", ");
+    return [desig, schoolWithCode, streetCombined, locCombined].filter(Boolean);
+  },
+
+  renderPrintSheet() {
+    const sheet = document.getElementById("printableSheet");
+    const gridClass = document.getElementById("labelGridSelect").value;
+    const startSlot = Math.max(1, parseInt(document.getElementById("labelStartSlot").value || "1", 10));
+    const topTag = document.getElementById("labelTagSelect").value;
+    const showCode = document.getElementById("chkShowCodeOnLabel").checked;
+
+    sheet.className = `a4-sheet ${gridClass}`;
+    const slots = [];
+
+    for (let s = 1; s < startSlot; s++) {
+      slots.push(`<div class="sticker-cell empty"></div>`);
+    }
+
+    this.largeList.forEach((item, idx) => {
+      const lines = this.buildStickerLines(item, showCode, false);
+      slots.push(`
+        <div class="sticker-cell" data-sticker-idx="${idx}">
+          ${topTag ? `<div class="sticker-tag">${topTag}</div>` : ""}
+          <div class="sticker-to-word">To</div>
+          <div class="sticker-indented-body">
+            ${lines.map(l => `<div>${l}</div>`).join("")}
+          </div>
+        </div>
+      `);
+    });
+
+    sheet.innerHTML = slots.join("");
+
+    // Two-Step Auto-Fit for Lengthy Addresses:
+    // Step 1: Smart line compaction first at full proportionate font size
+    // Step 2: Font shrink fallback only if compacted text still overflows cell height
+    let adjustedCount = 0;
+    sheet.querySelectorAll(".sticker-cell[data-sticker-idx]").forEach(cell => {
+      const idx = parseInt(cell.dataset.stickerIdx, 10);
+      const item = this.largeList[idx];
+      if (!item) return;
+
+      if (cell.scrollHeight > cell.clientHeight + 1) {
+        const compactedLines = this.buildStickerLines(item, showCode, true);
+        const bodyEl = cell.querySelector(".sticker-indented-body");
+        if (bodyEl) {
+          bodyEl.innerHTML = compactedLines.map(l => `<div>${l}</div>`).join("");
+          cell.classList.add("auto-compacted");
+          adjustedCount++;
+        }
+      }
+
+      if (cell.scrollHeight > cell.clientHeight + 1) {
+        let currentPx = parseFloat(window.getComputedStyle(cell).fontSize) || 13;
+        while (cell.scrollHeight > cell.clientHeight + 1 && currentPx > 8) {
+          currentPx -= 0.75;
+          cell.style.fontSize = `${currentPx}px`;
+          cell.style.lineHeight = "1.22";
+        }
+        cell.classList.remove("auto-compacted");
+        cell.classList.add("auto-shrunk");
+      }
+    });
+
+    const fitNote = adjustedCount ? ` • ${adjustedCount} long address auto-fitted` : "";
+    document.getElementById("printSummaryLabel").textContent = `${this.largeList.length} label(s) • Starting at slot #${startSlot}${fitNote}`;
+  },
+
+  triggerLabelPrintWithFilename() {
+    const origTitle = document.title;
+    document.title = `Address_Labels_${this.getTimestampFileSlug()}`;
+    window.print();
+    setTimeout(() => {
+      document.title = origTitle;
+    }, 300);
+  },
+
+  bindEvents() {
+    document.querySelectorAll("[data-asub]").forEach(btn => {
+      btn.addEventListener("click", () => this.switchSubView(btn.dataset.asub));
+    });
+
+    document.getElementById("addrSearchInput").addEventListener("input", () => this.renderDirectory());
+    document.getElementById("addrDistrictSelect").addEventListener("change", (e) => {
+      this.selectedDistrict = e.target.value;
+      this.renderDirectory();
+    });
+    document.getElementById("addrCategorySelect").addEventListener("change", (e) => {
+      this.selectedCategory = e.target.value;
+      this.renderDirectory();
+    });
+    document.getElementById("btnClearAddrSearch").addEventListener("click", () => {
+      document.getElementById("addrSearchInput").value = "";
+      this.selectedDistrict = "ALL";
+      this.selectedCategory = "ALL";
+      document.getElementById("addrDistrictSelect").value = "ALL";
+      document.getElementById("addrCategorySelect").value = "ALL";
+      this.renderDirectory();
+    });
+
+    document.getElementById("addressDirectoryList").addEventListener("change", (e) => {
+      if (e.target.dataset.dirchk) {
+        if (e.target.checked) this.selectedDirCodes.add(e.target.dataset.dirchk);
+        else this.selectedDirCodes.delete(e.target.dataset.dirchk);
+        this.renderDirectory();
+      }
+    });
+
+    document.getElementById("chkSelectAllDir").addEventListener("change", (e) => {
+      const shown = this.getFilteredAddresses().slice(0, 100);
+      if (e.target.checked) {
+        shown.forEach(a => this.selectedDirCodes.add(String(a.Code)));
+      } else {
+        this.selectedDirCodes.clear();
+      }
+      this.renderDirectory();
+    });
+
+    // Bulk Add Selected Contacts to Active Call List
+    document.getElementById("btnAddSelectedToCalls").addEventListener("click", () => {
+      if (!this.selectedDirCodes.size) {
+        showToast("Select at least 1 contact first.");
+        return;
+      }
+      const activeList = this.getActiveCallList();
+      let added = 0;
+      this.selectedDirCodes.forEach(code => {
+        const found = AppStore.addresses.find(a => String(a.Code) === String(code));
+        if (found && this.addToCallQueue(found, true)) added++;
+      });
+      this.selectedDirCodes.clear();
+      this.renderDirectory();
+      this.renderCallQueue();
+      this.switchSubView("calls");
+      showToast(`Added ${added} contact(s) to "${activeList ? activeList.name : "Call List"}" ✓`);
+    });
+
+    // Bulk Add Selected Contacts to Print Tab
+    document.getElementById("btnAddSelectedToPrint").addEventListener("click", () => {
+      if (!this.selectedDirCodes.size) {
+        showToast("Select at least 1 contact first.");
+        return;
+      }
+      let added = 0;
+      this.selectedDirCodes.forEach(code => {
+        const found = AppStore.addresses.find(a => String(a.Code) === String(code));
+        if (found) {
+          this.addToQueue(found, "", true);
+          added++;
+        }
+      });
+      this.selectedDirCodes.clear();
+      this.renderDirectory();
+      this.renderQueue();
+      this.switchSubView("queue");
+      showToast(`Added ${added} contact(s) to Print ✓`);
+    });
+
+    document.getElementById("view-address").addEventListener("click", (e) => {
+      if (e.target.dataset.queueAddr) {
+        const found = AppStore.addresses.find(a => String(a.Code) === String(e.target.dataset.queueAddr));
+        if (found) {
+          this.addToQueue(found);
+          showToast(`Added ${found.School} to Print`);
+        }
+      }
+      if (e.target.dataset.decPrint) {
+        this.removeOneFromPrintQueue(e.target.dataset.decPrint);
+      }
+      if (e.target.dataset.toggleCallq) {
+        const found = AppStore.addresses.find(a => String(a.Code) === String(e.target.dataset.toggleCallq));
+        if (found) this.toggleInCallQueue(found);
+      }
+      if (e.target.dataset.largeSingle) {
+        const found = AppStore.addresses.find(a => String(a.Code) === String(e.target.dataset.largeSingle));
+        if (found) this.openLargeReader([found], 0);
+      }
+      if (e.target.dataset.editAddr) {
+        this.openEditAddressModal(e.target.dataset.editAddr);
+      }
+      if (e.target.dataset.rmQ) {
+        this.queue = this.queue.filter(q => q._qKey !== e.target.dataset.rmQ);
+        this.checkedQueueKeys.delete(e.target.dataset.rmQ);
+        this.saveQueueState();
+        this.renderDirectory();
+        this.renderQueue();
+      }
+      if (e.target.dataset.pickDesig) {
+        document.getElementById("bulkDesigInput").value = e.target.dataset.pickDesig;
+        document.activeElement.blur();
+      }
+
+      if (e.target.id === "btnEmptyListPickContacts") {
+        this.switchSubView("search");
+      }
+
+      if (e.target.dataset.dialCkey) {
+        this.triggerCallAndLogModal(
+          e.target.dataset.dialCkey,
+          e.target.dataset.dialRole,
+          e.target.dataset.dialNum,
+          e.target.dataset.dialName
+        );
+      }
+      if (e.target.dataset.logManualCkey) {
+        this.triggerCallAndLogModal(e.target.dataset.logManualCkey, "Contact", "", "");
+      }
+      if (e.target.dataset.msgCkey) {
+        this.openMessageModal(e.target.dataset.msgCkey);
+      }
+      if (e.target.dataset.rmCall) {
+        const activeList = this.getActiveCallList();
+        if (activeList) {
+          activeList.items = activeList.items.filter(c => c._cKey !== e.target.dataset.rmCall);
+          this.checkedCallKeys.delete(e.target.dataset.rmCall);
+          this.saveCallListsState();
+          this.renderDirectory();
+          this.renderCallQueue();
+        }
+      }
+    });
+
+    // Named Call List Switcher & Controls
+    document.getElementById("callListSelector").addEventListener("change", (e) => {
+      this.activeCallListId = e.target.value;
+      const activeList = this.getActiveCallList();
+      this.checkedCallKeys = new Set(activeList ? activeList.items.map(c => c._cKey) : []);
+      this.saveCallListsState();
+      this.renderDirectory();
+      this.renderCallQueue();
+    });
+    document.getElementById("btnNewCallList").addEventListener("click", () => this.createNewCallList());
+    document.getElementById("btnRenameCallList").addEventListener("click", () => this.renameCurrentCallList());
+    document.getElementById("btnRestartCallList").addEventListener("click", () => this.restartCurrentCallList());
+    document.getElementById("btnGoAddContactsToList").addEventListener("click", () => {
+      const activeList = this.getActiveCallList();
+      this.switchSubView("search");
+      showToast(`Select contacts to add to "${activeList ? activeList.name : "Call List"}"`);
+    });
+
+    // Call List Checkboxes & Bulk Actions
+    document.getElementById("callQueueList").addEventListener("change", (e) => {
+      if (e.target.dataset.cchk) {
+        if (e.target.checked) this.checkedCallKeys.add(e.target.dataset.cchk);
+        else this.checkedCallKeys.delete(e.target.dataset.cchk);
+        this.renderCallQueue();
+      }
+    });
+    document.getElementById("chkSelectAllCalls").addEventListener("change", (e) => {
+      const activeList = this.getActiveCallList();
+      if (!activeList) return;
+      if (e.target.checked) {
+        activeList.items.forEach(c => this.checkedCallKeys.add(c._cKey));
+      } else {
+        this.checkedCallKeys.clear();
+      }
+      this.renderCallQueue();
+    });
+    document.getElementById("btnRemoveSelectedCalls").addEventListener("click", () => {
+      const activeList = this.getActiveCallList();
+      if (!activeList || !this.checkedCallKeys.size) {
+        showToast("Select contacts in Call List to remove.");
+        return;
+      }
+      activeList.items = activeList.items.filter(c => !this.checkedCallKeys.has(c._cKey));
+      this.checkedCallKeys.clear();
+      this.saveCallListsState();
+      this.renderDirectory();
+      this.renderCallQueue();
+      showToast("Removed selected contacts");
+    });
+    document.getElementById("btnClearCompletedCalls").addEventListener("click", () => {
+      const activeList = this.getActiveCallList();
+      if (!activeList) return;
+      activeList.items = activeList.items.filter(c => c.status !== "Completed");
+      this.checkedCallKeys = new Set(activeList.items.map(c => c._cKey));
+      this.saveCallListsState();
+      this.renderDirectory();
+      this.renderCallQueue();
+      showToast("Cleared completed calls");
+    });
+
+    // Log Call Modal Listeners
+    document.querySelectorAll("#callOutcomeGroup .call-outcome-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#callOutcomeGroup .call-outcome-btn").forEach(b => b.classList.remove("selected"));
+        btn.classList.add("selected");
+      });
+    });
+    document.getElementById("btnCloseLogCallModal").addEventListener("click", () => {
+      this.activeCallCtx = null;
+      document.getElementById("logCallModal").classList.add("hidden");
+    });
+    document.getElementById("btnSaveCallAttempt").addEventListener("click", () => this.saveCallAttempt(false));
+    document.getElementById("btnSaveAndDraftMsg").addEventListener("click", () => this.saveCallAttempt(true));
+
+    // Message Modal Recipient Selector & Listeners
+    document.getElementById("msgRecipientSelector").addEventListener("click", (e) => {
+      if (e.target.dataset.msgOptIdx !== undefined && this.activeMsgCtx) {
+        const idx = parseInt(e.target.dataset.msgOptIdx, 10);
+        const opt = this.activeMsgCtx.options[idx];
+        if (opt) {
+          document.querySelectorAll("#msgRecipientSelector .pill-btn").forEach(b => b.classList.remove("selected"));
+          e.target.classList.add("selected");
+          document.getElementById("msgTargetPhone").value = opt.phone;
+          document.getElementById("msgVarName").value = opt.name;
+          this.buildMessagePreview();
+        }
+      }
+    });
+
+    ["msgVarName", "msgVarAction", "msgVarDept", "msgVarMatter", "msgVarDateTime"].forEach(id => {
+      document.getElementById(id).addEventListener("input", () => this.buildMessagePreview());
+      document.getElementById(id).addEventListener("change", () => this.buildMessagePreview());
+    });
+    document.getElementById("msgVarTimingPreset").addEventListener("change", (e) => {
+      const needsDt = ["at", "after", "between"].includes(e.target.value);
+      document.getElementById("msgVarDateTime").classList.toggle("hidden", !needsDt);
+      this.buildMessagePreview();
+    });
+    document.getElementById("btnResetMsgTemplate").addEventListener("click", () => this.buildMessagePreview());
+    document.getElementById("btnCloseCallMsgModal").addEventListener("click", () => {
+      this.pendingMsgChannel = null;
+      document.getElementById("callMessageModal").classList.add("hidden");
+    });
+    document.getElementById("btnSendCallWhatsApp").addEventListener("click", () => this.launchFollowUpMessage("WhatsApp"));
+    document.getElementById("btnSendCallSMS").addEventListener("click", () => this.launchFollowUpMessage("SMS"));
+    document.getElementById("btnConfirmMsgSentYes").addEventListener("click", () => this.confirmMessageSentLog());
+    document.getElementById("btnConfirmMsgSentNo").addEventListener("click", () => {
+      this.pendingMsgChannel = null;
+      document.getElementById("msgConfirmSentBox").classList.add("hidden");
+      document.getElementById("msgSendButtonsRow").classList.remove("hidden");
+    });
+
+    // Call Report & Export Menu Listeners
+    document.getElementById("btnOpenCallReportModal").addEventListener("click", () => this.openCallReportModal());
+    document.getElementById("btnCloseCallReportModal").addEventListener("click", () => document.getElementById("callReportModal").classList.add("hidden"));
+    document.getElementById("btnCloseCallReportModal2").addEventListener("click", () => document.getElementById("callReportModal").classList.add("hidden"));
+    document.getElementById("btnToggleCallExportMenu").addEventListener("click", () => {
+      document.getElementById("callExportMenuBox").classList.toggle("hidden");
+    });
+    document.getElementById("btnExportCallExcel").addEventListener("click", () => this.exportCallReportExcel());
+    document.getElementById("btnExportCallPDF").addEventListener("click", () => this.exportCallReportPDF());
+
+    // Print Queue Listeners
+    document.getElementById("dispatchQueueList").addEventListener("change", (e) => {
+      if (e.target.dataset.qchk) {
+        if (e.target.checked) this.checkedQueueKeys.add(e.target.dataset.qchk);
+        else this.checkedQueueKeys.delete(e.target.dataset.qchk);
+        this.renderQueue();
+      }
+    });
+    document.getElementById("dispatchQueueList").addEventListener("input", (e) => {
+      if (e.target.dataset.qdesig) {
+        const item = this.queue.find(q => q._qKey === e.target.dataset.qdesig);
+        if (item) {
+          item.Recipient_Designation = e.target.value;
+          this.saveQueueState();
+        }
+      }
+    });
+
+    document.getElementById("chkSelectAllPrint").addEventListener("change", (e) => {
+      if (e.target.checked) {
+        this.queue.forEach(q => this.checkedQueueKeys.add(q._qKey));
+      } else {
+        this.checkedQueueKeys.clear();
+      }
+      this.renderQueue();
+    });
+
+    document.getElementById("btnApplyBulkDesig").addEventListener("click", () => {
+      const val = document.getElementById("bulkDesigInput").value.trim();
+      if (!this.checkedQueueKeys.size) {
+        showToast("Check at least 1 item in the queue.");
+        return;
+      }
+      this.queue.forEach(q => {
+        if (this.checkedQueueKeys.has(q._qKey)) q.Recipient_Designation = val;
+      });
+      this.saveQueueState();
+      this.renderQueue();
+      showToast(val ? `Assigned "${val}" to ${this.checkedQueueKeys.size} item(s)` : "Cleared designation on selected items");
+    });
+
+    document.getElementById("btnClearQueue").addEventListener("click", () => {
+      this.queue = [];
+      this.checkedQueueKeys.clear();
+      this.saveQueueState();
+      this.renderDirectory();
+      this.renderQueue();
+      showToast("Print queue cleared");
+    });
+
+    const getLargeItems = () => {
+      if (this.selectedDirCodes.size) {
+        return [...this.selectedDirCodes]
+          .map(code => AppStore.addresses.find(a => String(a.Code) === String(code)))
+          .filter(Boolean);
+      }
+      return this.queue.length ? this.queue : this.getFilteredAddresses().slice(0, 30);
+    };
+    document.getElementById("btnQuickLargeView").addEventListener("click", () => this.openLargeReader(getLargeItems(), 0));
+    document.getElementById("btnQueuePrint").addEventListener("click", () => this.openPrintPreview(this.queue));
+
+    // Add Contact Type Toggle (Office vs Personal ONLY)
+    document.querySelectorAll("#newContactTypeGroup button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#newContactTypeGroup button").forEach(b => b.classList.remove("selected"));
+        btn.classList.add("selected");
+        const isOffice = btn.dataset.ctype === "Office";
+        document.getElementById("addOfficeFormCard").classList.toggle("hidden", !isOffice);
+        document.getElementById("addPersonalFormCard").classList.toggle("hidden", isOffice);
+      });
+    });
+
+    const saveOfficeContact = async (permanent) => {
+      const name = document.getElementById("newOffName").value.trim();
+      if (!name) {
+        showToast("Enter Office / Institution Name.");
+        return;
+      }
+      const headDesig = document.getElementById("newOffHeadDesig").value.trim();
+      const newObj = {
+        District_Sl: "",
+        Code: "CUSTOM-OFF-" + Date.now().toString().slice(-5),
+        Category: "Office",
+        School: name,
+        Designation: headDesig,
+        Address_Line_1: document.getElementById("newOffLine1").value.trim(),
+        Address_Line_2: document.getElementById("newOffLine2").value.trim(),
+        District: document.getElementById("newOffDistrict").value.trim(),
+        State: document.getElementById("newOffState").value.trim() || "Kerala",
+        PIN: document.getElementById("newOffPin").value.trim(),
+        Country: document.getElementById("newOffCountry").value.trim() || "India",
+        Principal_Name: "",
+        Principal_Phone: document.getElementById("newOffPhone").value.trim(),
+        Clerk_Name: "",
+        Clerk_Phone: "",
+        Updated_At: DateTimeHelper.nowLocalISO()
+      };
+
+      if (permanent) {
+        AppStore.addresses.unshift(newObj);
+        await AppStore.pushAction("saveAddress", newObj);
+      }
+
+      this.addToQueue(newObj, headDesig);
+      ["newOffName", "newOffHeadDesig", "newOffLine1", "newOffLine2", "newOffDistrict", "newOffPin", "newOffPhone"].forEach(id => {
+        document.getElementById(id).value = "";
+      });
+      document.getElementById("newOffState").value = "Kerala";
+      document.getElementById("newOffCountry").value = "India";
+      this.renderDistrictFilters();
+      this.switchSubView("queue");
+      showToast(permanent ? "Office saved & added to Print ✓" : "Office added to today's Print");
+    };
+
+    const savePersonalContact = async (permanent) => {
+      const name = document.getElementById("newPerName").value.trim();
+      if (!name) {
+        showToast("Enter Full Name.");
+        return;
+      }
+      const desig = document.getElementById("newPerDesig").value.trim();
+      const newObj = {
+        District_Sl: "",
+        Code: "CUSTOM-PER-" + Date.now().toString().slice(-5),
+        Category: "Personal",
+        School: name,
+        Designation: desig,
+        Address_Line_1: document.getElementById("newPerLine1").value.trim(),
+        Address_Line_2: document.getElementById("newPerLine2").value.trim(),
+        District: document.getElementById("newPerDistrict").value.trim(),
+        State: document.getElementById("newPerState").value.trim() || "Kerala",
+        PIN: document.getElementById("newPerPin").value.trim(),
+        Country: document.getElementById("newPerCountry").value.trim() || "India",
+        Principal_Name: "",
+        Principal_Phone: document.getElementById("newPerPhone").value.trim(),
+        Clerk_Name: "",
+        Clerk_Phone: "",
+        Updated_At: DateTimeHelper.nowLocalISO()
+      };
+
+      if (permanent) {
+        AppStore.addresses.unshift(newObj);
+        await AppStore.pushAction("saveAddress", newObj);
+      }
+
+      this.addToQueue(newObj, desig);
+      ["newPerName", "newPerDesig", "newPerLine1", "newPerLine2", "newPerDistrict", "newPerPin", "newPerPhone"].forEach(id => {
+        document.getElementById(id).value = "";
+      });
+      document.getElementById("newPerState").value = "Kerala";
+      document.getElementById("newPerCountry").value = "India";
+      this.renderDistrictFilters();
+      this.switchSubView("queue");
+      showToast(permanent ? "Contact saved & added to Print ✓" : "Contact added to today's Print");
+    };
+
+    document.getElementById("btnSaveOfficePerm").addEventListener("click", () => saveOfficeContact(true));
+    document.getElementById("btnSaveOfficeTemp").addEventListener("click", () => saveOfficeContact(false));
+    document.getElementById("btnSavePersonalPerm").addEventListener("click", () => savePersonalContact(true));
+    document.getElementById("btnSavePersonalTemp").addEventListener("click", () => savePersonalContact(false));
+
+    document.getElementById("btnCloseEditAddrModal").addEventListener("click", () => document.getElementById("editAddressModal").classList.add("hidden"));
+    document.getElementById("btnUnlockAddrEdit").addEventListener("click", () => {
+      this.setEditFieldsDisabled(false);
+      document.getElementById("addrLockBanner").classList.add("hidden");
+      document.getElementById("editAddrFooterBtns").classList.remove("hidden");
+    });
+    document.getElementById("btnReviewAddrChanges").addEventListener("click", () => this.reviewAddressChanges());
+    document.getElementById("btnCancelAddrDiff").addEventListener("click", () => {
+      document.getElementById("addrDiffConfirmBox").classList.add("hidden");
+      document.getElementById("editAddrFooterBtns").classList.remove("hidden");
+    });
+    document.getElementById("btnConfirmAddrUpdateFinal").addEventListener("click", () => this.confirmSaveAddressUpdate());
+
+    document.getElementById("btnCloseLargeReader").addEventListener("click", () => document.getElementById("largeReaderModal").classList.add("hidden"));
+    document.getElementById("btnFontPlus").addEventListener("click", () => {
+      this.largeFontSize = Math.min(44, this.largeFontSize + 4);
+      this.renderLargeReaderCard();
+    });
+    document.getElementById("btnFontMinus").addEventListener("click", () => {
+      this.largeFontSize = Math.max(16, this.largeFontSize - 4);
+      this.renderLargeReaderCard();
+    });
+    document.getElementById("btnLargePrev").addEventListener("click", () => {
+      this.largeIdx = (this.largeIdx - 1 + this.largeList.length) % this.largeList.length;
+      this.renderLargeReaderCard();
+    });
+    document.getElementById("btnLargeNext").addEventListener("click", () => {
+      this.largeIdx = (this.largeIdx + 1) % this.largeList.length;
+      this.renderLargeReaderCard();
+    });
+
+    ["labelGridSelect", "labelStartSlot", "labelTagSelect", "chkShowCodeOnLabel"].forEach(id => {
+      document.getElementById(id).addEventListener("change", () => this.renderPrintSheet());
+    });
+    document.getElementById("btnTriggerBrowserPrint").addEventListener("click", () => this.triggerLabelPrintWithFilename());
+    document.getElementById("btnClosePrintPreview").addEventListener("click", () => document.getElementById("printPreviewModal").classList.add("hidden"));
+  }
+};
+
+document.addEventListener("DOMContentLoaded", () => AddressModule.init());
