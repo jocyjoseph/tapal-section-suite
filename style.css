@@ -536,18 +536,19 @@ input[type="text"], input[type="number"], input[type="datetime-local"], input[ty
 .card-action-grid-4 {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
+  gap: 5px;
   margin-top: 8px;
   padding-top: 8px;
   border-top: 1px solid #f1f5f9;
 }
 
-.card-action-grid-4 > .btn-mini {
+.card-action-grid-4 > button,
+.card-action-grid-4 > .print-stepper-pill {
   width: 100%;
+  justify-content: center;
   text-align: center;
-  padding: 6px 4px;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  padding-left: 4px;
+  padding-right: 4px;
 }
 
 .print-stepper-pill {
@@ -761,8 +762,24 @@ input[type="text"], input[type="number"], input[type="datetime-local"], input[ty
   z-index: 200;
 }
 
-/* A4 Sticker Print Preview & Proportionate Font Scaling */
-.print-overlay { position: fixed; inset: 0; background: #334155; z-index: 150; overflow-y: auto; padding: 16px; }
+/* ========================================================= */
+/* PER-PAGE A4 STICKER SHEETS & WORD-STYLE INSIDE CUT MARKS  */
+/* ========================================================= */
+
+@page {
+  size: A4 portrait;
+  margin: 0;
+}
+
+.print-overlay {
+  position: fixed;
+  inset: 0;
+  background: #334155;
+  z-index: 150;
+  overflow-y: auto;
+  padding: 16px;
+}
+
 .print-controls {
   max-width: 210mm;
   margin: 0 auto 12px;
@@ -775,150 +792,58 @@ input[type="text"], input[type="number"], input[type="datetime-local"], input[ty
   flex-wrap: wrap;
   gap: 10px;
 }
-.a4-sheet {
+
+#printableSheet {
+  background: transparent;
+  box-shadow: none;
+  padding: 0;
+  width: auto;
+  min-height: auto;
+  display: block;
+}
+
+.a4-sheet-page {
   width: 210mm;
-  min-height: 297mm;
-  margin: 0 auto;
-  background: #fff;
-  padding: 8mm;
-  display: grid;
-  gap: 4mm;
-  box-shadow: 0 10px 25px rgba(0,0,0,0.3);
-}
-
-/* Proportionate sizing per sticker layout */
-.a4-sheet.grid-2x4 {
-  grid-template-columns: repeat(2, 1fr);
-  grid-auto-rows: 66mm;
-  font-size: 15px;
-  line-height: 1.42;
-}
-.a4-sheet.grid-2x5 {
-  grid-template-columns: repeat(2, 1fr);
-  grid-auto-rows: 52mm;
-  font-size: 13.5px;
-  line-height: 1.38;
-}
-.a4-sheet.grid-3x7 {
-  grid-template-columns: repeat(3, 1fr);
-  grid-auto-rows: 37mm;
-  font-size: 10.5px;
-  line-height: 1.3;
-}
-
-.sticker-cell {
-  border: 1px dashed #cbd5e1;
-  border-radius: 4px;
-  padding: 6px 8px;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-start;
-  align-items: flex-start;
-  text-align: left;
-  font-size: inherit;
-  line-height: inherit;
-  font-weight: 400;
-  color: #0f172a;
-  overflow: hidden;
-  width: 100%;
-  height: 100%;
-}
-
-.sticker-cell.auto-compacted,
-.sticker-cell.auto-shrunk {
-  border-color: #f59e0b;
-}
-
-.sticker-tag {
-  font-size: 0.78em;
-  font-weight: 700;
-  text-decoration: underline;
-  margin-bottom: 2px;
-}
-
-.sticker-to-word {
-  font-weight: 700;
-  font-size: 1em;
-}
-
-.sticker-indented-body {
-  padding-left: 3mm;
-  font-weight: 400;
-  font-size: 1em;
-  width: 100%;
-}
-
-@media print {
-  html, body {
-    height: auto !important;
-    overflow: visible !important;
-    display: block !important;
-    background: #fff;
-    padding: 0;
-  }
-  .no-print { display: none !important; }
-  .print-overlay { position: static; background: #fff; padding: 0; overflow: visible; }
-  .a4-sheet { width: 100%; min-height: auto; margin: 0; padding: 4mm; box-shadow: none; }
-  .sticker-cell,
-  .sticker-cell.auto-compacted,
-  .sticker-cell.auto-shrunk { border: 1px solid transparent !important; }
-}
-
-/* ========================================================= */
-/* v25 REFINEMENTS: GUTTERLESS TABLE LABELS, CUT MARKS & 2PT */
-/* ========================================================= */
-
-.card-action-grid-4 {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 5px;
-  margin-top: 8px;
-}
-
-.card-action-grid-4 > button,
-.card-action-grid-4 > .print-stepper-pill {
-  width: 100%;
-  justify-content: center;
-  text-align: center;
-  padding-left: 4px;
-  padding-right: 4px;
-}
-
-/* Gutterless Table Layout for A4 Sticker Sheet */
-.a4-sheet {
-  width: 210mm;
-  min-height: 297mm;
-  margin: 0 auto;
+  height: 295mm;
+  margin: 0 auto 14px;
   background: #fff;
   padding: 6mm;
   display: grid;
   gap: 0 !important;
   box-shadow: 0 10px 25px rgba(0, 0, 0, 0.3);
+  overflow: hidden;
+  break-after: page;
+  page-break-after: always;
 }
 
-/* 2-Point Proportional Font Scaling Across Sticker Formats */
-.a4-sheet.grid-3x7 {
+.a4-sheet-page:last-child {
+  break-after: auto;
+  page-break-after: auto;
+}
+
+/* 2-Point Proportional Font Scaling & Equal Row Tracks per Sheet */
+.a4-sheet-page.grid-3x7 {
   grid-template-columns: repeat(3, 1fr);
-  grid-auto-rows: 38mm;
+  grid-template-rows: repeat(7, 1fr);
   font-size: 11pt;
 }
 
-.a4-sheet.grid-2x5 {
+.a4-sheet-page.grid-2x5 {
   grid-template-columns: repeat(2, 1fr);
-  grid-auto-rows: 54mm;
+  grid-template-rows: repeat(5, 1fr);
   font-size: 13pt;
 }
 
-.a4-sheet.grid-2x4 {
+.a4-sheet-page.grid-2x4 {
   grid-template-columns: repeat(2, 1fr);
-  grid-auto-rows: 68mm;
+  grid-template-rows: repeat(4, 1fr);
   font-size: 15pt;
 }
 
 .sticker-cell {
   border: none;
   border-radius: 0;
-  padding: 4mm 5mm;
+  padding: 3.5mm 4.5mm;
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
@@ -929,21 +854,39 @@ input[type="text"], input[type="number"], input[type="datetime-local"], input[ty
   color: #0f172a;
   overflow: hidden;
   position: relative;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
 }
 
-/* Cut Marks On vs Off */
-.a4-sheet.cut-marks-on {
-  border-top: 1px dashed #64748b;
-  border-left: 1px dashed #64748b;
+/* Word-Style Inside Borders Only (No Outer Perimeter) */
+.a4-sheet-page.cut-marks-on {
+  border: none !important;
 }
 
-.a4-sheet.cut-marks-on .sticker-cell {
-  border-right: 1px dashed #64748b;
-  border-bottom: 1px dashed #64748b;
+.a4-sheet-page.grid-2x4.cut-marks-on .sticker-cell:nth-child(2n + 1),
+.a4-sheet-page.grid-2x5.cut-marks-on .sticker-cell:nth-child(2n + 1) {
+  border-right: 0.75pt solid #000000 !important;
 }
 
-.a4-sheet.cut-marks-off,
-.a4-sheet.cut-marks-off .sticker-cell {
+.a4-sheet-page.grid-2x4.cut-marks-on .sticker-cell:nth-child(-n + 6) {
+  border-bottom: 0.75pt solid #000000 !important;
+}
+
+.a4-sheet-page.grid-2x5.cut-marks-on .sticker-cell:nth-child(-n + 8) {
+  border-bottom: 0.75pt solid #000000 !important;
+}
+
+.a4-sheet-page.grid-3x7.cut-marks-on .sticker-cell:not(:nth-child(3n)) {
+  border-right: 0.75pt solid #000000 !important;
+}
+
+.a4-sheet-page.grid-3x7.cut-marks-on .sticker-cell:nth-child(-n + 18) {
+  border-bottom: 0.75pt solid #000000 !important;
+}
+
+.a4-sheet-page.cut-marks-off,
+.a4-sheet-page.cut-marks-off .sticker-cell {
   border: none !important;
 }
 
@@ -973,54 +916,42 @@ input[type="text"], input[type="number"], input[type="datetime-local"], input[ty
 }
 
 @media print {
-  .a4-sheet {
-    width: 100%;
-    min-height: auto;
-    margin: 0;
-    padding: 4mm;
-    box-shadow: none;
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  html, body {
+    height: auto !important;
+    overflow: visible !important;
+    display: block !important;
+    background: #fff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-overlay {
+    position: static !important;
+    background: #fff !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+  .a4-sheet-page {
+    width: 210mm !important;
+    height: 295mm !important;
+    margin: 0 !important;
+    padding: 6mm !important;
+    box-shadow: none !important;
   }
   .sticker-cell.auto-compacted,
   .sticker-cell.auto-shrunk {
     outline: none !important;
   }
-  .a4-sheet.cut-marks-off .sticker-cell {
+  .a4-sheet-page.cut-marks-off .sticker-cell {
     border: none !important;
   }
-}
-
-/* Cut Marks On vs Off (Word-Style Inside Borders Only — No Outer Perimeter) */
-.a4-sheet.cut-marks-on {
-  border: none !important;
-}
-
-/* 2-Column Formats (2x4 = 8 cells, 2x5 = 10 cells): vertical line between Col 1 & Col 2 */
-.a4-sheet.grid-2x4.cut-marks-on .sticker-cell:nth-child(2n + 1),
-.a4-sheet.grid-2x5.cut-marks-on .sticker-cell:nth-child(2n + 1) {
-  border-right: 1px solid #475569;
-}
-
-/* Horizontal lines between rows for 2x4 (rows 1..3; skip last 2 cells) */
-.a4-sheet.grid-2x4.cut-marks-on .sticker-cell:nth-child(-n + 6) {
-  border-bottom: 1px solid #475569;
-}
-
-/* Horizontal lines between rows for 2x5 (rows 1..4; skip last 2 cells) */
-.a4-sheet.grid-2x5.cut-marks-on .sticker-cell:nth-child(-n + 8) {
-  border-bottom: 1px solid #475569;
-}
-
-/* 3-Column Format (3x7 = 21 cells): vertical lines between Col 1-2 & Col 2-3 */
-.a4-sheet.grid-3x7.cut-marks-on .sticker-cell:not(:nth-child(3n)) {
-  border-right: 1px solid #475569;
-}
-
-/* Horizontal lines between rows for 3x7 (rows 1..6; skip last 3 cells) */
-.a4-sheet.grid-3x7.cut-marks-on .sticker-cell:nth-child(-n + 18) {
-  border-bottom: 1px solid #475569;
-}
-
-.a4-sheet.cut-marks-off,
-.a4-sheet.cut-marks-off .sticker-cell {
-  border: none !important;
+  #callReportPrintableDoc {
+    padding: 15mm !important;
+  }
 }
