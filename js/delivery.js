@@ -30,7 +30,7 @@ const DeliveryModule = {
   },
 
   // =========================================================
-  // MOVEMENT CHAIN & ATTEMPT HELPERS
+  // RELAY CHAIN & MOVEMENT ATTEMPT HELPERS
   // =========================================================
   getMovementChain(t) {
     try {
@@ -41,10 +41,31 @@ const DeliveryModule = {
     }
   },
 
+  getChainId(t) {
+    if (t.Chain_ID) return String(t.Chain_ID);
+    const chain = this.getMovementChain(t);
+    const meta = chain.find(e => e && e.chainId);
+    return meta ? String(meta.chainId) : String(t.Task_ID);
+  },
+
+  getLegNumber(t) {
+    if (Number(t.Leg_Number) > 0) return Number(t.Leg_Number);
+    const chain = this.getMovementChain(t);
+    const meta = chain.find(e => e && Number(e.legNumber) > 0);
+    return meta ? Number(meta.legNumber) : 1;
+  },
+
+  getLinkedRelayLegs(t) {
+    const cid = this.getChainId(t);
+    return (AppStore.deliveries || [])
+      .filter(x => this.getChainId(x) === cid)
+      .sort((a, b) => this.getLegNumber(a) - this.getLegNumber(b));
+  },
+
   getAttemptNumber(t) {
     const chain = this.getMovementChain(t);
-    const maxLogged = chain.reduce((m, entry) => Math.max(m, Number(entry.attempt || 0)), 0);
-    return Math.max(1, Number(t.Attempt_Count || 0), maxLogged + (t.Delivery_Status === "Held for Correction" ? 0 : 1));
+    const maxLogged = chain.reduce((m, entry) => Math.max(m, Number((entry && entry.attempt) || 0)), 0);
+    return Math.max(1, Number(t.Attempt_Count || 0), maxLogged);
   },
 
   isNilCollection(t) {
@@ -85,11 +106,14 @@ const DeliveryModule = {
   },
 
   getDirectionBadgeHTML(t) {
+    const legNum = this.getLegNumber(t);
+    const legSuffix = legNum > 1 ? ` • Leg #${legNum}` : "";
+
     if (this.isCancelledTask(t)) {
       return `<span class="badge cancelled">✕ Cancelled</span>`;
     }
     if (this.isHeldForCorrection(t)) {
-      return `<span class="badge" style="background:#fef3c7; color:#92400e; border:1px solid #f59e0b;">⏸ Held (Attempt #${this.getAttemptNumber(t)})</span>`;
+      return `<span class="badge" style="background:#fef3c7; color:#92400e; border:1px solid #f59e0b;">⏸ Held${legSuffix}</span>`;
     }
     if (this.isReturnedClosed(t)) {
       return `<span class="badge cancelled">↩ Returned & Closed</span>`;
@@ -105,14 +129,14 @@ const DeliveryModule = {
       if (this.isNilCollection(t)) {
         return `<span class="badge" style="background:#f1f5f9; color:#334155; border:1px solid #cbd5e1;">📥 Nil Visit</span>`;
       }
-      return `<span class="badge" style="background:#ccfbf1; color:#0f766e;">📥 Collection</span>`;
+      return `<span class="badge" style="background:#ccfbf1; color:#0f766e;">📥 Collection${legSuffix}</span>`;
     }
     if (d === "Enquiry") return `<span class="badge" style="background:#fef3c7; color:#92400e;">🔍 Enquiry</span>`;
     if (d === "Round-Trip") return `<span class="badge" style="background:#ede9fe; color:#5b21b6;">🔄 Round-Trip</span>`;
     if (t.Delivery_Status === "Returned") {
       return `<span class="badge" style="background:#fee2e2; color:#991b1b;">↩ Returned (Attempt #${att})</span>`;
     }
-    return `<span class="badge primary">📤 Delivery${attSuffix}</span>`;
+    return `<span class="badge primary">📤 Delivery${legSuffix}${attSuffix}</span>`;
   },
 
   buildItemLinesHTML(t) {
@@ -185,9 +209,10 @@ const DeliveryModule = {
 
     const isExisting = this.currentTask && AppStore.deliveries.some(t => t.Task_ID === this.currentTask.Task_ID);
     const attNum = this.currentTask ? this.getAttemptNumber(this.currentTask) : 1;
+    const legNum = this.currentTask ? this.getLegNumber(this.currentTask) : 1;
     const dirTitles = {
-      "Outward": attNum > 1 ? `Delivery (Attempt #${attNum})` : "Delivery",
-      "Inward": "Collection",
+      "Outward": attNum > 1 ? `Delivery (Attempt #${attNum})` : legNum > 1 ? `Delivery (Leg #${legNum})` : "Delivery",
+      "Inward": legNum > 1 ? `Collection (Leg #${legNum})` : "Collection",
       "Enquiry": "Enquiry",
       "Round-Trip": "Round-Trip"
     };
@@ -256,6 +281,11 @@ const DeliveryModule = {
       if (b.dataset.val === "Returned") b.classList.toggle("hidden", !isOutward);
     });
 
+    const btnInwardNextLeg = document.getElementById("btnSaveInwardAndNextLeg");
+    if (btnInwardNextLeg) {
+      btnInwardNextLeg.classList.toggle("hidden", !isInward || isNilCol);
+    }
+
     if (isEnquiry) {
       document.getElementById("dTitle2").textContent = "Reply";
       document.getElementById("btnSaveDStage2").textContent = "Save Reply";
@@ -307,6 +337,9 @@ const DeliveryModule = {
     document.getElementById("dOfficeNameGroup").classList.remove("hidden");
     document.getElementById("dPlannedDTGroup").classList.add("hidden");
 
+    const btnInwardNextLeg = document.getElementById("btnSaveInwardAndNextLeg");
+    if (btnInwardNextLeg) btnInwardNextLeg.classList.toggle("hidden", isNil);
+
     if (isNil) {
       document.getElementById("dTitle1").textContent = "Collection";
       document.getElementById("lblDOfficeName").textContent = "1. Office Visited";
@@ -345,8 +378,11 @@ const DeliveryModule = {
     this.natureMode = "Same";
     this.setToggle("dCollectionResultToggle", "Docs");
 
+    const newId = "TASK-" + Date.now();
     this.currentTask = {
-      Task_ID: "TASK-" + Date.now(),
+      Task_ID: newId,
+      Chain_ID: newId,
+      Leg_Number: 1,
       Direction: "Outward",
       Created_DateTime: "",
       Office_Name: "",
@@ -385,7 +421,7 @@ const DeliveryModule = {
       RoundTrip_Stops_JSON: JSON.stringify([{ office: "", designation: "", section: "", action: "", dt: DateTimeHelper.nowLocalISO(), connectNext: "No" }]),
       RoundTrip_Custody: "With Me / In Transit",
       Attempt_Count: 1,
-      Movement_Chain_JSON: "[]"
+      Movement_Chain_JSON: JSON.stringify([{ chainId: newId, legNumber: 1 }])
     };
 
     this.populateForm(this.currentTask);
@@ -549,7 +585,6 @@ const DeliveryModule = {
     document.getElementById("dStage2ReceiverName").value = t.Stage2_Receiver_Name || "";
     document.getElementById("dStage2Comments").value = t.Stage2_Comments || "";
 
-    // Stage 3 Return Handover fields
     document.getElementById("dReturnSectionReceiver").value = t.Receiver_Name || t.Section || "";
     document.getElementById("dReturnHandoverDT").value = DateTimeHelper.toDateTimeLocalValue(t.Reported_DateTime) || DateTimeHelper.nowLocalISO();
     document.getElementById("dReturnHandoverComments").value = "";
@@ -782,7 +817,7 @@ const DeliveryModule = {
   },
 
   // =========================================================
-  // SAVE STAGES 1, 2 & 3 (WITH RETURN & MULTI-ATTEMPT LOOP)
+  // SAVE STAGES 1, 2 & 3 (WITH RETURN & RELAY CHAIN LOOP)
   // =========================================================
   async saveStage1() {
     const direction = this.getToggle("dDirectionGroup") || "Outward";
@@ -917,7 +952,7 @@ const DeliveryModule = {
     }
   },
 
-  async saveStage2() {
+  async saveStage2(spawnFollowUpDelivery = false) {
     const dir = this.currentTask.Direction || "Outward";
 
     if (dir === "Enquiry") {
@@ -992,7 +1027,7 @@ const DeliveryModule = {
 
     const status = this.getToggle("dStatusGroup");
     if (!status) {
-      showToast("Select Delivery Outcome.");
+      showToast("Select Outcome.");
       return;
     }
 
@@ -1019,13 +1054,12 @@ const DeliveryModule = {
     this.currentTask.Stage2_Receiver_Name = s2Receiver;
     this.currentTask.Stage2_Comments = comments;
 
-    // Record attempt outcome in Movement Chain
     const chain = this.getMovementChain(this.currentTask);
     const attNum = this.getAttemptNumber(this.currentTask);
     if (status === "Delivered" || status === "Returned") {
       chain.push({
         attempt: attNum,
-        outcome: status,
+        outcome: dir === "Inward" ? "Handed Over to Section" : status,
         dt: eventDT,
         receiver: s2Receiver,
         reason: status === "Returned" ? reason : "",
@@ -1040,9 +1074,20 @@ const DeliveryModule = {
     await AppStore.pushAction("saveDelivery", this.currentTask);
 
     if (status === "Delivered" && dir === "Inward") {
-      showToast("Handover saved & moved to Reported ✓");
-      this.collapseAllStages();
-      this.switchSubView("history");
+      if (spawnFollowUpDelivery) {
+        const nextLeg = await this.createRelayLegFromTask(this.currentTask, {
+          direction: "Outward",
+          office: this.currentTask.Office_Name,
+          timing: "NOW"
+        });
+        showToast(`Handover saved & Leg #${nextLeg.Leg_Number} Delivery queued ✓`);
+        this.collapseAllStages();
+        this.switchSubView("tasks");
+      } else {
+        showToast("Handover saved & moved to Reported ✓");
+        this.collapseAllStages();
+        this.switchSubView("history");
+      }
     } else if (status === "Delivered") {
       showToast("Delivered ✓ Proceed to Reporting");
       this.openStage(3);
@@ -1081,7 +1126,7 @@ const DeliveryModule = {
         nextAction,
         comments: handoverComments
       });
-      this.currentTask.Movement_Chain_JSON = JSON.stringify(chain);
+
       this.currentTask.Receiver_Name = secReceiver;
       this.currentTask.Reported_DateTime = handoverDT;
       if (handoverComments) {
@@ -1089,6 +1134,7 @@ const DeliveryModule = {
       }
 
       if (nextAction === "CLOSE") {
+        this.currentTask.Movement_Chain_JSON = JSON.stringify(chain);
         this.currentTask.Delivery_Status = "Returned & Closed";
         this.upsertLocalTask(this.currentTask);
         this.updateStageSummaries();
@@ -1100,6 +1146,7 @@ const DeliveryModule = {
       }
 
       if (nextAction === "HOLD") {
+        this.currentTask.Movement_Chain_JSON = JSON.stringify(chain);
         this.currentTask.Delivery_Status = "Held for Correction";
         this.upsertLocalTask(this.currentTask);
         this.updateStageSummaries();
@@ -1111,7 +1158,14 @@ const DeliveryModule = {
       }
 
       // REDELIVER_NOW: Increment to next Attempt and re-queue in Scheduled
-      this.currentTask.Attempt_Count = attNum + 1;
+      const nextAtt = attNum + 1;
+      chain.push({
+        attempt: nextAtt,
+        outcome: "Re-Queued for Delivery",
+        dt: handoverDT
+      });
+      this.currentTask.Attempt_Count = nextAtt;
+      this.currentTask.Movement_Chain_JSON = JSON.stringify(chain);
       this.currentTask.Delivery_Status = "";
       this.currentTask.Not_Delivered_Reason = "";
       this.currentTask.Completed_DateTime = "";
@@ -1123,7 +1177,7 @@ const DeliveryModule = {
       this.upsertLocalTask(this.currentTask);
       this.updateStageSummaries();
       await AppStore.pushAction("saveDelivery", this.currentTask);
-      showToast(`Re-queued in Scheduled as Attempt #${this.currentTask.Attempt_Count} ✓`);
+      showToast(`Re-queued in Scheduled as Attempt #${nextAtt} ✓`);
       this.collapseAllStages();
       this.switchSubView("tasks");
       return;
@@ -1264,16 +1318,128 @@ const DeliveryModule = {
   },
 
   // =========================================================
-  // RESUME HELD FILE & POST-DELIVERY RETURN HANDLERS
+  // RELAY CHAIN SPAWNER, RESUME HELD (SAME OR REPLACEMENT) & POST-DELIVERY RETURN
   // =========================================================
-  async resumeHeldTaskForRedelivery(taskId) {
+  async createRelayLegFromTask(sourceTask, opts = {}) {
+    const chainId = this.getChainId(sourceTask);
+    const linkedLegs = this.getLinkedRelayLegs(sourceTask);
+    const maxLeg = linkedLegs.reduce((m, x) => Math.max(m, this.getLegNumber(x)), 1);
+    const nextLegNum = maxLeg + 1;
+    const nowIso = DateTimeHelper.nowLocalISO();
+    const newTaskId = "TASK-" + Date.now() + "-" + Math.random().toString(36).slice(2, 5);
+
+    const nextDir = opts.direction || ((sourceTask.Direction || "Outward") === "Inward" ? "Outward" : "Inward");
+    const nextOffice = (opts.office || sourceTask.Office_Name || "").trim();
+    const timing = opts.timing || "NOW";
+
+    let items = [];
+    try { items = JSON.parse(sourceTask.Items_JSON || "[]"); } catch (e) {}
+    if (!items.length) {
+      items = [{ nature: sourceTask.Nature || "File", number: "", description: sourceTask.Description || "" }];
+    }
+    if (opts.newNumber !== undefined && opts.newNumber !== "") {
+      items[0].number = opts.newNumber;
+    }
+    if (opts.newDescription) {
+      items[0].description = opts.newDescription;
+    }
+    const summary = this.formatItemsSummary(items, sourceTask.Nature || "File");
+
+    const nextTask = {
+      ...sourceTask,
+      Task_ID: newTaskId,
+      Chain_ID: chainId,
+      Leg_Number: nextLegNum,
+      Direction: nextDir,
+      Office_Name: nextOffice,
+      Created_DateTime: nowIso,
+      Items_JSON: JSON.stringify(items),
+      Items_Summary: summary,
+      Description: items.map(it => it.description).filter(Boolean).join(" | "),
+      Delivery_Status: timing === "HOLD" ? "Held for Correction" : "",
+      Not_Delivered_Reason: timing === "HOLD" ? `Awaiting preparation for Leg #${nextLegNum}` : "",
+      Completed_DateTime: "",
+      Stage2_Receiver_Name: "",
+      Stage2_Comments: "",
+      Receipt_Given: "",
+      Receipt_No_Reason: "",
+      Receiver_Name: timing === "HOLD" ? (sourceTask.Section || sourceTask.Stage2_Receiver_Name || "Section") : "",
+      Reported_DateTime: timing === "HOLD" ? nowIso : "",
+      Attempt_Count: 1,
+      Movement_Chain_JSON: JSON.stringify([
+        {
+          chainId,
+          legNumber: nextLegNum,
+          attempt: 1,
+          outcome: `Leg #${nextLegNum} Created (${nextDir === "Inward" ? "Collection" : "Delivery"})`,
+          dt: nowIso
+        }
+      ])
+    };
+
+    const srcChain = this.getMovementChain(sourceTask);
+    if (!srcChain.some(e => e && e.chainId)) {
+      srcChain.unshift({ chainId, legNumber: this.getLegNumber(sourceTask) });
+      sourceTask.Chain_ID = chainId;
+      sourceTask.Leg_Number = this.getLegNumber(sourceTask);
+      sourceTask.Movement_Chain_JSON = JSON.stringify(srcChain);
+      this.upsertLocalTask(sourceTask);
+      await AppStore.pushAction("saveDelivery", sourceTask);
+    }
+
+    this.upsertLocalTask(nextTask);
+    await AppStore.pushAction("saveDelivery", nextTask);
+    return nextTask;
+  },
+
+  async confirmResumeHeldFile(taskId) {
     const t = AppStore.deliveries.find(x => String(x.Task_ID) === String(taskId));
     if (!t) return;
+
+    const modeBtn = document.querySelector("#resumeDocModeGroup button.selected");
+    const mode = modeBtn ? modeBtn.dataset.rmode : "SAME";
+    const nowIso = DateTimeHelper.nowLocalISO();
+
+    if (mode === "REPLACEMENT") {
+      const newNum = document.getElementById("resumeNewNumberInput").value.trim();
+      if (!newNum) {
+        showToast("Enter the new replacement file / bill number.");
+        document.getElementById("resumeNewNumberInput").focus();
+        return;
+      }
+      const newDesc = document.getElementById("resumeNewDescInput").value.trim();
+
+      const oldChain = this.getMovementChain(t);
+      oldChain.push({
+        attempt: this.getAttemptNumber(t),
+        outcome: `Replaced by New File/Bill #${newNum}`,
+        dt: nowIso
+      });
+      t.Movement_Chain_JSON = JSON.stringify(oldChain);
+      t.Delivery_Status = "Returned & Closed";
+      t.Not_Delivered_Reason = `${t.Not_Delivered_Reason || "Returned"} → Replaced by #${newNum}`;
+      await AppStore.pushAction("saveDelivery", t);
+
+      const newLeg = await this.createRelayLegFromTask(t, {
+        direction: "Outward",
+        office: t.Office_Name,
+        newNumber: newNum,
+        newDescription: newDesc,
+        timing: "NOW"
+      });
+
+      document.getElementById("deliveryReportModal").classList.add("hidden");
+      this.renderActiveTasks();
+      this.renderUnreportedTasks();
+      this.renderHistory();
+      this.switchSubView("tasks");
+      showToast(`Replacement #${newNum} queued in Scheduled (Leg #${newLeg.Leg_Number}) ✓`);
+      return;
+    }
 
     const chain = this.getMovementChain(t);
     const prevAtt = this.getAttemptNumber(t);
     const nextAtt = prevAtt + 1;
-    const nowIso = DateTimeHelper.nowLocalISO();
 
     chain.push({
       attempt: nextAtt,
@@ -1301,13 +1467,45 @@ const DeliveryModule = {
     showToast(`Resumed in Scheduled as Attempt #${nextAtt} ✓`);
   },
 
+  async confirmContinueRelay(taskId) {
+    const t = AppStore.deliveries.find(x => String(x.Task_ID) === String(taskId));
+    if (!t) return;
+
+    const dirBtn = document.querySelector("#relayNextDirGroup button.selected");
+    const nextDir = dirBtn ? dirBtn.dataset.rdir : "Outward";
+    const nextOffice = document.getElementById("relayNextOfficeInput").value.trim() || t.Office_Name;
+    const nextNum = document.getElementById("relayNextNumberInput").value.trim();
+    const timingBtn = document.querySelector("#relayTimingGroup button.selected");
+    const timing = timingBtn ? timingBtn.dataset.rtiming : "NOW";
+
+    const nextLeg = await this.createRelayLegFromTask(t, {
+      direction: nextDir,
+      office: nextOffice,
+      newNumber: nextNum || undefined,
+      timing
+    });
+
+    document.getElementById("deliveryReportModal").classList.add("hidden");
+    this.renderActiveTasks();
+    this.renderUnreportedTasks();
+    this.renderHistory();
+
+    if (timing === "HOLD") {
+      this.switchSubView("history");
+      showToast(`Leg #${nextLeg.Leg_Number} held in Reported until ready ✓`);
+    } else {
+      this.switchSubView("tasks");
+      showToast(`Leg #${nextLeg.Leg_Number} (${nextDir === "Inward" ? "Collection" : "Delivery"}) added to Scheduled ✓`);
+    }
+  },
+
   async confirmPostDeliveryReturn(taskId) {
     const t = AppStore.deliveries.find(x => String(x.Task_ID) === String(taskId));
     if (!t) return;
 
     const reason = document.getElementById("postReturnReasonInput").value.trim();
     if (!reason) {
-      showToast("Enter the mistake / return reason reported by the office.");
+      showToast("Enter the mistake / objection reported by the office.");
       document.getElementById("postReturnReasonInput").focus();
       return;
     }
@@ -1318,8 +1516,7 @@ const DeliveryModule = {
     const chain = this.getMovementChain(t);
     const attNum = this.getAttemptNumber(t);
 
-    // Ensure Attempt #1 delivery is captured in chain if it predated Movement_Chain_JSON
-    if (!chain.length && t.Completed_DateTime) {
+    if (!chain.some(e => e && e.outcome === "Delivered") && t.Completed_DateTime) {
       chain.push({
         attempt: 1,
         outcome: "Delivered",
@@ -1331,7 +1528,7 @@ const DeliveryModule = {
     if (mode === "PICKUP") {
       chain.push({
         attempt: attNum,
-        outcome: "Post-Delivery Return Requested",
+        outcome: "Post-Delivery Return Pickup Scheduled",
         dt: nowIso,
         reason
       });
@@ -1350,7 +1547,7 @@ const DeliveryModule = {
     } else {
       chain.push({
         attempt: attNum,
-        outcome: "Returned (Post-Delivery)",
+        outcome: "Returned / Collected Back (Post-Delivery)",
         dt: nowIso,
         reason
       });
@@ -1627,7 +1824,7 @@ const DeliveryModule = {
 
     const notDelivReasons = AppStore.rankByFrequency(
       AppStore.deliveries.map(t => t.Not_Delivered_Reason),
-      [...CONFIG.DEFAULT_NOT_DELIVERED_REASONS, "Signature missing", "Wrong enclosure", "Correction required"]
+      [...CONFIG.DEFAULT_NOT_DELIVERED_REASONS, "Signature missing", "Wrong enclosure", "Treasury objection"]
     ).slice(0, 6);
     document.getElementById("dNotDelivChips").innerHTML = notDelivReasons.map(r =>
       `<button type="button" class="smart-chip" data-dfill="dNotDelivReason" data-dval="${r}">${r}</button>`
@@ -1697,7 +1894,7 @@ const DeliveryModule = {
     const activeTasks = AppStore.deliveries.filter(t => {
       if (this.isCompletedLifecycle(t)) return false;
       const dir = t.Direction || "Outward";
-      if (dir === "Inward") return false;
+      if (dir === "Inward" && this.getLegNumber(t) <= 1) return false;
       if (dir === "Outward" && (t.Delivery_Status === "Delivered" || t.Delivery_Status === "Returned") && !t.Receipt_Given) return false;
       if (dir === "Enquiry" && t.Reply_Text && t.Report_Status !== "Reported") return false;
       return true;
@@ -1758,6 +1955,9 @@ const DeliveryModule = {
       if (this.isReturnPickup(t)) {
         nextBtnText = "Log Pickup →";
         nextStage = 2;
+      } else if (dir === "Inward") {
+        nextBtnText = "Handover →";
+        nextStage = 2;
       } else if (dir === "Enquiry") {
         nextBtnText = "Reply →";
       } else if (dir === "Round-Trip") {
@@ -1804,7 +2004,7 @@ const DeliveryModule = {
       if (this.isCancelledTask(t) || this.isHeldForCorrection(t) || this.isReturnedClosed(t)) return false;
       const dir = t.Direction || "Outward";
       if (dir === "Outward" && (t.Delivery_Status === "Delivered" || t.Delivery_Status === "Returned") && !t.Receipt_Given) return true;
-      if (dir === "Inward" && !this.isNilCollection(t) && t.Delivery_Status !== "Delivered") return true;
+      if (dir === "Inward" && this.getLegNumber(t) <= 1 && !this.isNilCollection(t) && t.Delivery_Status !== "Delivered") return true;
       if (dir === "Enquiry" && t.Reply_Text && t.Report_Status !== "Reported") return true;
       return false;
     });
@@ -1997,8 +2197,8 @@ const DeliveryModule = {
       if (isCancelled) {
         row3Text = `${DateTimeHelper.formatShort(t.Reported_DateTime || t.Created_DateTime) || "—"} - ${t.Not_Delivered_Reason || "Cancelled"}`;
       } else if (isHeld || isRetClosed) {
-        row3Text = `Returned to ${t.Receiver_Name || "Section"} (${DateTimeHelper.formatShort(t.Reported_DateTime) || "—"})`;
-        row4Text = t.Not_Delivered_Reason ? `Reason: ${t.Not_Delivered_Reason}` : "";
+        row3Text = `Held/Returned at ${t.Receiver_Name || "Section"} (${DateTimeHelper.formatShort(t.Reported_DateTime) || "—"})`;
+        row4Text = t.Not_Delivered_Reason ? `Note: ${t.Not_Delivered_Reason}` : "";
       } else if (isNil) {
         row3Text = `${DateTimeHelper.formatShort(t.Created_DateTime) || "—"} - Nil Visit`;
       } else if (dir === "Inward") {
@@ -2050,7 +2250,7 @@ const DeliveryModule = {
   },
 
   // =========================================================
-  // TASK DETAILED REPORT MODAL (WITH MOVEMENT CHAIN & ACTIONS)
+  // TASK DETAILED REPORT MODAL (WITH RELAY CHAIN, RESUME & ACTIONS)
   // =========================================================
   openReportModal(taskId) {
     const t = AppStore.deliveries.find(x => String(x.Task_ID) === String(taskId));
@@ -2058,7 +2258,8 @@ const DeliveryModule = {
     this.inspectingTaskId = taskId;
     const dir = t.Direction || "Outward";
     const isNil = this.isNilCollection(t);
-    const chain = this.getMovementChain(t);
+    const chain = this.getMovementChain(t).filter(e => e && e.outcome);
+    const linkedLegs = this.getLinkedRelayLegs(t);
 
     let atts = [];
     try { atts = JSON.parse(t.Attachments_JSON || "[]"); } catch (e) {}
@@ -2076,12 +2277,31 @@ const DeliveryModule = {
       return `<div class="report-item-line"><strong>${idx + 1}. ${nat}${num}</strong>${desc ? ` - ${desc}` : ""}</div>`;
     }).join("");
 
+    const relayLegsHTML = linkedLegs.length > 1 ? `
+      <div class="report-section" style="border-color:#93c5fd; background:#f8fafc;">
+        <div class="report-section-title">Relay Chain (${linkedLegs.length} Connected Legs)</div>
+        ${linkedLegs.map(leg => {
+          const isCurrent = String(leg.Task_ID) === String(t.Task_ID);
+          const legDirLabel = (leg.Direction || "Outward") === "Inward" ? "📥 Collection" : "📤 Delivery";
+          return `
+            <div class="report-item-line" style="padding:5px 6px; border-radius:6px; ${isCurrent ? "background:#e6f0fa; font-weight:600;" : ""}">
+              <div class="row-between">
+                <span><strong>Leg #${this.getLegNumber(leg)} (${legDirLabel}):</strong> ${leg.Items_Summary || leg.Nature}</span>
+                ${!isCurrent ? `<button type="button" class="btn-mini" style="padding:2px 6px;" data-inspect-dtask="${leg.Task_ID}">Open</button>` : `<span class="badge primary">Current</span>`}
+              </div>
+              <div class="small muted">${leg.Office_Name} • ${leg.Delivery_Status || "Scheduled"} (${DateTimeHelper.formatShort(leg.Completed_DateTime || leg.Created_DateTime) || "—"})</div>
+            </div>
+          `;
+        }).join("")}
+      </div>
+    ` : "";
+
     const chainTimelineHTML = chain.length ? `
       <div class="report-section">
         <div class="report-section-title">Movement History (${chain.length} Event${chain.length === 1 ? "" : "s"})</div>
         ${chain.map(ev => `
           <div class="report-item-line" style="padding:5px 0; border-bottom:1px dashed #f1f5f9;">
-            <strong>Attempt #${ev.attempt}: ${ev.outcome}</strong>
+            <strong>Attempt #${ev.attempt || 1}: ${ev.outcome}</strong>
             <div class="small muted">${DateTimeHelper.formatShort(ev.dt) || "—"}${ev.receiver ? ` • To: ${ev.receiver}` : ""}</div>
             ${ev.reason ? `<div class="small" style="color:var(--danger);">Reason: ${ev.reason}</div>` : ""}
             ${ev.comments ? `<div class="small muted">Note: ${ev.comments}</div>` : ""}
@@ -2144,6 +2364,7 @@ const DeliveryModule = {
           <div class="report-hero-title">${t.Office_Name}${t.Section ? ` - ${t.Section}` : ""}</div>
           <div class="small muted mt-6">Collected: ${DateTimeHelper.formatShort(t.Created_DateTime) || "—"}</div>
         </div>
+        ${relayLegsHTML}
         <div class="report-section">
           <div class="report-section-title">Collected Items (${t.Item_Count})</div>
           ${itemsSectionHTML}
@@ -2199,6 +2420,7 @@ const DeliveryModule = {
           <div class="report-hero-title">${t.Office_Name}${t.Section ? ` - ${t.Section}` : ""}</div>
           ${t.Designation ? `<div class="small muted mt-6">${t.Designation}</div>` : ""}
         </div>
+        ${relayLegsHTML}
         <div class="report-section">
           <div class="report-section-title">Files / Documents (${t.Item_Count})</div>
           ${itemsSectionHTML}
@@ -2216,21 +2438,30 @@ const DeliveryModule = {
 
     document.getElementById("deliveryReportBody").innerHTML = bodyHTML;
 
-    // Lifecycle Action Box (Resume Held File OR Post-Delivery Return)
     const actionBox = document.getElementById("deliveryLifecycleActionBox");
+    document.getElementById("resumeHeldFileBox").classList.add("hidden");
+    document.getElementById("continueRelayBox").classList.add("hidden");
     document.getElementById("postDeliveryReturnBox").classList.add("hidden");
 
-    if (dir === "Outward" && this.isHeldForCorrection(t)) {
-      const nextAtt = this.getAttemptNumber(t) + 1;
+    if (this.isHeldForCorrection(t)) {
       actionBox.innerHTML = `
-        <div class="small" style="font-weight:700; color:#0f4c81;">Section finished correcting this file?</div>
-        <button type="button" id="btnResumeHeldTaskNow" class="btn btn-primary btn-sm">🔄 Resume / Re-Deliver (Attempt #${nextAtt})</button>
+        <div class="small" style="font-weight:700; color:#0f4c81;">Section ready to send corrected or replacement file?</div>
+        <button type="button" id="btnOpenResumeHeldBox" class="btn btn-primary btn-sm">🔄 Resume / Send File →</button>
       `;
       actionBox.classList.remove("hidden");
     } else if (dir === "Outward" && t.Delivery_Status === "Delivered") {
       actionBox.innerHTML = `
-        <div class="small" style="font-weight:700; color:#0f4c81;">Receiving office found a mistake later?</div>
-        <button type="button" id="btnOpenPostDeliveryReturn" class="btn btn-secondary btn-sm" style="color:var(--danger); border-color:#fecaca;">↩ Record Return for Correction</button>
+        <div class="small" style="font-weight:700; color:#0f4c81;">Follow-Up Actions for This File</div>
+        <div class="row-gap">
+          <button type="button" id="btnOpenContinueRelayBox" class="btn btn-success btn-sm" style="flex:1;">➕ Continue Relay</button>
+          <button type="button" id="btnOpenPostDeliveryReturn" class="btn btn-secondary btn-sm" style="flex:1; color:var(--danger); border-color:#fecaca;">↩ Record Rejection/Return</button>
+        </div>
+      `;
+      actionBox.classList.remove("hidden");
+    } else if (dir === "Inward" && !isNil && t.Delivery_Status === "Delivered") {
+      actionBox.innerHTML = `
+        <div class="small" style="font-weight:700; color:#0f4c81;">Need to send this collected file/form back or onward?</div>
+        <button type="button" id="btnOpenContinueRelayBox" class="btn btn-success btn-sm">➕ Continue Relay (Add Next Leg) →</button>
       `;
       actionBox.classList.remove("hidden");
     } else {
@@ -2462,7 +2693,8 @@ const DeliveryModule = {
     });
 
     document.getElementById("btnSaveDStage1").addEventListener("click", () => this.saveStage1());
-    document.getElementById("btnSaveDStage2").addEventListener("click", () => this.saveStage2());
+    document.getElementById("btnSaveDStage2").addEventListener("click", () => this.saveStage2(false));
+    document.getElementById("btnSaveInwardAndNextLeg").addEventListener("click", () => this.saveStage2(true));
     document.getElementById("btnSaveDStage3").addEventListener("click", () => this.saveStage3());
 
     document.getElementById("view-delivery").addEventListener("pointerdown", (e) => {
@@ -2508,7 +2740,6 @@ const DeliveryModule = {
       }
     });
 
-    // Cancel Scheduled Task Modal Listeners
     document.getElementById("btnCloseCancelTaskModal").addEventListener("click", () => document.getElementById("cancelTaskModal").classList.add("hidden"));
     document.getElementById("btnAbortCancelTask").addEventListener("click", () => document.getElementById("cancelTaskModal").classList.add("hidden"));
     document.getElementById("btnConfirmCancelTask").addEventListener("click", () => this.confirmCancelTask());
@@ -2591,10 +2822,47 @@ const DeliveryModule = {
       this.renderHistory();
     });
 
-    // Report Modal Lifecycle Actions (Resume Held File & Post-Delivery Return)
+    // Report Modal Lifecycle Actions (Resume Held, Continue Relay, Post-Delivery Return)
     document.getElementById("deliveryReportModal").addEventListener("click", (e) => {
-      if (e.target.id === "btnResumeHeldTaskNow" && this.inspectingTaskId) {
-        this.resumeHeldTaskForRedelivery(this.inspectingTaskId);
+      if (e.target.dataset.inspectDtask) {
+        this.openReportModal(e.target.dataset.inspectDtask);
+      }
+      if (e.target.id === "btnOpenResumeHeldBox") {
+        document.getElementById("deliveryLifecycleActionBox").classList.add("hidden");
+        document.querySelectorAll("#resumeDocModeGroup button").forEach(b => b.classList.toggle("selected", b.dataset.rmode === "SAME"));
+        document.getElementById("resumeReplacementFields").classList.add("hidden");
+        document.getElementById("resumeNewNumberInput").value = "";
+        document.getElementById("resumeNewDescInput").value = "";
+        document.getElementById("resumeHeldFileBox").classList.remove("hidden");
+      }
+      if (e.target.dataset.rmode) {
+        document.querySelectorAll("#resumeDocModeGroup button").forEach(b => b.classList.remove("selected"));
+        e.target.classList.add("selected");
+        document.getElementById("resumeReplacementFields").classList.toggle("hidden", e.target.dataset.rmode !== "REPLACEMENT");
+      }
+      if (e.target.id === "btnOpenContinueRelayBox" && this.inspectingTaskId) {
+        const t = AppStore.deliveries.find(x => String(x.Task_ID) === String(this.inspectingTaskId));
+        if (!t) return;
+        document.getElementById("deliveryLifecycleActionBox").classList.add("hidden");
+        const defaultNextDir = (t.Direction || "Outward") === "Inward" ? "Outward" : "Inward";
+        document.querySelectorAll("#relayNextDirGroup button").forEach(b => b.classList.toggle("selected", b.dataset.rdir === defaultNextDir));
+        document.getElementById("relayNextOfficeInput").value = t.Office_Name || "";
+        let firstNum = "";
+        try {
+          const items = JSON.parse(t.Items_JSON || "[]");
+          if (items.length && items[0].number) firstNum = items[0].number;
+        } catch (err) {}
+        document.getElementById("relayNextNumberInput").value = firstNum;
+        document.querySelectorAll("#relayTimingGroup button").forEach(b => b.classList.toggle("selected", b.dataset.rtiming === "NOW"));
+        document.getElementById("continueRelayBox").classList.remove("hidden");
+      }
+      if (e.target.dataset.rdir) {
+        document.querySelectorAll("#relayNextDirGroup button").forEach(b => b.classList.remove("selected"));
+        e.target.classList.add("selected");
+      }
+      if (e.target.dataset.rtiming) {
+        document.querySelectorAll("#relayTimingGroup button").forEach(b => b.classList.remove("selected"));
+        e.target.classList.add("selected");
       }
       if (e.target.id === "btnOpenPostDeliveryReturn") {
         document.getElementById("deliveryLifecycleActionBox").classList.add("hidden");
@@ -2606,6 +2874,23 @@ const DeliveryModule = {
         e.target.classList.add("selected");
       }
     });
+
+    document.getElementById("btnCancelResumeHeldFile").addEventListener("click", () => {
+      document.getElementById("resumeHeldFileBox").classList.add("hidden");
+      document.getElementById("deliveryLifecycleActionBox").classList.remove("hidden");
+    });
+    document.getElementById("btnConfirmResumeHeldFile").addEventListener("click", () => {
+      if (this.inspectingTaskId) this.confirmResumeHeldFile(this.inspectingTaskId);
+    });
+
+    document.getElementById("btnCancelContinueRelay").addEventListener("click", () => {
+      document.getElementById("continueRelayBox").classList.add("hidden");
+      document.getElementById("deliveryLifecycleActionBox").classList.remove("hidden");
+    });
+    document.getElementById("btnConfirmContinueRelay").addEventListener("click", () => {
+      if (this.inspectingTaskId) this.confirmContinueRelay(this.inspectingTaskId);
+    });
+
     document.getElementById("btnCancelPostDeliveryReturn").addEventListener("click", () => {
       document.getElementById("postDeliveryReturnBox").classList.add("hidden");
       document.getElementById("deliveryLifecycleActionBox").classList.remove("hidden");
