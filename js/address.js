@@ -25,6 +25,7 @@ const AddressModule = {
   largeFontSize: 24,
   editingAddrCode: null,
   pendingAddrUpdate: null,
+  savedDocTitle: "VHSE Tapal Suite",
 
   init() {
     try {
@@ -1019,11 +1020,13 @@ const AddressModule = {
     document.getElementById("callReportModal").classList.add("hidden");
     document.getElementById("callReportPrintOverlay").classList.remove("hidden");
 
-    setTimeout(() => {
-      window.print();
+    const cleanup = () => {
       document.title = origTitle;
       document.getElementById("callReportPrintOverlay").classList.add("hidden");
-    }, 150);
+      window.removeEventListener("afterprint", cleanup);
+    };
+    window.addEventListener("afterprint", cleanup);
+    window.print();
   },
 
   getTimestampFileSlug() {
@@ -1332,7 +1335,7 @@ const AddressModule = {
   },
 
   // =========================================================
-  // PER-FORMAT SHEET POSITION MEMORY & INSIDE-ONLY CUT MARKS
+  // PER-FORMAT SHEET POSITION MEMORY & PER-PAGE A4 RENDERING
   // =========================================================
   getFormatCapacity(format) {
     const capMap = { "grid-2x4": 8, "grid-2x5": 10, "grid-3x7": 21 };
@@ -1368,7 +1371,6 @@ const AddressModule = {
     const maxCap = this.getFormatCapacity(format);
     const slotSel = document.getElementById("labelStartSlot");
 
-    // Cap "Print From" options to the selected format's maximum capacity
     Array.from(slotSel.options).forEach(opt => {
       const val = parseInt(opt.value, 10);
       opt.hidden = val > maxCap;
@@ -1396,6 +1398,10 @@ const AddressModule = {
     }
     this.largeList = items;
 
+    // Set file title immediately on Print Preview so Windows & Android Save-as-PDF both pick it up
+    if (!this.savedDocTitle) this.savedDocTitle = document.title || "VHSE Tapal Suite";
+    document.title = `Address_Labels_${this.getTimestampFileSlug()}`;
+
     const mem = this.getFormatSheetMemory();
     const gridSel = document.getElementById("labelGridSelect");
     gridSel.value = mem.lastUsedFormat || "grid-2x5";
@@ -1403,6 +1409,11 @@ const AddressModule = {
 
     document.getElementById("printPreviewModal").classList.remove("hidden");
     this.renderPrintSheet();
+  },
+
+  closePrintPreview() {
+    document.getElementById("printPreviewModal").classList.add("hidden");
+    document.title = this.savedDocTitle || "VHSE Tapal Suite";
   },
 
   buildStickerLines(item, showCode, compactMode = false) {
@@ -1413,19 +1424,20 @@ const AddressModule = {
     const desig = item.Recipient_Designation || item.Designation || "";
 
     const statePin = [item.State && item.State !== "Kerala" ? item.State : "", item.PIN ? `PIN: ${item.PIN}` : ""].filter(Boolean).join(" - ");
-    const countryLine = item.Country && item.Country.toLowerCase() !== "india" ? item.Country : "";
+    const countryLine = aCountry => (aCountry && aCountry.toLowerCase() !== "india" ? aCountry : "");
+    const cLine = countryLine(item.Country);
 
     if (!compactMode) {
-      return [desig, schoolWithCode, item.Address_Line_1, item.Address_Line_2, item.District, statePin, countryLine].filter(Boolean);
+      return [desig, schoolWithCode, item.Address_Line_1, item.Address_Line_2, item.District, statePin, cLine].filter(Boolean);
     }
 
     const streetCombined = [item.Address_Line_1, item.Address_Line_2].filter(Boolean).join(", ");
-    const locCombined = [item.District, statePin, countryLine].filter(Boolean).join(", ");
+    const locCombined = [item.District, statePin, cLine].filter(Boolean).join(", ");
     return [desig, schoolWithCode, streetCombined, locCombined].filter(Boolean);
   },
 
   renderPrintSheet() {
-    const sheet = document.getElementById("printableSheet");
+    const container = document.getElementById("printableSheet");
     const gridClass = document.getElementById("labelGridSelect").value;
     const maxCap = this.getFormatCapacity(gridClass);
     const startSlot = Math.min(maxCap, Math.max(1, parseInt(document.getElementById("labelStartSlot").value || "1", 10)));
@@ -1433,42 +1445,50 @@ const AddressModule = {
     const showCode = document.getElementById("chkShowCodeOnLabel").checked;
     const cutMarksOn = document.getElementById("chkShowCutMarks").checked;
 
-    sheet.className = `a4-sheet ${gridClass} ${cutMarksOn ? "cut-marks-on" : "cut-marks-off"}`;
-    const slots = [];
-
-    // Empty slots before Print From position
+    // Build flat array of all slots (leading empty + populated labels)
+    const allSlots = [];
     for (let s = 1; s < startSlot; s++) {
-      slots.push(`<div class="sticker-cell empty"></div>`);
+      allSlots.push({ type: "empty" });
     }
-
-    // Populated label cells
     this.largeList.forEach((item, idx) => {
-      const lines = this.buildStickerLines(item, showCode, false);
-      const effectiveTag = globalTagMode === "PER_LABEL" ? (item.Postage_Type || "") : globalTagMode;
-      slots.push(`
-        <div class="sticker-cell" data-sticker-idx="${idx}">
-          ${effectiveTag ? `<div class="sticker-tag">${effectiveTag}</div>` : ""}
-          <div class="sticker-to-word">To</div>
-          <div class="sticker-indented-body">
-            ${lines.map(l => `<div>${l}</div>`).join("")}
-          </div>
-        </div>
-      `);
+      allSlots.push({ type: "label", item, idx });
     });
 
-    // Pad remaining slots up to full sheet multiples so Word-style inside borders extend cleanly across every row/column
-    const totalUsedSlots = (startSlot - 1) + this.largeList.length;
-    const remainder = totalUsedSlots % maxCap;
-    const trailingEmpty = remainder === 0 ? 0 : (maxCap - remainder);
-    for (let t = 0; t < trailingEmpty; t++) {
-      slots.push(`<div class="sticker-cell empty"></div>`);
+    // Chunk into exact A4 pages of maxCap (8, 10, or 21) so rows NEVER split across page boundaries
+    const pages = [];
+    for (let p = 0; p < allSlots.length; p += maxCap) {
+      const slice = allSlots.slice(p, p + maxCap);
+      while (slice.length < maxCap) {
+        slice.push({ type: "empty" });
+      }
+      pages.push(slice);
     }
 
-    sheet.innerHTML = slots.join("");
+    container.innerHTML = pages.map(pageSlots => {
+      const cellsHTML = pageSlots.map(slot => {
+        if (slot.type === "empty") {
+          return `<div class="sticker-cell empty"></div>`;
+        }
+        const { item, idx } = slot;
+        const lines = this.buildStickerLines(item, showCode, false);
+        const effectiveTag = globalTagMode === "PER_LABEL" ? (item.Postage_Type || "") : globalTagMode;
+        return `
+          <div class="sticker-cell" data-sticker-idx="${idx}">
+            ${effectiveTag ? `<div class="sticker-tag">${effectiveTag}</div>` : ""}
+            <div class="sticker-to-word">To</div>
+            <div class="sticker-indented-body">
+              ${lines.map(l => `<div>${l}</div>`).join("")}
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      return `<div class="a4-sheet-page ${gridClass} ${cutMarksOn ? "cut-marks-on" : "cut-marks-off"}">${cellsHTML}</div>`;
+    }).join("");
 
     // Two-Step Auto-Fit: Step 1 Smart Line Compaction, Step 2 Font Shrink Fallback
     let adjustedCount = 0;
-    sheet.querySelectorAll(".sticker-cell[data-sticker-idx]").forEach(cell => {
+    container.querySelectorAll(".sticker-cell[data-sticker-idx]").forEach(cell => {
       const idx = parseInt(cell.dataset.stickerIdx, 10);
       const item = this.largeList[idx];
       if (!item) return;
@@ -1495,22 +1515,22 @@ const AddressModule = {
       }
     });
 
+    const pageNote = pages.length > 1 ? ` • ${pages.length} A4 pages` : "";
     const fitNote = adjustedCount ? ` • ${adjustedCount} long address auto-fitted` : "";
-    document.getElementById("printSummaryLabel").textContent = `${this.largeList.length} label(s) • Starting at Label ${startSlot}${fitNote}`;
+    document.getElementById("printSummaryLabel").textContent = `${this.largeList.length} label(s) • From Label ${startSlot}${pageNote}${fitNote}`;
   },
 
   triggerLabelPrintWithFilename() {
     const gridClass = document.getElementById("labelGridSelect").value;
-    const startSlot = Math.max(1, parseInt(document.getElementById("labelStartSlot").value || "1", 10));
-    const nextSlot = startSlot + this.largeList.length;
+    const maxCap = this.getFormatCapacity(gridClass);
+    const startSlot = Math.min(maxCap, Math.max(1, parseInt(document.getElementById("labelStartSlot").value || "1", 10)));
+    const totalUsed = (startSlot - 1) + this.largeList.length;
+    const remainderOnLastSheet = totalUsed % maxCap;
+    const nextSlot = remainderOnLastSheet === 0 ? 1 : (remainderOnLastSheet + 1);
     this.saveFormatSheetMemory(gridClass, nextSlot);
 
-    const origTitle = document.title;
     document.title = `Address_Labels_${this.getTimestampFileSlug()}`;
     window.print();
-    setTimeout(() => {
-      document.title = origTitle;
-    }, 300);
   },
 
   bindEvents() {
@@ -1781,7 +1801,7 @@ const AddressModule = {
       document.getElementById("massWaRunnerBox").classList.add("hidden");
     });
 
-    // Call List Checkboxes & Destructive Actions (With Confirmation)
+    // Call List Checkboxes & Destructive Actions
     document.getElementById("callQueueList").addEventListener("change", (e) => {
       if (e.target.dataset.cchk) {
         if (e.target.checked) this.checkedCallKeys.add(e.target.dataset.cchk);
@@ -2096,7 +2116,6 @@ const AddressModule = {
       this.renderLargeReaderCard();
     });
 
-    // Switching Sticker Format automatically loads that format's own remembered slot
     document.getElementById("labelGridSelect").addEventListener("change", (e) => {
       this.syncFormatSlotControls(e.target.value);
       this.renderPrintSheet();
@@ -2113,7 +2132,7 @@ const AddressModule = {
       }
     });
     document.getElementById("btnTriggerBrowserPrint").addEventListener("click", () => this.triggerLabelPrintWithFilename());
-    document.getElementById("btnClosePrintPreview").addEventListener("click", () => document.getElementById("printPreviewModal").classList.add("hidden"));
+    document.getElementById("btnClosePrintPreview").addEventListener("click", () => this.closePrintPreview());
   }
 };
 
