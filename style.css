@@ -988,3 +988,39 @@ input[type="text"], input[type="number"], input[type="datetime-local"], input[ty
     border: none !important;
   }
 }
+
+/* Cut Marks On vs Off (Word-Style Inside Borders Only — No Outer Perimeter) */
+.a4-sheet.cut-marks-on {
+  border: none !important;
+}
+
+/* 2-Column Formats (2x4 = 8 cells, 2x5 = 10 cells): vertical line between Col 1 & Col 2 */
+.a4-sheet.grid-2x4.cut-marks-on .sticker-cell:nth-child(2n + 1),
+.a4-sheet.grid-2x5.cut-marks-on .sticker-cell:nth-child(2n + 1) {
+  border-right: 1px solid #475569;
+}
+
+/* Horizontal lines between rows for 2x4 (rows 1..3; skip last 2 cells) */
+.a4-sheet.grid-2x4.cut-marks-on .sticker-cell:nth-child(-n + 6) {
+  border-bottom: 1px solid #475569;
+}
+
+/* Horizontal lines between rows for 2x5 (rows 1..4; skip last 2 cells) */
+.a4-sheet.grid-2x5.cut-marks-on .sticker-cell:nth-child(-n + 8) {
+  border-bottom: 1px solid #475569;
+}
+
+/* 3-Column Format (3x7 = 21 cells): vertical lines between Col 1-2 & Col 2-3 */
+.a4-sheet.grid-3x7.cut-marks-on .sticker-cell:not(:nth-child(3n)) {
+  border-right: 1px solid #475569;
+}
+
+/* Horizontal lines between rows for 3x7 (rows 1..6; skip last 3 cells) */
+.a4-sheet.grid-3x7.cut-marks-on .sticker-cell:nth-child(-n + 18) {
+  border-bottom: 1px solid #475569;
+}
+
+.a4-sheet.cut-marks-off,
+.a4-sheet.cut-marks-off .sticker-cell {
+  border: none !important;
+}
