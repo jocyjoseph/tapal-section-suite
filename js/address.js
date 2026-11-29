@@ -2,13 +2,20 @@ const AddressModule = {
   selectedDistrict: "ALL",
   selectedCategory: "ALL",
   selectedDirCodes: new Set(),
-  queue: [],
+
+  // Multiple Named Print Batches
+  printBatches: [],
+  activePrintBatchId: null,
   checkedQueueKeys: new Set(),
 
   // Multiple Named Call Lists
   callLists: [],
   activeCallListId: null,
   checkedCallKeys: new Set(),
+
+  // Mass WhatsApp Runner State
+  massWaQueue: [],
+  massWaIdx: 0,
 
   activeCallCtx: null,
   activeMsgCtx: null,
@@ -20,13 +27,35 @@ const AddressModule = {
   pendingAddrUpdate: null,
 
   init() {
+    // Load multiple named print batches (and migrate legacy single queue if present)
     try {
-      const savedQ = JSON.parse(localStorage.getItem("tapal_addr_queue_v2") || "[]");
-      this.queue = savedQ;
-      savedQ.forEach(item => this.checkedQueueKeys.add(item._qKey));
-    } catch (e) {}
+      const savedBatches = JSON.parse(localStorage.getItem("tapal_print_batches_v1") || "null");
+      if (Array.isArray(savedBatches) && savedBatches.length) {
+        this.printBatches = savedBatches;
+        this.activePrintBatchId = localStorage.getItem("tapal_active_print_batch_id") || savedBatches[0].id;
+      } else {
+        const legacyQ = JSON.parse(localStorage.getItem("tapal_addr_queue_v2") || "[]");
+        const defaultBatchId = "PB-" + Date.now();
+        this.printBatches = [{
+          id: defaultBatchId,
+          name: "General Print Batch",
+          createdAt: DateTimeHelper.nowLocalISO(),
+          items: Array.isArray(legacyQ) ? legacyQ : []
+        }];
+        this.activePrintBatchId = defaultBatchId;
+        this.savePrintBatchesState();
+      }
+      const activeBatch = this.getActivePrintBatch();
+      if (activeBatch) {
+        activeBatch.items.forEach(item => this.checkedQueueKeys.add(item._qKey));
+      }
+    } catch (e) {
+      const fallbackBatchId = "PB-" + Date.now();
+      this.printBatches = [{ id: fallbackBatchId, name: "General Print Batch", createdAt: DateTimeHelper.nowLocalISO(), items: [] }];
+      this.activePrintBatchId = fallbackBatchId;
+    }
 
-    // Load multiple named call lists (and migrate legacy single callQueue if present)
+    // Load multiple named call lists
     try {
       const savedLists = JSON.parse(localStorage.getItem("tapal_call_lists_v1") || "null");
       if (Array.isArray(savedLists) && savedLists.length) {
@@ -38,6 +67,7 @@ const AddressModule = {
         this.callLists = [{
           id: defaultId,
           name: "General Call List",
+          eventInfo: "",
           createdAt: DateTimeHelper.nowLocalISO(),
           items: Array.isArray(legacyCalls) ? legacyCalls : []
         }];
@@ -50,7 +80,7 @@ const AddressModule = {
       }
     } catch (e) {
       const fallbackId = "CL-" + Date.now();
-      this.callLists = [{ id: fallbackId, name: "General Call List", createdAt: DateTimeHelper.nowLocalISO(), items: [] }];
+      this.callLists = [{ id: fallbackId, name: "General Call List", eventInfo: "", createdAt: DateTimeHelper.nowLocalISO(), items: [] }];
       this.activeCallListId = fallbackId;
     }
 
@@ -63,6 +93,15 @@ const AddressModule = {
     });
   },
 
+  getActivePrintBatch() {
+    let found = this.printBatches.find(b => b.id === this.activePrintBatchId);
+    if (!found && this.printBatches.length) {
+      found = this.printBatches[0];
+      this.activePrintBatchId = found.id;
+    }
+    return found;
+  },
+
   getActiveCallList() {
     let found = this.callLists.find(l => l.id === this.activeCallListId);
     if (!found && this.callLists.length) {
@@ -72,8 +111,9 @@ const AddressModule = {
     return found;
   },
 
-  saveQueueState() {
-    localStorage.setItem("tapal_addr_queue_v2", JSON.stringify(this.queue));
+  savePrintBatchesState() {
+    localStorage.setItem("tapal_print_batches_v1", JSON.stringify(this.printBatches));
+    localStorage.setItem("tapal_active_print_batch_id", this.activePrintBatchId || "");
     this.updateBadges();
   },
 
@@ -84,10 +124,13 @@ const AddressModule = {
   },
 
   updateBadges() {
+    const activeBatch = this.getActivePrintBatch();
+    const batchItems = activeBatch ? activeBatch.items : [];
     const activeList = this.getActiveCallList();
     const activeItems = activeList ? activeList.items : [];
+
     const pendingCallsCount = activeItems.filter(c => c.status !== "Completed").length;
-    const totalPending = this.queue.length + pendingCallsCount;
+    const totalPending = batchItems.length + pendingCallsCount;
 
     const navPill = document.getElementById("printCountBadge");
     if (navPill) {
@@ -96,7 +139,7 @@ const AddressModule = {
     }
 
     const queueTabCount = document.getElementById("queueTabCount");
-    if (queueTabCount) queueTabCount.textContent = this.queue.length;
+    if (queueTabCount) queueTabCount.textContent = batchItems.length;
     const callsTabCount = document.getElementById("callsTabCount");
     if (callsTabCount) callsTabCount.textContent = activeItems.length;
 
@@ -105,10 +148,12 @@ const AddressModule = {
     const dirSelPrint = document.getElementById("dirSelectedPrintCount");
     if (dirSelPrint) dirSelPrint.textContent = this.selectedDirCodes.size;
 
-    const chkCount = document.getElementById("checkedQueueCount");
-    if (chkCount) chkCount.textContent = this.checkedQueueKeys.size;
     const chkCount2 = document.getElementById("checkedQueueCount2");
     if (chkCount2) chkCount2.textContent = this.checkedQueueKeys.size;
+    const bulkInput = document.getElementById("bulkDesigInput");
+    if (bulkInput) {
+      bulkInput.placeholder = `Assign Designation to selected (${this.checkedQueueKeys.size})...`;
+    }
     const chkCalls = document.getElementById("checkedCallsCount");
     if (chkCalls) chkCalls.textContent = this.checkedCallKeys.size;
   },
@@ -232,6 +277,8 @@ const AddressModule = {
     }
     this.updateBadges();
 
+    const activeBatch = this.getActivePrintBatch();
+    const batchItems = activeBatch ? activeBatch.items : [];
     const activeList = this.getActiveCallList();
     const activeCallItems = activeList ? activeList.items : [];
 
@@ -249,7 +296,7 @@ const AddressModule = {
       const showCodeBadge = a.Code && !isPersonal && !codeStr.startsWith("CUSTOM-");
       const catBadge = cat ? `<span class="badge offline">${cat}</span>` : "";
 
-      const queuedCount = this.queue.filter(q => String(q.Code) === codeStr).length;
+      const queuedCount = batchItems.filter(q => String(q.Code) === codeStr).length;
       const inCalls = activeCallItems.some(c => String(c.Code) === codeStr);
       const addrSummary = [
         a.Address_Line_1, a.Address_Line_2, a.District,
@@ -288,7 +335,6 @@ const AddressModule = {
 
       return `
         <div class="history-item ${isChecked ? "checked" : ""}">
-          <!-- Full-width Title Row (Details moved to bottom bar so long names never hide) -->
           <label class="row-gap" style="margin:0; cursor:pointer; width:100%;">
             <input type="checkbox" data-dirchk="${codeStr}" ${isChecked ? "checked" : ""} style="width:16px; height:16px; flex-shrink:0;" />
             ${showCodeBadge ? `<span class="badge primary">${a.Code}</span>` : ""}
@@ -303,7 +349,6 @@ const AddressModule = {
             ${contactLinesHTML}
           </div>
 
-          <!-- 4 Equal-Width Bottom Buttons -->
           <div class="card-action-grid-4">
             <button type="button" class="btn-mini" data-edit-addr="${a.Code}">✎ Details</button>
             <button type="button" class="btn-mini" data-large-single="${a.Code}">👁️ Enlarge</button>
@@ -317,7 +362,7 @@ const AddressModule = {
   },
 
   // =========================================================
-  // MULTIPLE NAMED CALL LISTS (Switch, Create, Rename, Restart & Export)
+  // MULTIPLE NAMED CALL LISTS, EVENT INFO & MASS MESSAGING
   // =========================================================
   createNewCallList() {
     const name = prompt("Enter a name for the new Call List:", `Call List ${this.callLists.length + 1}`);
@@ -325,6 +370,7 @@ const AddressModule = {
     const newList = {
       id: "CL-" + Date.now(),
       name: name.trim(),
+      eventInfo: "",
       createdAt: DateTimeHelper.nowLocalISO(),
       items: []
     };
@@ -421,6 +467,11 @@ const AddressModule = {
     }
 
     const activeList = this.getActiveCallList();
+    const eventInput = document.getElementById("callEventInfoInput");
+    if (eventInput && activeList) {
+      eventInput.value = activeList.eventInfo || "";
+    }
+
     const items = activeList ? activeList.items : [];
     const total = items.length;
     const called = items.filter(c => (c.attempts || []).length > 0).length;
@@ -487,6 +538,7 @@ const AddressModule = {
 
       const cardStatusClass = statusClassMap[item.status] || "";
       const statusBadge = statusBadgeMap[item.status] || statusBadgeMap["Pending"];
+      const attemptPill = `<span class="badge offline" style="font-size:0.68rem;">${attempts.length} Att.</span>`;
 
       let phoneRowsHTML = "";
       if (cat === "Office") {
@@ -510,19 +562,17 @@ const AddressModule = {
 
       return `
         <div class="history-item call-card ${cardStatusClass} ${checked ? "checked" : ""}">
+          <!-- Attempts count placed right beside Name; District line removed -->
           <div class="row-between">
             <label class="row-gap" style="margin:0; cursor:pointer; flex:1; min-width:0;">
               <input type="checkbox" data-cchk="${item._cKey}" ${checked ? "checked" : ""} style="width:16px; height:16px; flex-shrink:0;" />
               <strong style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${item.School}</strong>
+              ${attemptPill}
             </label>
             <div class="row-gap" style="flex-shrink:0;">
               ${statusBadge}
               <button type="button" class="btn-mini" data-rm-call="${item._cKey}" title="Remove from Call List">×</button>
             </div>
-          </div>
-
-          <div class="small muted mt-6">
-            ${item.District || ""}${attempts.length ? ` • <strong>${attempts.length} Attempt(s)</strong>` : " • 0 Attempts"}${item.messagesSent ? ` • 💬 ${item.messagesSent} Msg` : ""}
           </div>
 
           <div class="contact-strip">
@@ -536,10 +586,151 @@ const AddressModule = {
 
           <div class="row-between mt-8">
             <button type="button" class="btn-mini" data-log-manual-ckey="${item._cKey}">Log Status</button>
-            <button type="button" class="btn-mini accent" data-msg-ckey="${item._cKey}">💬 Message</button>
+            <div class="row-gap">
+              ${item.messagesSent ? `<span class="small muted">💬 ${item.messagesSent}</span>` : ""}
+              <button type="button" class="btn-mini accent" data-msg-ckey="${item._cKey}">💬 Message</button>
+            </div>
           </div>
         </div>`;
     }).join("");
+  },
+
+  // Mass Messaging Builder & Launchers
+  getMassMessageRecipients() {
+    const activeList = this.getActiveCallList();
+    if (!activeList) return [];
+    const roleFilter = document.getElementById("massMsgRoleFilter").value;
+    const scopeFilter = document.getElementById("massMsgScopeFilter").value;
+
+    const targetCards = activeList.items.filter(item => {
+      if (scopeFilter === "CHECKED" && !this.checkedCallKeys.has(item._cKey)) return false;
+      if (scopeFilter === "UNANSWERED" && item.status === "Completed") return false;
+      return true;
+    });
+
+    const recipients = [];
+    targetCards.forEach(item => {
+      const cat = this.getCategory(item);
+      if ((roleFilter === "PRINCIPAL" || roleFilter === "BOTH") && item.Principal_Phone) {
+        recipients.push({
+          cKey: item._cKey,
+          school: item.School,
+          role: cat === "Office" ? "Office" : cat === "Personal" ? "Phone" : "Principal",
+          name: item.Principal_Name || "Sir/Madam",
+          phone: item.Principal_Phone
+        });
+      }
+      if ((roleFilter === "CLERK" || roleFilter === "BOTH") && item.Clerk_Phone && cat !== "Office" && cat !== "Personal") {
+        recipients.push({
+          cKey: item._cKey,
+          school: item.School,
+          role: "Clerk",
+          name: item.Clerk_Name || "Sir/Madam",
+          phone: item.Clerk_Phone
+        });
+      }
+    });
+    return recipients;
+  },
+
+  openMassMessageModal() {
+    const activeList = this.getActiveCallList();
+    if (!activeList || !activeList.items.length) {
+      showToast("Add contacts to the Call List first.");
+      return;
+    }
+    const savedDraft = localStorage.getItem("tapal_mass_msg_body") ||
+      `Dear {Name}, this is from Directorate of General Education (VHSE Wing). Please contact us regarding ${activeList.name}.`;
+    document.getElementById("massMsgBody").value = savedDraft;
+    document.getElementById("massWaRunnerBox").classList.add("hidden");
+    this.updateMassMessageSummary();
+    document.getElementById("massMessageModal").classList.remove("hidden");
+  },
+
+  updateMassMessageSummary() {
+    const list = this.getMassMessageRecipients();
+    document.getElementById("massMsgTargetSummary").textContent = `${list.length} phone number(s) matched`;
+  },
+
+  launchMassSMS() {
+    const recipients = this.getMassMessageRecipients();
+    if (!recipients.length) {
+      showToast("No phone numbers matched.");
+      return;
+    }
+    const rawBody = document.getElementById("massMsgBody").value.trim();
+    if (!rawBody) {
+      showToast("Enter a message first.");
+      return;
+    }
+    localStorage.setItem("tapal_mass_msg_body", rawBody);
+
+    const nums = [...new Set(recipients.map(r => String(r.phone).replace(/\D/g, "")).filter(Boolean))];
+    const commonBody = rawBody.replace(/\{Name\}/gi, "Sir/Madam");
+    window.location.href = `sms:${nums.join(",")}?body=${encodeURIComponent(commonBody)}`;
+  },
+
+  startMassWhatsAppQueue() {
+    const recipients = this.getMassMessageRecipients();
+    if (!recipients.length) {
+      showToast("No phone numbers matched.");
+      return;
+    }
+    const rawBody = document.getElementById("massMsgBody").value.trim();
+    if (!rawBody) {
+      showToast("Enter a message first.");
+      return;
+    }
+    localStorage.setItem("tapal_mass_msg_body", rawBody);
+
+    this.massWaQueue = recipients;
+    this.massWaIdx = 0;
+    document.getElementById("massWaRunnerBox").classList.remove("hidden");
+    this.renderCurrentMassWaStep();
+  },
+
+  renderCurrentMassWaStep() {
+    if (this.massWaIdx >= this.massWaQueue.length) {
+      document.getElementById("massWaRunnerBox").classList.add("hidden");
+      showToast("Completed WhatsApp queue ✓");
+      return;
+    }
+    const cur = this.massWaQueue[this.massWaIdx];
+    document.getElementById("massWaStepLabel").textContent = `${this.massWaIdx + 1} of ${this.massWaQueue.length}`;
+    document.getElementById("massWaRecipientDetail").innerHTML =
+      `<strong>${cur.school}</strong> — ${cur.role}: ${cur.phone} (${cur.name})`;
+  },
+
+  sendCurrentMassWaStep() {
+    const cur = this.massWaQueue[this.massWaIdx];
+    if (!cur) return;
+    const rawBody = document.getElementById("massMsgBody").value.trim();
+    const personalized = rawBody.replace(/\{Name\}/gi, cur.name || "Sir/Madam");
+    const digits = String(cur.phone).replace(/\D/g, "");
+    const waNum = digits.length === 10 ? `91${digits}` : digits;
+
+    // Log sent message on that contact
+    const activeList = this.getActiveCallList();
+    if (activeList) {
+      const card = activeList.items.find(c => c._cKey === cur.cKey);
+      if (card) {
+        card.messagesSent = (card.messagesSent || 0) + 1;
+        if (!card.attempts) card.attempts = [];
+        card.attempts.push({
+          dt: DateTimeHelper.nowLocalISO(),
+          role: "WhatsApp",
+          phone: cur.phone,
+          outcome: "Mass WhatsApp Sent",
+          notes: personalized.slice(0, 60) + (personalized.length > 60 ? "..." : "")
+        });
+        this.saveCallListsState();
+        this.renderCallQueue();
+      }
+    }
+
+    window.open(`[https://wa.me/$](https://wa.me/$){waNum}?text=${encodeURIComponent(personalized)}`, "_blank");
+    this.massWaIdx++;
+    this.renderCurrentMassWaStep();
   },
 
   triggerCallAndLogModal(cKey, role, phoneNum, personName) {
@@ -850,18 +1041,50 @@ const AddressModule = {
   },
 
   // =========================================================
-  // PRINT QUEUE & UNIFIED ALL CHECKBOX
+  // MULTIPLE NAMED PRINT BATCHES & PER-LABEL POSTAGE TYPE
   // =========================================================
+  createNewPrintBatch() {
+    const name = prompt("Enter a name for the new Print Batch:", `Batch ${this.printBatches.length + 1}`);
+    if (!name || !name.trim()) return;
+    const newBatch = {
+      id: "PB-" + Date.now(),
+      name: name.trim(),
+      createdAt: DateTimeHelper.nowLocalISO(),
+      items: []
+    };
+    this.printBatches.unshift(newBatch);
+    this.activePrintBatchId = newBatch.id;
+    this.checkedQueueKeys.clear();
+    this.savePrintBatchesState();
+    this.renderDirectory();
+    this.renderQueue();
+    showToast(`Created "${newBatch.name}" ✓`);
+  },
+
+  renameCurrentPrintBatch() {
+    const activeBatch = this.getActivePrintBatch();
+    if (!activeBatch) return;
+    const newName = prompt("Rename Print Batch:", activeBatch.name);
+    if (!newName || !newName.trim()) return;
+    activeBatch.name = newName.trim();
+    this.savePrintBatchesState();
+    this.renderQueue();
+    showToast(`Renamed to "${activeBatch.name}" ✓`);
+  },
+
   addToQueue(addrObj, customDesig = "", silent = false) {
+    const activeBatch = this.getActivePrintBatch();
+    if (!activeBatch) return;
     const qKey = "Q-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6);
     const entry = {
       ...addrObj,
       _qKey: qKey,
-      Recipient_Designation: customDesig || addrObj.Designation || ""
+      Recipient_Designation: customDesig || addrObj.Designation || "",
+      Postage_Type: addrObj.Postage_Type || ""
     };
-    this.queue.push(entry);
+    activeBatch.items.push(entry);
     this.checkedQueueKeys.add(qKey);
-    this.saveQueueState();
+    this.savePrintBatchesState();
     if (!silent) {
       this.renderDirectory();
       this.renderQueue();
@@ -869,12 +1092,14 @@ const AddressModule = {
   },
 
   removeOneFromPrintQueue(code) {
-    for (let i = this.queue.length - 1; i >= 0; i--) {
-      if (String(this.queue[i].Code) === String(code)) {
-        const removed = this.queue[i];
-        this.queue.splice(i, 1);
+    const activeBatch = this.getActivePrintBatch();
+    if (!activeBatch) return;
+    for (let i = activeBatch.items.length - 1; i >= 0; i--) {
+      if (String(activeBatch.items[i].Code) === String(code)) {
+        const removed = activeBatch.items[i];
+        activeBatch.items.splice(i, 1);
         this.checkedQueueKeys.delete(removed._qKey);
-        this.saveQueueState();
+        this.savePrintBatchesState();
         this.renderDirectory();
         this.renderQueue();
         break;
@@ -884,8 +1109,18 @@ const AddressModule = {
 
   renderQueue() {
     this.updateBadges();
+    const batchSel = document.getElementById("printBatchSelector");
+    if (batchSel) {
+      batchSel.innerHTML = this.printBatches.map(b =>
+        `<option value="${b.id}" ${b.id === this.activePrintBatchId ? "selected" : ""}>${b.name} (${b.items.length})</option>`
+      ).join("");
+    }
+
+    const activeBatch = this.getActivePrintBatch();
+    const items = activeBatch ? activeBatch.items : [];
+
     const desigs = AppStore.rankByFrequency(
-      this.queue.map(q => q.Recipient_Designation),
+      items.map(q => q.Recipient_Designation),
       CONFIG.DEFAULT_DESIGNATIONS
     ).slice(0, 6);
 
@@ -895,39 +1130,46 @@ const AddressModule = {
 
     const masterPrintChk = document.getElementById("chkSelectAllPrint");
     if (masterPrintChk) {
-      masterPrintChk.checked = this.queue.length > 0 && this.queue.every(q => this.checkedQueueKeys.has(q._qKey));
+      masterPrintChk.checked = items.length > 0 && items.every(q => this.checkedQueueKeys.has(q._qKey));
     }
 
     const wrap = document.getElementById("dispatchQueueList");
-    if (!this.queue.length) {
-      wrap.innerHTML = `<div class="card muted small">Print queue is empty. Select contacts in Directory and tap <strong>🖨️ + Print</strong>.</div>`;
+    if (!items.length) {
+      wrap.innerHTML = `<div class="card muted small"><strong>${activeBatch ? activeBatch.name : "Print batch"}</strong> is empty. Select contacts in Directory and tap <strong>🖨️ + Print</strong>, or tap <strong>+ New Address</strong> above.</div>`;
       return;
     }
 
-    wrap.innerHTML = this.queue.map((item, idx) => {
+    wrap.innerHTML = items.map((item, idx) => {
       const checked = this.checkedQueueKeys.has(item._qKey);
+      const pType = item.Postage_Type || "";
       return `
         <div class="history-item ${checked ? "checked" : ""}">
           <div class="row-between">
-            <label class="row-gap" style="margin:0; cursor:pointer; flex:1;">
-              <input type="checkbox" data-qchk="${item._qKey}" ${checked ? "checked" : ""} style="width:18px; height:18px;" />
-              <div>
-                <strong>${idx + 1}. ${item.School}</strong>
+            <label class="row-gap" style="margin:0; cursor:pointer; flex:1; min-width:0;">
+              <input type="checkbox" data-qchk="${item._qKey}" ${checked ? "checked" : ""} style="width:18px; height:18px; flex-shrink:0;" />
+              <div style="min-width:0;">
+                <strong style="display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${idx + 1}. ${item.School}</strong>
                 <div class="small muted">${item.District || ""} ${item.PIN ? "• PIN: " + item.PIN : ""}</div>
               </div>
             </label>
-            <button type="button" class="btn-mini" data-rm-q="${item._qKey}" title="Remove from queue">×</button>
+            <button type="button" class="btn-mini" data-rm-q="${item._qKey}" title="Remove from batch">×</button>
           </div>
           <div class="row-gap mt-8">
-            <span class="small muted" style="min-width:34px;">To:</span>
-            <input type="text" class="q-desig-input" data-qdesig="${item._qKey}" value="${item.Recipient_Designation || ""}" placeholder="No designation (prints Name/Office first)" />
+            <input type="text" class="q-desig-input" data-qdesig="${item._qKey}" value="${item.Recipient_Designation || ""}" placeholder="To: (Designation)" style="flex:1.4; min-width:0;" />
+            <select data-qptype="${item._qKey}" style="flex:1; min-width:0; font-size:0.78rem; padding:7px 6px;">
+              <option value="" ${pType === "" ? "selected" : ""}>Postage: None</option>
+              <option value="SPEED POST" ${pType === "SPEED POST" ? "selected" : ""}>SPEED POST</option>
+              <option value="REGISTERED PARCEL" ${pType === "REGISTERED PARCEL" ? "selected" : ""}>REGISTERED PARCEL</option>
+              <option value="ORDINARY" ${pType === "ORDINARY" ? "selected" : ""}>ORDINARY</option>
+              <option value="BOOK POST" ${pType === "BOOK POST" ? "selected" : ""}>BOOK POST</option>
+            </select>
           </div>
         </div>`;
     }).join("");
   },
 
   // =========================================================
-  // EDIT CONTACT MODAL (With Last Updated Timestamp)
+  // EDIT CONTACT MODAL
   // =========================================================
   openEditAddressModal(code) {
     const addr = AppStore.addresses.find(a => String(a.Code) === String(code));
@@ -1037,12 +1279,14 @@ const AddressModule = {
     const idx = AppStore.addresses.findIndex(a => String(a.Code) === String(this.pendingAddrUpdate.Code));
     if (idx !== -1) AppStore.addresses[idx] = { ...this.pendingAddrUpdate };
 
-    this.queue = this.queue.map(q =>
-      String(q.Code) === String(this.pendingAddrUpdate.Code)
-        ? { ...this.pendingAddrUpdate, _qKey: q._qKey, Recipient_Designation: q.Recipient_Designation }
-        : q
-    );
-    this.saveQueueState();
+    this.printBatches.forEach(batch => {
+      batch.items = batch.items.map(q =>
+        String(q.Code) === String(this.pendingAddrUpdate.Code)
+          ? { ...this.pendingAddrUpdate, _qKey: q._qKey, Recipient_Designation: q.Recipient_Designation, Postage_Type: q.Postage_Type }
+          : q
+      );
+    });
+    this.savePrintBatchesState();
 
     this.callLists.forEach(list => {
       list.items = list.items.map(c =>
@@ -1092,14 +1336,46 @@ const AddressModule = {
   },
 
   // =========================================================
-  // PRINT PREVIEW & TWO-STEP AUTO-FIT STICKER ENGINE
+  // PRINT PREVIEW, SHEET POSITION MEMORY & CUT MARKS
   // =========================================================
+  getSheetMemory() {
+    try {
+      return JSON.parse(localStorage.getItem("tapal_sheet_memory_v1") || "null");
+    } catch (e) {
+      return null;
+    }
+  },
+
+  saveSheetMemory(format, nextSlot) {
+    const capMap = { "grid-2x4": 8, "grid-2x5": 10, "grid-3x7": 21 };
+    const maxCap = capMap[format] || 10;
+    const normalizedNext = nextSlot > maxCap ? 1 : nextSlot;
+    localStorage.setItem("tapal_sheet_memory_v1", JSON.stringify({
+      format,
+      nextSlot: normalizedNext,
+      updatedAt: DateTimeHelper.nowLocalISO()
+    }));
+  },
+
   openPrintPreview(items) {
     if (!items.length) {
       showToast("Add at least 1 contact to print.");
       return;
     }
     this.largeList = items;
+
+    // Auto-restore remembered Sticker Format & Print From slot if partially used sheet exists
+    const mem = this.getSheetMemory();
+    const banner = document.getElementById("sheetResumeBanner");
+    if (mem && mem.format && mem.nextSlot > 1) {
+      document.getElementById("labelGridSelect").value = mem.format;
+      document.getElementById("labelStartSlot").value = String(mem.nextSlot);
+      banner.innerHTML = `Resumed from previous sheet at <strong>Label ${mem.nextSlot}</strong> (${mem.nextSlot - 1} used) — <button type="button" id="btnResetSheetSlot1" class="btn-mini" style="padding:2px 6px;">Reset to Label 1</button>`;
+      banner.classList.remove("hidden");
+    } else {
+      banner.classList.add("hidden");
+    }
+
     document.getElementById("printPreviewModal").classList.remove("hidden");
     this.renderPrintSheet();
   },
@@ -1118,7 +1394,6 @@ const AddressModule = {
       return [desig, schoolWithCode, item.Address_Line_1, item.Address_Line_2, item.District, statePin, countryLine].filter(Boolean);
     }
 
-    // Step 1 Compact Mode: join street lines and locality/PIN onto wrapped lines to save vertical height
     const streetCombined = [item.Address_Line_1, item.Address_Line_2].filter(Boolean).join(", ");
     const locCombined = [item.District, statePin, countryLine].filter(Boolean).join(", ");
     return [desig, schoolWithCode, streetCombined, locCombined].filter(Boolean);
@@ -1128,10 +1403,11 @@ const AddressModule = {
     const sheet = document.getElementById("printableSheet");
     const gridClass = document.getElementById("labelGridSelect").value;
     const startSlot = Math.max(1, parseInt(document.getElementById("labelStartSlot").value || "1", 10));
-    const topTag = document.getElementById("labelTagSelect").value;
+    const globalTagMode = document.getElementById("labelTagSelect").value;
     const showCode = document.getElementById("chkShowCodeOnLabel").checked;
+    const cutMarksOn = document.getElementById("chkShowCutMarks").checked;
 
-    sheet.className = `a4-sheet ${gridClass}`;
+    sheet.className = `a4-sheet ${gridClass} ${cutMarksOn ? "cut-marks-on" : "cut-marks-off"}`;
     const slots = [];
 
     for (let s = 1; s < startSlot; s++) {
@@ -1140,9 +1416,10 @@ const AddressModule = {
 
     this.largeList.forEach((item, idx) => {
       const lines = this.buildStickerLines(item, showCode, false);
+      const effectiveTag = globalTagMode === "PER_LABEL" ? (item.Postage_Type || "") : globalTagMode;
       slots.push(`
         <div class="sticker-cell" data-sticker-idx="${idx}">
-          ${topTag ? `<div class="sticker-tag">${topTag}</div>` : ""}
+          ${effectiveTag ? `<div class="sticker-tag">${effectiveTag}</div>` : ""}
           <div class="sticker-to-word">To</div>
           <div class="sticker-indented-body">
             ${lines.map(l => `<div>${l}</div>`).join("")}
@@ -1153,9 +1430,7 @@ const AddressModule = {
 
     sheet.innerHTML = slots.join("");
 
-    // Two-Step Auto-Fit for Lengthy Addresses:
-    // Step 1: Smart line compaction first at full proportionate font size
-    // Step 2: Font shrink fallback only if compacted text still overflows cell height
+    // Two-Step Auto-Fit: Step 1 Smart Line Compaction, Step 2 Font Shrink Fallback
     let adjustedCount = 0;
     sheet.querySelectorAll(".sticker-cell[data-sticker-idx]").forEach(cell => {
       const idx = parseInt(cell.dataset.stickerIdx, 10);
@@ -1173,8 +1448,8 @@ const AddressModule = {
       }
 
       if (cell.scrollHeight > cell.clientHeight + 1) {
-        let currentPx = parseFloat(window.getComputedStyle(cell).fontSize) || 13;
-        while (cell.scrollHeight > cell.clientHeight + 1 && currentPx > 8) {
+        let currentPx = parseFloat(window.getComputedStyle(cell).fontSize) || 14;
+        while (cell.scrollHeight > cell.clientHeight + 1 && currentPx > 8.5) {
           currentPx -= 0.75;
           cell.style.fontSize = `${currentPx}px`;
           cell.style.lineHeight = "1.22";
@@ -1185,10 +1460,15 @@ const AddressModule = {
     });
 
     const fitNote = adjustedCount ? ` • ${adjustedCount} long address auto-fitted` : "";
-    document.getElementById("printSummaryLabel").textContent = `${this.largeList.length} label(s) • Starting at slot #${startSlot}${fitNote}`;
+    document.getElementById("printSummaryLabel").textContent = `${this.largeList.length} label(s) • Starting at Label ${startSlot}${fitNote}`;
   },
 
   triggerLabelPrintWithFilename() {
+    const gridClass = document.getElementById("labelGridSelect").value;
+    const startSlot = Math.max(1, parseInt(document.getElementById("labelStartSlot").value || "1", 10));
+    const nextSlot = startSlot + this.largeList.length;
+    this.saveSheetMemory(gridClass, nextSlot);
+
     const origTitle = document.title;
     document.title = `Address_Labels_${this.getTimestampFileSlug()}`;
     window.print();
@@ -1238,7 +1518,6 @@ const AddressModule = {
       this.renderDirectory();
     });
 
-    // Bulk Add Selected Contacts to Active Call List
     document.getElementById("btnAddSelectedToCalls").addEventListener("click", () => {
       if (!this.selectedDirCodes.size) {
         showToast("Select at least 1 contact first.");
@@ -1257,12 +1536,12 @@ const AddressModule = {
       showToast(`Added ${added} contact(s) to "${activeList ? activeList.name : "Call List"}" ✓`);
     });
 
-    // Bulk Add Selected Contacts to Print Tab
     document.getElementById("btnAddSelectedToPrint").addEventListener("click", () => {
       if (!this.selectedDirCodes.size) {
         showToast("Select at least 1 contact first.");
         return;
       }
+      const activeBatch = this.getActivePrintBatch();
       let added = 0;
       this.selectedDirCodes.forEach(code => {
         const found = AppStore.addresses.find(a => String(a.Code) === String(code));
@@ -1275,7 +1554,7 @@ const AddressModule = {
       this.renderDirectory();
       this.renderQueue();
       this.switchSubView("queue");
-      showToast(`Added ${added} contact(s) to Print ✓`);
+      showToast(`Added ${added} contact(s) to "${activeBatch ? activeBatch.name : "Print"}" ✓`);
     });
 
     document.getElementById("view-address").addEventListener("click", (e) => {
@@ -1301,11 +1580,14 @@ const AddressModule = {
         this.openEditAddressModal(e.target.dataset.editAddr);
       }
       if (e.target.dataset.rmQ) {
-        this.queue = this.queue.filter(q => q._qKey !== e.target.dataset.rmQ);
-        this.checkedQueueKeys.delete(e.target.dataset.rmQ);
-        this.saveQueueState();
-        this.renderDirectory();
-        this.renderQueue();
+        const activeBatch = this.getActivePrintBatch();
+        if (activeBatch) {
+          activeBatch.items = activeBatch.items.filter(q => q._qKey !== e.target.dataset.rmQ);
+          this.checkedQueueKeys.delete(e.target.dataset.rmQ);
+          this.savePrintBatchesState();
+          this.renderDirectory();
+          this.renderQueue();
+        }
       }
       if (e.target.dataset.pickDesig) {
         document.getElementById("bulkDesigInput").value = e.target.dataset.pickDesig;
@@ -1342,7 +1624,78 @@ const AddressModule = {
       }
     });
 
-    // Named Call List Switcher & Controls
+    // Named Print Batch Switcher & Custom Batch Address Modal
+    document.getElementById("printBatchSelector").addEventListener("change", (e) => {
+      this.activePrintBatchId = e.target.value;
+      const activeBatch = this.getActivePrintBatch();
+      this.checkedQueueKeys = new Set(activeBatch ? activeBatch.items.map(q => q._qKey) : []);
+      this.savePrintBatchesState();
+      this.renderDirectory();
+      this.renderQueue();
+    });
+    document.getElementById("btnNewPrintBatch").addEventListener("click", () => this.createNewPrintBatch());
+    document.getElementById("btnRenamePrintBatch").addEventListener("click", () => this.renameCurrentPrintBatch());
+
+    document.getElementById("btnAddCustomToBatch").addEventListener("click", () => {
+      document.getElementById("chkAlsoSaveToDir").checked = false;
+      document.getElementById("batchNewAddrModal").classList.remove("hidden");
+    });
+    document.getElementById("btnCloseBatchNewAddr").addEventListener("click", () => {
+      document.getElementById("batchNewAddrModal").classList.add("hidden");
+    });
+    document.querySelectorAll("#batchAddrTypeGroup button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("#batchAddrTypeGroup button").forEach(b => b.classList.remove("selected"));
+        btn.classList.add("selected");
+        const isOffice = btn.dataset.bctype === "Office";
+        document.getElementById("lblBatchAddrName").textContent = isOffice ? "Office / Institution Name *" : "Full Name *";
+        document.getElementById("lblBatchAddrDesig").textContent = isOffice ? "Designation of Head of Office" : "Designation / Relation (Optional)";
+      });
+    });
+    document.getElementById("btnConfirmAddToBatch").addEventListener("click", async () => {
+      const name = document.getElementById("bAddrName").value.trim();
+      if (!name) {
+        showToast("Enter a name first.");
+        return;
+      }
+      const isOffice = document.querySelector("#batchAddrTypeGroup .selected").dataset.bctype === "Office";
+      const desig = document.getElementById("bAddrDesig").value.trim();
+      const newObj = {
+        District_Sl: "",
+        Code: (isOffice ? "CUSTOM-OFF-" : "CUSTOM-PER-") + Date.now().toString().slice(-5),
+        Category: isOffice ? "Office" : "Personal",
+        School: name,
+        Designation: desig,
+        Address_Line_1: document.getElementById("bAddrLine1").value.trim(),
+        Address_Line_2: document.getElementById("bAddrLine2").value.trim(),
+        District: document.getElementById("bAddrDistrict").value.trim(),
+        State: document.getElementById("bAddrState").value.trim() || "Kerala",
+        PIN: document.getElementById("bAddrPin").value.trim(),
+        Country: document.getElementById("bAddrCountry").value.trim() || "India",
+        Principal_Name: "",
+        Principal_Phone: document.getElementById("bAddrPhone").value.trim(),
+        Clerk_Name: "",
+        Clerk_Phone: "",
+        Updated_At: DateTimeHelper.nowLocalISO()
+      };
+
+      if (document.getElementById("chkAlsoSaveToDir").checked) {
+        AppStore.addresses.unshift(newObj);
+        await AppStore.pushAction("saveAddress", newObj);
+        this.renderDistrictFilters();
+      }
+
+      this.addToQueue(newObj, desig);
+      ["bAddrName", "bAddrDesig", "bAddrLine1", "bAddrLine2", "bAddrDistrict", "bAddrPin", "bAddrPhone"].forEach(id => {
+        document.getElementById(id).value = "";
+      });
+      document.getElementById("bAddrState").value = "Kerala";
+      document.getElementById("bAddrCountry").value = "India";
+      document.getElementById("batchNewAddrModal").classList.add("hidden");
+      showToast("Added to current batch ✓");
+    });
+
+    // Named Call List Switcher, Event Info & Controls
     document.getElementById("callListSelector").addEventListener("change", (e) => {
       this.activeCallListId = e.target.value;
       const activeList = this.getActiveCallList();
@@ -1360,7 +1713,39 @@ const AddressModule = {
       showToast(`Select contacts to add to "${activeList ? activeList.name : "Call List"}"`);
     });
 
-    // Call List Checkboxes & Bulk Actions
+    document.getElementById("btnToggleEventInfo").addEventListener("click", () => {
+      document.getElementById("callEventInfoPanel").classList.toggle("hidden");
+    });
+    document.getElementById("btnHideEventInfo").addEventListener("click", () => {
+      document.getElementById("callEventInfoPanel").classList.add("hidden");
+    });
+    document.getElementById("callEventInfoInput").addEventListener("input", (e) => {
+      const activeList = this.getActiveCallList();
+      if (activeList) {
+        activeList.eventInfo = e.target.value;
+        this.saveCallListsState();
+      }
+    });
+
+    // Mass Messaging Modal Listeners
+    document.getElementById("btnOpenMassMsgModal").addEventListener("click", () => this.openMassMessageModal());
+    document.getElementById("btnCloseMassMsgModal").addEventListener("click", () => {
+      document.getElementById("massMessageModal").classList.add("hidden");
+    });
+    document.getElementById("massMsgRoleFilter").addEventListener("change", () => this.updateMassMessageSummary());
+    document.getElementById("massMsgScopeFilter").addEventListener("change", () => this.updateMassMessageSummary());
+    document.getElementById("btnLaunchMassSMS").addEventListener("click", () => this.launchMassSMS());
+    document.getElementById("btnStartMassWhatsApp").addEventListener("click", () => this.startMassWhatsAppQueue());
+    document.getElementById("btnSendCurrentMassWa").addEventListener("click", () => this.sendCurrentMassWaStep());
+    document.getElementById("btnSkipCurrentMassWa").addEventListener("click", () => {
+      this.massWaIdx++;
+      this.renderCurrentMassWaStep();
+    });
+    document.getElementById("btnStopMassWa").addEventListener("click", () => {
+      document.getElementById("massWaRunnerBox").classList.add("hidden");
+    });
+
+    // Call List Checkboxes & Destructive Actions (With Confirmation)
     document.getElementById("callQueueList").addEventListener("change", (e) => {
       if (e.target.dataset.cchk) {
         if (e.target.checked) this.checkedCallKeys.add(e.target.dataset.cchk);
@@ -1384,6 +1769,7 @@ const AddressModule = {
         showToast("Select contacts in Call List to remove.");
         return;
       }
+      if (!confirm(`Remove ${this.checkedCallKeys.size} selected contact(s) from "${activeList.name}"?`)) return;
       activeList.items = activeList.items.filter(c => !this.checkedCallKeys.has(c._cKey));
       this.checkedCallKeys.clear();
       this.saveCallListsState();
@@ -1394,6 +1780,12 @@ const AddressModule = {
     document.getElementById("btnClearCompletedCalls").addEventListener("click", () => {
       const activeList = this.getActiveCallList();
       if (!activeList) return;
+      const doneCount = activeList.items.filter(c => c.status === "Completed").length;
+      if (!doneCount) {
+        showToast("No completed calls to clear.");
+        return;
+      }
+      if (!confirm(`Remove ${doneCount} completed contact(s) from "${activeList.name}"?`)) return;
       activeList.items = activeList.items.filter(c => c.status !== "Completed");
       this.checkedCallKeys = new Set(activeList.items.map(c => c._cKey));
       this.saveCallListsState();
@@ -1466,25 +1858,38 @@ const AddressModule = {
 
     // Print Queue Listeners
     document.getElementById("dispatchQueueList").addEventListener("change", (e) => {
+      const activeBatch = this.getActivePrintBatch();
+      if (!activeBatch) return;
       if (e.target.dataset.qchk) {
         if (e.target.checked) this.checkedQueueKeys.add(e.target.dataset.qchk);
         else this.checkedQueueKeys.delete(e.target.dataset.qchk);
         this.renderQueue();
       }
+      if (e.target.dataset.qptype) {
+        const item = activeBatch.items.find(q => q._qKey === e.target.dataset.qptype);
+        if (item) {
+          item.Postage_Type = e.target.value;
+          this.savePrintBatchesState();
+        }
+      }
     });
     document.getElementById("dispatchQueueList").addEventListener("input", (e) => {
+      const activeBatch = this.getActivePrintBatch();
+      if (!activeBatch) return;
       if (e.target.dataset.qdesig) {
-        const item = this.queue.find(q => q._qKey === e.target.dataset.qdesig);
+        const item = activeBatch.items.find(q => q._qKey === e.target.dataset.qdesig);
         if (item) {
           item.Recipient_Designation = e.target.value;
-          this.saveQueueState();
+          this.savePrintBatchesState();
         }
       }
     });
 
     document.getElementById("chkSelectAllPrint").addEventListener("change", (e) => {
+      const activeBatch = this.getActivePrintBatch();
+      if (!activeBatch) return;
       if (e.target.checked) {
-        this.queue.forEach(q => this.checkedQueueKeys.add(q._qKey));
+        activeBatch.items.forEach(q => this.checkedQueueKeys.add(q._qKey));
       } else {
         this.checkedQueueKeys.clear();
       }
@@ -1492,40 +1897,54 @@ const AddressModule = {
     });
 
     document.getElementById("btnApplyBulkDesig").addEventListener("click", () => {
-      const val = document.getElementById("bulkDesigInput").value.trim();
-      if (!this.checkedQueueKeys.size) {
-        showToast("Check at least 1 item in the queue.");
+      const activeBatch = this.getActivePrintBatch();
+      if (!activeBatch || !this.checkedQueueKeys.size) {
+        showToast("Check at least 1 item in the batch.");
         return;
       }
-      this.queue.forEach(q => {
-        if (this.checkedQueueKeys.has(q._qKey)) q.Recipient_Designation = val;
+      const val = document.getElementById("bulkDesigInput").value.trim();
+      const pTypeVal = document.getElementById("bulkPostageTypeSelect").value;
+
+      activeBatch.items.forEach(q => {
+        if (this.checkedQueueKeys.has(q._qKey)) {
+          if (val !== "") q.Recipient_Designation = val;
+          if (pTypeVal !== "KEEP") q.Postage_Type = pTypeVal;
+        }
       });
-      this.saveQueueState();
+      this.savePrintBatchesState();
       this.renderQueue();
-      showToast(val ? `Assigned "${val}" to ${this.checkedQueueKeys.size} item(s)` : "Cleared designation on selected items");
+      showToast(`Updated ${this.checkedQueueKeys.size} selected label(s) ✓`);
     });
 
     document.getElementById("btnClearQueue").addEventListener("click", () => {
-      this.queue = [];
+      const activeBatch = this.getActivePrintBatch();
+      if (!activeBatch || !activeBatch.items.length) return;
+      if (!confirm(`Clear all ${activeBatch.items.length} label(s) from "${activeBatch.name}"?`)) return;
+      activeBatch.items = [];
       this.checkedQueueKeys.clear();
-      this.saveQueueState();
+      this.savePrintBatchesState();
       this.renderDirectory();
       this.renderQueue();
-      showToast("Print queue cleared");
+      showToast("Print batch cleared");
     });
 
     const getLargeItems = () => {
+      const activeBatch = this.getActivePrintBatch();
+      const batchItems = activeBatch ? activeBatch.items : [];
       if (this.selectedDirCodes.size) {
         return [...this.selectedDirCodes]
           .map(code => AppStore.addresses.find(a => String(a.Code) === String(code)))
           .filter(Boolean);
       }
-      return this.queue.length ? this.queue : this.getFilteredAddresses().slice(0, 30);
+      return batchItems.length ? batchItems : this.getFilteredAddresses().slice(0, 30);
     };
     document.getElementById("btnQuickLargeView").addEventListener("click", () => this.openLargeReader(getLargeItems(), 0));
-    document.getElementById("btnQueuePrint").addEventListener("click", () => this.openPrintPreview(this.queue));
+    document.getElementById("btnQueuePrint").addEventListener("click", () => {
+      const activeBatch = this.getActivePrintBatch();
+      this.openPrintPreview(activeBatch ? activeBatch.items : []);
+    });
 
-    // Add Contact Type Toggle (Office vs Personal ONLY)
+    // Add Contact Type Toggle (Saves to Directory Only — Stays on Add Contact Tab)
     document.querySelectorAll("#newContactTypeGroup button").forEach(btn => {
       btn.addEventListener("click", () => {
         document.querySelectorAll("#newContactTypeGroup button").forEach(b => b.classList.remove("selected"));
@@ -1536,19 +1955,18 @@ const AddressModule = {
       });
     });
 
-    const saveOfficeContact = async (permanent) => {
+    document.getElementById("btnSaveOfficePerm").addEventListener("click", async () => {
       const name = document.getElementById("newOffName").value.trim();
       if (!name) {
         showToast("Enter Office / Institution Name.");
         return;
       }
-      const headDesig = document.getElementById("newOffHeadDesig").value.trim();
       const newObj = {
         District_Sl: "",
         Code: "CUSTOM-OFF-" + Date.now().toString().slice(-5),
         Category: "Office",
         School: name,
-        Designation: headDesig,
+        Designation: document.getElementById("newOffHeadDesig").value.trim(),
         Address_Line_1: document.getElementById("newOffLine1").value.trim(),
         Address_Line_2: document.getElementById("newOffLine2").value.trim(),
         District: document.getElementById("newOffDistrict").value.trim(),
@@ -1562,35 +1980,30 @@ const AddressModule = {
         Updated_At: DateTimeHelper.nowLocalISO()
       };
 
-      if (permanent) {
-        AppStore.addresses.unshift(newObj);
-        await AppStore.pushAction("saveAddress", newObj);
-      }
+      AppStore.addresses.unshift(newObj);
+      await AppStore.pushAction("saveAddress", newObj);
 
-      this.addToQueue(newObj, headDesig);
       ["newOffName", "newOffHeadDesig", "newOffLine1", "newOffLine2", "newOffDistrict", "newOffPin", "newOffPhone"].forEach(id => {
         document.getElementById(id).value = "";
       });
       document.getElementById("newOffState").value = "Kerala";
       document.getElementById("newOffCountry").value = "India";
       this.renderDistrictFilters();
-      this.switchSubView("queue");
-      showToast(permanent ? "Office saved & added to Print ✓" : "Office added to today's Print");
-    };
+      showToast("Office saved to Directory ✓");
+    });
 
-    const savePersonalContact = async (permanent) => {
+    document.getElementById("btnSavePersonalPerm").addEventListener("click", async () => {
       const name = document.getElementById("newPerName").value.trim();
       if (!name) {
         showToast("Enter Full Name.");
         return;
       }
-      const desig = document.getElementById("newPerDesig").value.trim();
       const newObj = {
         District_Sl: "",
         Code: "CUSTOM-PER-" + Date.now().toString().slice(-5),
         Category: "Personal",
         School: name,
-        Designation: desig,
+        Designation: document.getElementById("newPerDesig").value.trim(),
         Address_Line_1: document.getElementById("newPerLine1").value.trim(),
         Address_Line_2: document.getElementById("newPerLine2").value.trim(),
         District: document.getElementById("newPerDistrict").value.trim(),
@@ -1604,26 +2017,17 @@ const AddressModule = {
         Updated_At: DateTimeHelper.nowLocalISO()
       };
 
-      if (permanent) {
-        AppStore.addresses.unshift(newObj);
-        await AppStore.pushAction("saveAddress", newObj);
-      }
+      AppStore.addresses.unshift(newObj);
+      await AppStore.pushAction("saveAddress", newObj);
 
-      this.addToQueue(newObj, desig);
       ["newPerName", "newPerDesig", "newPerLine1", "newPerLine2", "newPerDistrict", "newPerPin", "newPerPhone"].forEach(id => {
         document.getElementById(id).value = "";
       });
       document.getElementById("newPerState").value = "Kerala";
       document.getElementById("newPerCountry").value = "India";
       this.renderDistrictFilters();
-      this.switchSubView("queue");
-      showToast(permanent ? "Contact saved & added to Print ✓" : "Contact added to today's Print");
-    };
-
-    document.getElementById("btnSaveOfficePerm").addEventListener("click", () => saveOfficeContact(true));
-    document.getElementById("btnSaveOfficeTemp").addEventListener("click", () => saveOfficeContact(false));
-    document.getElementById("btnSavePersonalPerm").addEventListener("click", () => savePersonalContact(true));
-    document.getElementById("btnSavePersonalTemp").addEventListener("click", () => savePersonalContact(false));
+      showToast("Contact saved to Directory ✓");
+    });
 
     document.getElementById("btnCloseEditAddrModal").addEventListener("click", () => document.getElementById("editAddressModal").classList.add("hidden"));
     document.getElementById("btnUnlockAddrEdit").addEventListener("click", () => {
@@ -1656,8 +2060,15 @@ const AddressModule = {
       this.renderLargeReaderCard();
     });
 
-    ["labelGridSelect", "labelStartSlot", "labelTagSelect", "chkShowCodeOnLabel"].forEach(id => {
+    ["labelGridSelect", "labelStartSlot", "labelTagSelect", "chkShowCodeOnLabel", "chkShowCutMarks"].forEach(id => {
       document.getElementById(id).addEventListener("change", () => this.renderPrintSheet());
+    });
+    document.getElementById("printPreviewModal").addEventListener("click", (e) => {
+      if (e.target.id === "btnResetSheetSlot1") {
+        document.getElementById("labelStartSlot").value = "1";
+        document.getElementById("sheetResumeBanner").classList.add("hidden");
+        this.renderPrintSheet();
+      }
     });
     document.getElementById("btnTriggerBrowserPrint").addEventListener("click", () => this.triggerLabelPrintWithFilename());
     document.getElementById("btnClosePrintPreview").addEventListener("click", () => document.getElementById("printPreviewModal").classList.add("hidden"));
