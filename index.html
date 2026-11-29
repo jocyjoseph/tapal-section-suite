@@ -828,7 +828,6 @@
   <!-- MODULE 3: CONTACTS (Directory | Print (N) | Call List (N) | Add)      -->
   <!-- ===================================================================== -->
   <main id="view-address" class="container module-view hidden no-print">
-    <!-- Sub-Navigation Bar (Frozen with Live Queue Counters) -->
     <div class="sub-nav-bar" style="grid-template-columns: repeat(4, 1fr);">
       <button type="button" class="sub-nav-btn active" data-asub="search"><span>Directory</span></button>
       <button type="button" class="sub-nav-btn" data-asub="queue"><span>Print (<span id="queueTabCount">0</span>)</span></button>
@@ -856,7 +855,6 @@
           </div>
         </section>
 
-        <!-- Unified Bulk Action Toolbar -->
         <div class="row-between" style="flex-wrap:wrap; gap:6px; padding-bottom:8px; border-bottom:1px solid #cbd5e1; margin-bottom:8px;">
           <label class="row-gap" style="margin:0; cursor:pointer;">
             <input type="checkbox" id="chkSelectAllDir" style="width:16px; height:16px;" />
@@ -870,21 +868,38 @@
         </div>
       </div>
 
-      <!-- Scrollable Directory Cards -->
       <div class="scroll-list-zone" id="addressDirectoryList"></div>
     </div>
 
-    <!-- PRINT TAB (Focus-Reveal Designation Pills + Unified All Checkbox + No Large Font) -->
+    <!-- PRINT TAB (Multiple Named Batches, Custom Batch Address, Per-Label Postage Type) -->
     <div id="asub-queue" class="asub-panel hidden">
       <div class="frozen-top-zone">
-        <section class="card" style="margin-bottom:8px;">
+        <!-- Named Print Batch Switcher -->
+        <section class="card" style="padding:8px 10px; margin-bottom:8px;">
+          <div class="row-gap" style="gap:5px;">
+            <select id="printBatchSelector" style="flex:1; min-width:0; font-weight:700;"></select>
+            <button type="button" id="btnNewPrintBatch" class="btn-mini accent" title="Start a new print batch">+ New</button>
+            <button type="button" id="btnRenamePrintBatch" class="btn-mini" title="Rename current batch">✎ Rename</button>
+            <button type="button" id="btnAddCustomToBatch" class="btn-mini accent" title="Add an address to this batch">+ New Address</button>
+          </div>
+        </section>
+
+        <!-- Focus-Reveal Bulk Designation & Postage Type Assignment -->
+        <section class="card" style="padding:8px 10px; margin-bottom:8px;">
           <div class="form-group" style="margin-top:0;">
-            <label style="margin-bottom:4px;">Assign Designation (<span id="checkedQueueCount">0</span>)</label>
-            <div class="row-gap">
-              <input type="text" id="bulkDesigInput" placeholder="Tap here to choose pill or type designation..." />
+            <div class="row-gap" style="gap:5px;">
+              <input type="text" id="bulkDesigInput" placeholder="Assign Designation to selected (0)..." style="flex:1.3; min-width:0;" />
+              <select id="bulkPostageTypeSelect" style="flex:1; min-width:0;">
+                <option value="KEEP">Postage: Keep</option>
+                <option value="">None</option>
+                <option value="SPEED POST">SPEED POST</option>
+                <option value="REGISTERED PARCEL">REGISTERED PARCEL</option>
+                <option value="ORDINARY">ORDINARY</option>
+                <option value="BOOK POST">BOOK POST</option>
+              </select>
               <button type="button" id="btnApplyBulkDesig" class="btn btn-primary btn-sm">Apply</button>
             </div>
-            <!-- Focus-Reveal Pills (Hidden at rest; appears only when input is focused) -->
+            <!-- Hidden at rest; appears only when user clicks inside Designation box -->
             <div id="bulkDesigPills" class="chip-wrap"></div>
           </div>
         </section>
@@ -904,7 +919,7 @@
       <div class="scroll-list-zone" id="dispatchQueueList"></div>
     </div>
 
-    <!-- CALL LIST TAB (Multiple Named Lists: Switch, New, Rename, Restart & Export) -->
+    <!-- CALL LIST TAB (Multiple Named Lists, Event Info Note, Mass Messaging & Export) -->
     <div id="asub-calls" class="asub-panel hidden">
       <div class="frozen-top-zone">
         <section class="card" style="padding:8px 10px; margin-bottom:8px;">
@@ -914,9 +929,22 @@
             <button type="button" id="btnRenameCallList" class="btn-mini" title="Rename current call list">✎ Rename</button>
             <button type="button" id="btnRestartCallList" class="btn-mini" title="Reset all call attempts in this list">↻ Restart</button>
           </div>
-          <div class="row-between mt-8">
+          <div class="row-between mt-8" style="flex-wrap:wrap; gap:6px;">
             <div id="callCampaignStatsBar" class="call-stats-bar"></div>
-            <button type="button" id="btnOpenCallReportModal" class="btn-mini accent">📊 Report</button>
+            <div class="row-gap" style="gap:5px;">
+              <button type="button" id="btnToggleEventInfo" class="btn-mini" title="View or edit event/campaign details">📋 Event Info</button>
+              <button type="button" id="btnOpenMassMsgModal" class="btn-mini accent">📢 Mass Msg</button>
+              <button type="button" id="btnOpenCallReportModal" class="btn-mini accent">📊 Report</button>
+            </div>
+          </div>
+
+          <!-- Collapsible Event / Campaign Reference Note -->
+          <div id="callEventInfoPanel" class="hidden mt-8" style="padding-top:8px; border-top:1px dashed #cbd5e1;">
+            <div class="row-between mb-6">
+              <span class="micro-label" style="margin:0;">Event / Call Reference Info (Auto-saved)</span>
+              <button type="button" id="btnHideEventInfo" class="btn-mini" style="padding:2px 6px;">Hide</button>
+            </div>
+            <textarea id="callEventInfoInput" rows="2" placeholder="Note event date, time, venue, or key instructions to refer while calling..."></textarea>
           </div>
         </section>
 
@@ -936,11 +964,11 @@
       <div class="scroll-list-zone" id="callQueueList"></div>
     </div>
 
-    <!-- ADD CONTACT TAB -->
+    <!-- ADD CONTACT TAB (Saves Permanently to Directory Only; No Auto-Jump to Print) -->
     <div id="asub-add" class="asub-panel hidden">
       <div class="scroll-form-zone">
         <div class="dir-hint-banner">
-          <strong>Note:</strong> All schools are already listed in the Directory. To update a school's phone number or address, open <strong>Directory → ✎ Details</strong>. Use this form only for external Offices or Personal contacts.
+          <strong>Note:</strong> All schools are already listed in the Directory. To update a school's phone number or address, open <strong>Directory → ✎ Details</strong>. Use this form to permanently save external Offices or Personal contacts to the Directory.
         </div>
 
         <section class="card" style="padding:10px 12px;">
@@ -994,10 +1022,7 @@
             <label>Office Phone Number</label>
             <input type="text" id="newOffPhone" placeholder="e.g. 0471-2332120" />
           </div>
-          <div class="row-gap mt-12">
-            <button type="button" id="btnSaveOfficePerm" class="btn btn-primary" style="flex:1;">Save & Print</button>
-            <button type="button" id="btnSaveOfficeTemp" class="btn btn-secondary" style="flex:1;">Use Today Only</button>
-          </div>
+          <button type="button" id="btnSaveOfficePerm" class="btn btn-primary btn-block mt-12">Save</button>
         </section>
 
         <!-- PERSONAL / INDIVIDUAL FORM -->
@@ -1043,10 +1068,7 @@
             <label>Mobile / Phone Number</label>
             <input type="text" id="newPerPhone" placeholder="Mobile number" />
           </div>
-          <div class="row-gap mt-12">
-            <button type="button" id="btnSavePersonalPerm" class="btn btn-primary" style="flex:1;">Save & Print</button>
-            <button type="button" id="btnSavePersonalTemp" class="btn btn-secondary" style="flex:1;">Use Today Only</button>
-          </div>
+          <button type="button" id="btnSavePersonalPerm" class="btn btn-primary btn-block mt-12">Save</button>
         </section>
       </div>
     </div>
@@ -1055,6 +1077,124 @@
   <!-- ===================================================================== -->
   <!-- MODALS & PRINT OVERLAYS                                               -->
   <!-- ===================================================================== -->
+
+  <!-- Add New Address to Current Print Batch Modal -->
+  <div id="batchNewAddrModal" class="modal hidden no-print">
+    <div class="modal-card" style="max-width:460px; max-height:90vh; overflow-y:auto;">
+      <div class="row-between">
+        <h3 style="margin:0;">Add Address to Print Batch</h3>
+        <button type="button" id="btnCloseBatchNewAddr" class="btn btn-secondary btn-sm">×</button>
+      </div>
+
+      <div class="toggle-row mt-8" id="batchAddrTypeGroup">
+        <button type="button" class="toggle-btn selected" data-bctype="Office">🏢 Office / Institution</button>
+        <button type="button" class="toggle-btn" data-bctype="Personal">👤 Personal / Individual</button>
+      </div>
+
+      <div class="form-group">
+        <label id="lblBatchAddrName">Office / Institution Name *</label>
+        <input type="text" id="bAddrName" placeholder="Enter name..." />
+      </div>
+      <div class="form-group">
+        <label id="lblBatchAddrDesig">Designation of Head of Office</label>
+        <input type="text" id="bAddrDesig" list="dDesigList" placeholder="e.g. The Director, The Secretary..." />
+      </div>
+      <div class="form-group">
+        <label>Address Line 1</label>
+        <input type="text" id="bAddrLine1" placeholder="Building / House / Street" />
+      </div>
+      <div class="form-group">
+        <label>Address Line 2</label>
+        <input type="text" id="bAddrLine2" placeholder="Locality / Post Office" />
+      </div>
+      <div class="row-gap">
+        <div class="form-group" style="flex:1;">
+          <label>District / City</label>
+          <input type="text" id="bAddrDistrict" placeholder="District or City" />
+        </div>
+        <div class="form-group" style="flex:1;">
+          <label>State</label>
+          <input type="text" id="bAddrState" value="Kerala" />
+        </div>
+      </div>
+      <div class="row-gap">
+        <div class="form-group" style="flex:1;">
+          <label>PIN / Postal Code</label>
+          <input type="text" id="bAddrPin" maxlength="10" placeholder="PIN" />
+        </div>
+        <div class="form-group" style="flex:1;">
+          <label>Country</label>
+          <input type="text" id="bAddrCountry" value="India" />
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Phone Number <span class="muted small">(Optional)</span></label>
+        <input type="text" id="bAddrPhone" placeholder="Phone number" />
+      </div>
+
+      <label class="row-gap mt-12" style="cursor:pointer;">
+        <input type="checkbox" id="chkAlsoSaveToDir" style="width:16px; height:16px;" />
+        <span>Also save permanently to Directory</span>
+      </label>
+
+      <button type="button" id="btnConfirmAddToBatch" class="btn btn-primary btn-block mt-12">Add to Current Batch</button>
+    </div>
+  </div>
+
+  <!-- Mass Messaging Modal (Group SMS + Sequential WhatsApp Queue) -->
+  <div id="massMessageModal" class="modal hidden no-print">
+    <div class="modal-card" style="max-width:460px; max-height:90vh; overflow-y:auto;">
+      <div class="row-between">
+        <h3 style="margin:0;">Mass Messaging</h3>
+        <button type="button" id="btnCloseMassMsgModal" class="btn btn-secondary btn-sm">×</button>
+      </div>
+
+      <div class="row-gap mt-8">
+        <div class="form-group" style="flex:1; margin-top:0;">
+          <label>Recipients</label>
+          <select id="massMsgRoleFilter">
+            <option value="PRINCIPAL">Principal / Primary Only</option>
+            <option value="CLERK">Clerk Only</option>
+            <option value="BOTH">Both Principal & Clerk</option>
+          </select>
+        </div>
+        <div class="form-group" style="flex:1; margin-top:0;">
+          <label>Target Group</label>
+          <select id="massMsgScopeFilter">
+            <option value="CHECKED">Checked Contacts</option>
+            <option value="UNANSWERED">Pending / Unanswered</option>
+            <option value="ALL">Entire Call List</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="massMsgTargetSummary" class="som-strip mt-8" style="margin-bottom:8px; font-weight:700; font-size:12.5px;"></div>
+
+      <div class="form-group">
+        <label>Message Text <span class="muted small">(Use {Name} for WhatsApp personalization)</span></label>
+        <textarea id="massMsgBody" rows="4" placeholder="Type your message..."></textarea>
+      </div>
+
+      <!-- Sequential WhatsApp Runner Box -->
+      <div id="massWaRunnerBox" class="no-reason-box hidden mt-8" style="background:#f0fdf4; border-color:#bbf7d0;">
+        <div class="row-between">
+          <strong style="color:#166534; font-size:12.5px;">WhatsApp Queue Runner</strong>
+          <span class="badge online" id="massWaStepLabel">1 of 1</span>
+        </div>
+        <div id="massWaRecipientDetail" class="small mt-6"></div>
+        <div class="row-gap mt-8">
+          <button type="button" id="btnSendCurrentMassWa" class="btn btn-success btn-sm" style="flex:1;">Send & Next →</button>
+          <button type="button" id="btnSkipCurrentMassWa" class="btn btn-secondary btn-sm">Skip</button>
+          <button type="button" id="btnStopMassWa" class="btn btn-secondary btn-sm">Stop</button>
+        </div>
+      </div>
+
+      <div class="row-gap mt-12">
+        <button type="button" id="btnLaunchMassSMS" class="btn btn-primary" style="flex:1;">📱 Group SMS (All)</button>
+        <button type="button" id="btnStartMassWhatsApp" class="btn btn-success" style="flex:1;">💬 WhatsApp Queue</button>
+      </div>
+    </div>
+  </div>
 
   <!-- Log Call Attempt Modal -->
   <div id="logCallModal" class="modal hidden no-print">
@@ -1171,7 +1311,7 @@
     </div>
   </div>
 
-  <!-- Call List Report Modal (With Excel & PDF Export Menu) -->
+  <!-- Call List Report Modal -->
   <div id="callReportModal" class="modal hidden no-print">
     <div class="modal-card" style="max-width:480px; max-height:90vh; overflow-y:auto;">
       <div class="row-between">
@@ -1195,7 +1335,7 @@
     </div>
   </div>
 
-  <!-- Contact Details Edit Modal (With Last Updated Timestamp) -->
+  <!-- Contact Details Edit Modal -->
   <div id="editAddressModal" class="modal hidden no-print">
     <div class="modal-card" style="max-width:460px; max-height:90vh; overflow-y:auto;">
       <div class="row-between">
@@ -1280,55 +1420,71 @@
     </div>
   </div>
 
-  <!-- Print Preview Overlay (Start at up to 20) -->
+  <!-- Print Preview Overlay (Sticker Format, Print From Label 1..21, Postage Type, Cut Marks & Sheet Memory) -->
   <div id="printPreviewModal" class="print-overlay hidden">
     <div class="print-controls no-print">
       <div>
         <strong>Print Preview</strong>
         <span class="muted small" id="printSummaryLabel">0 labels</span>
+        <div id="sheetResumeBanner" class="small hidden" style="color:#0f4c81; font-weight:600; margin-top:2px;"></div>
       </div>
-      <div class="row-gap">
-        <select id="labelGridSelect">
-          <option value="grid-2x5">10 Stickers (2 × 5)</option>
-          <option value="grid-2x4">8 Stickers (2 × 4 Large)</option>
-          <option value="grid-3x7">21 Stickers (3 × 7)</option>
-        </select>
-        <select id="labelStartSlot">
-          <option value="1">Start at #1</option>
-          <option value="2">Start at #2</option>
-          <option value="3">Start at #3</option>
-          <option value="4">Start at #4</option>
-          <option value="5">Start at #5</option>
-          <option value="6">Start at #6</option>
-          <option value="7">Start at #7</option>
-          <option value="8">Start at #8</option>
-          <option value="9">Start at #9</option>
-          <option value="10">Start at #10</option>
-          <option value="11">Start at #11</option>
-          <option value="12">Start at #12</option>
-          <option value="13">Start at #13</option>
-          <option value="14">Start at #14</option>
-          <option value="15">Start at #15</option>
-          <option value="16">Start at #16</option>
-          <option value="17">Start at #17</option>
-          <option value="18">Start at #18</option>
-          <option value="19">Start at #19</option>
-          <option value="20">Start at #20</option>
-        </select>
-        <select id="labelTagSelect">
-          <option value="">No Top Tag</option>
-          <option value="SPEED POST">SPEED POST</option>
-          <option value="REGISTERED POST">REGISTERED POST</option>
-          <option value="ON KERALA GOVT. SERVICE">ON GOVT. SERVICE</option>
-        </select>
+      <div class="row-gap" style="flex-wrap:wrap;">
+        <label class="row-gap small" style="margin:0;">
+          <span>Sticker Format:</span>
+          <select id="labelGridSelect" style="width:auto; padding:5px 8px;">
+            <option value="grid-2x5">10 Stickers (2 × 5)</option>
+            <option value="grid-2x4">8 Stickers (2 × 4 Large)</option>
+            <option value="grid-3x7">21 Stickers (3 × 7)</option>
+          </select>
+        </label>
+        <label class="row-gap small" style="margin:0;">
+          <span>Print From:</span>
+          <select id="labelStartSlot" style="width:auto; padding:5px 8px;">
+            <option value="1">Label 1</option>
+            <option value="2">Label 2</option>
+            <option value="3">Label 3</option>
+            <option value="4">Label 4</option>
+            <option value="5">Label 5</option>
+            <option value="6">Label 6</option>
+            <option value="7">Label 7</option>
+            <option value="8">Label 8</option>
+            <option value="9">Label 9</option>
+            <option value="10">Label 10</option>
+            <option value="11">Label 11</option>
+            <option value="12">Label 12</option>
+            <option value="13">Label 13</option>
+            <option value="14">Label 14</option>
+            <option value="15">Label 15</option>
+            <option value="16">Label 16</option>
+            <option value="17">Label 17</option>
+            <option value="18">Label 18</option>
+            <option value="19">Label 19</option>
+            <option value="20">Label 20</option>
+            <option value="21">Label 21</option>
+          </select>
+        </label>
+        <label class="row-gap small" style="margin:0;">
+          <span>Postage Type:</span>
+          <select id="labelTagSelect" style="width:auto; padding:5px 8px;">
+            <option value="PER_LABEL">Per Label (Assigned)</option>
+            <option value="">None</option>
+            <option value="SPEED POST">SPEED POST</option>
+            <option value="REGISTERED PARCEL">REGISTERED PARCEL</option>
+            <option value="ORDINARY">ORDINARY</option>
+            <option value="BOOK POST">BOOK POST</option>
+          </select>
+        </label>
         <label class="row-gap small" style="margin:0; cursor:pointer;">
           <input type="checkbox" id="chkShowCodeOnLabel" checked /> Code
+        </label>
+        <label class="row-gap small" style="margin:0; cursor:pointer;">
+          <input type="checkbox" id="chkShowCutMarks" checked /> Cut Marks
         </label>
         <button type="button" id="btnTriggerBrowserPrint" class="btn btn-success btn-sm">Print</button>
         <button type="button" id="btnClosePrintPreview" class="btn btn-secondary btn-sm">Close</button>
       </div>
     </div>
-    <div id="printableSheet" class="a4-sheet grid-2x5"></div>
+    <div id="printableSheet" class="a4-sheet grid-2x5 cut-marks-on"></div>
   </div>
 
   <!-- Dedicated Printable Area for Call List PDF Export -->
