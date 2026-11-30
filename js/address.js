@@ -174,12 +174,25 @@ const AddressModule = {
   },
 
   getCategory(a) {
-    return String(a.Category || "").trim();
+    const raw = String((a && a.Category) || "").trim();
+    const lower = raw.toLowerCase();
+    if (lower === "office") return "Office";
+    if (lower === "personal") return "Personal";
+    if (lower === "government" || lower === "govt") return "Government";
+    if (lower === "aided") return "Aided";
+
+    const code = String((a && a.Code) || "").trim().toUpperCase();
+    if (code.startsWith("CUSTOM-OFF-")) return "Office";
+    if (code.startsWith("CUSTOM-PER-")) return "Personal";
+    return raw;
   },
 
   isSchoolRecord(a) {
     const cat = this.getCategory(a);
     if (cat === "Office" || cat === "Personal") return false;
+    if (cat === "Government" || cat === "Aided") return true;
+    const code = String((a && a.Code) || "").trim().toUpperCase();
+    if (!code || code.startsWith("CUSTOM-")) return false;
     return true;
   },
 
