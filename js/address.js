@@ -25,6 +25,7 @@ const AddressModule = {
   largeFontSize: 24,
   editingAddrCode: null,
   pendingAddrUpdate: null,
+  dismissedDupInputs: new Set(),
   savedDocTitle: "VHSE Tapal Suite",
 
   init() {
@@ -81,6 +82,12 @@ const AddressModule = {
       const fallbackId = "CL-" + Date.now();
       this.callLists = [{ id: fallbackId, name: "General Call List", eventInfo: "", createdAt: DateTimeHelper.nowLocalISO(), items: [] }];
       this.activeCallListId = fallbackId;
+    }
+
+    // Designation is not required for Personal contacts
+    const perDesigInp = document.getElementById("newPerDesig");
+    if (perDesigInp && perDesigInp.closest(".form-group")) {
+      perDesigInp.closest(".form-group").classList.add("hidden");
     }
 
     this.bindEvents();
@@ -211,6 +218,142 @@ const AddressModule = {
       .replace(/([a-z0-9])\1+/g, "$1");
   },
 
+  // =========================================================
+  // FUZZY DUPLICATE CONTACT DETECTION (TYPO-TOLERANT)
+  // =========================================================
+  levenshteinDistance(a, b) {
+    if (a === b) return 0;
+    if (!a.length) return b.length;
+    if (!b.length) return a.length;
+    const prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+    const curr = new Array(b.length + 1);
+    for (let i = 1; i <= a.length; i++) {
+      curr[0] = i;
+      for (let j = 1; j <= b.length; j++) {
+        const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+        curr[j] = Math.min(curr[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost);
+      }
+      for (let j = 0; j <= b.length; j++) prev[j] = curr[j];
+    }
+    return prev[b.length];
+  },
+
+  findFuzzyDuplicates(rawQuery) {
+    const cleanQ = String(rawQuery || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+    if (cleanQ.length < 3) return [];
+
+    const phoneticQ = this.normalizePhonetic(cleanQ);
+    const qWords = cleanQ.split(" ").filter(w => w.length >= 3);
+    const scored = [];
+
+    (AppStore.addresses || []).forEach(a => {
+      const cleanName = String(a.School || "").toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+      if (!cleanName) return;
+
+      let score = 0;
+      if (cleanName === cleanQ) {
+        score = 1.0;
+      } else if (cleanName.includes(cleanQ) || (cleanQ.length >= 4 && cleanQ.includes(cleanName))) {
+        score = 0.92;
+      } else if (phoneticQ.length >= 4 && this.normalizePhonetic(cleanName).includes(phoneticQ)) {
+        score = 0.85;
+      } else {
+        const maxLen = Math.max(cleanQ.length, cleanName.length);
+        const fullSim = 1 - (this.levenshteinDistance(cleanQ, cleanName) / maxLen);
+        if (fullSim >= 0.68) {
+          score = Math.max(score, fullSim);
+        }
+
+        if (qWords.length) {
+          const nameWords = cleanName.split(" ").filter(w => w.length >= 3);
+          let matchedWords = 0;
+          qWords.forEach(qw => {
+            const tol = qw.length >= 6 ? 2 : 1;
+            const hit = nameWords.some(nw =>
+              nw.startsWith(qw) ||
+              qw.startsWith(nw) ||
+              this.levenshteinDistance(qw, nw) <= tol
+            );
+            if (hit) matchedWords++;
+          });
+          const ratio = matchedWords / qWords.length;
+          if (ratio >= 0.65 && matchedWords >= 1) {
+            score = Math.max(score, 0.70 + (ratio * 0.2));
+          }
+        }
+      }
+
+      if (score >= 0.68) {
+        scored.push({ contact: a, score });
+      }
+    });
+
+    return scored
+      .sort((x, y) => y.score - x.score)
+      .slice(0, 3)
+      .map(x => x.contact);
+  },
+
+  renderDuplicateSuggestion(inputId, query) {
+    const inp = document.getElementById(inputId);
+    if (!inp) return;
+    const boxId = `${inputId}_dupSuggestBox`;
+    let box = document.getElementById(boxId);
+
+    if (this.dismissedDupInputs.has(inputId)) {
+      if (box) box.classList.add("hidden");
+      return;
+    }
+
+    // For batch modal, only check when "Also save permanently to Directory" is checked
+    if (inputId === "bAddrName" && !document.getElementById("chkAlsoSaveToDir").checked) {
+      if (box) box.classList.add("hidden");
+      return;
+    }
+
+    const matches = this.findFuzzyDuplicates(query);
+    if (!matches.length) {
+      if (box) box.classList.add("hidden");
+      return;
+    }
+
+    if (!box) {
+      box = document.createElement("div");
+      box.id = boxId;
+      box.className = "no-reason-box mt-6";
+      box.style.background = "#fffbeb";
+      box.style.borderColor = "#f59e0b";
+      inp.insertAdjacentElement("afterend", box);
+    }
+
+    box.innerHTML = `
+      <div class="small" style="font-weight:800; color:#92400e;">⚠️ Similar contact already in Directory. Edit existing instead?</div>
+      ${matches.map(m => {
+        const cat = this.getCategory(m) || "School";
+        const sub = [m.Address_Line_1, m.District].filter(Boolean).join(", ");
+        return `
+          <div class="row-between mt-6" style="padding:5px 6px; background:#fff; border:1px solid #fde68a; border-radius:6px;">
+            <div style="min-width:0; flex:1;">
+              <div class="small" style="font-weight:700; color:#0f172a; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${m.School} <span class="badge offline" style="font-size:0.65rem;">${cat}</span></div>
+              ${sub ? `<div class="small muted" style="font-size:0.7rem;">${sub}</div>` : ""}
+            </div>
+            <button type="button" class="btn-mini accent" data-dup-edit="${m.Code}" data-dup-input="${inputId}">Yes, Edit →</button>
+          </div>
+        `;
+      }).join("")}
+      <div class="mt-6" style="text-align:right;">
+        <button type="button" class="btn-mini" data-dup-dismiss="${inputId}">No, Keep Adding New</button>
+      </div>
+    `;
+    box.classList.remove("hidden");
+  },
+
+  clearDuplicateSuggestion(inputId) {
+    this.dismissedDupInputs.delete(inputId);
+    const box = document.getElementById(`${inputId}_dupSuggestBox`);
+    if (box) box.classList.add("hidden");
+  },
+
   getFilteredAddresses() {
     const rawQuery = document.getElementById("addrSearchInput").value.trim().toLowerCase();
     const phoneticQuery = this.normalizePhonetic(rawQuery);
@@ -291,8 +434,8 @@ const AddressModule = {
       const codeStr = String(a.Code);
       const isChecked = this.selectedDirCodes.has(codeStr);
       const cat = this.getCategory(a);
-      const isPersonal = cat === "Personal";
-      const showCodeBadge = a.Code && !isPersonal && !codeStr.startsWith("CUSTOM-");
+      const isSchool = this.isSchoolRecord(a);
+      const showCodeBadge = isSchool && a.Code && !codeStr.startsWith("CUSTOM-");
       const catBadge = cat ? `<span class="badge offline">${cat}</span>` : "";
 
       const queuedCount = batchItems.filter(q => String(q.Code) === codeStr).length;
@@ -305,14 +448,14 @@ const AddressModule = {
       ].filter(Boolean).join(", ");
 
       let contactLinesHTML = "";
-      if (cat === "Office") {
-        contactLinesHTML = a.Principal_Phone
-          ? `<div class="contact-line-row"><span><strong>Office:</strong> ${a.Principal_Phone}</span><a href="tel:${a.Principal_Phone}" class="btn-call-pill">📞 Call</a></div>`
-          : `<div class="contact-line-row"><span class="muted"><strong>Office:</strong> Not added</span><button type="button" class="btn-add-phone-pill" data-edit-addr="${a.Code}">+ Add</button></div>`;
-      } else if (isPersonal) {
-        contactLinesHTML = a.Principal_Phone
-          ? `<div class="contact-line-row"><span><strong>Phone:</strong> ${a.Principal_Phone}</span><a href="tel:${a.Principal_Phone}" class="btn-call-pill">📞 Call</a></div>`
-          : `<div class="contact-line-row"><span class="muted"><strong>Phone:</strong> Not added</span><button type="button" class="btn-add-phone-pill" data-edit-addr="${a.Code}">+ Add</button></div>`;
+      if (!isSchool) {
+        const ph1 = a.Principal_Phone
+          ? `<div class="contact-line-row"><span><strong>Phone 1:</strong> ${a.Principal_Phone}</span><a href="tel:${a.Principal_Phone}" class="btn-call-pill">📞 Call</a></div>`
+          : `<div class="contact-line-row"><span class="muted"><strong>Phone 1:</strong> Not added</span><button type="button" class="btn-add-phone-pill" data-edit-addr="${a.Code}">+ Add</button></div>`;
+        const ph2 = a.Clerk_Phone
+          ? `<div class="contact-line-row"><span><strong>Phone 2:</strong> ${a.Clerk_Phone}</span><a href="tel:${a.Clerk_Phone}" class="btn-call-pill">📞 Call</a></div>`
+          : "";
+        contactLinesHTML = ph1 + ph2;
       } else {
         const prinLine = a.Principal_Phone
           ? `<div class="contact-line-row"><span><strong>Principal:</strong> ${a.Principal_Phone}${a.Principal_Name ? ` (${a.Principal_Name})` : ""}</span><a href="tel:${a.Principal_Phone}" class="btn-call-pill">📞 Call</a></div>`
@@ -341,7 +484,7 @@ const AddressModule = {
             <strong style="line-height:1.35;">${a.School}</strong>
           </label>
 
-          ${a.Designation ? `<div class="small muted mt-6">Head / To: <strong>${a.Designation}</strong></div>` : ""}
+          ${cat === "Office" && a.Designation ? `<div class="small muted mt-6">Designation: <strong>${a.Designation}</strong></div>` : ""}
           <div class="small muted mt-6">${addrSummary || "No street line entered"}</div>
 
           <div class="contact-strip">
@@ -517,7 +660,7 @@ const AddressModule = {
       const checked = this.checkedCallKeys.has(item._cKey);
       const attempts = item.attempts || [];
       const lastAttempt = attempts[attempts.length - 1];
-      const cat = this.getCategory(item);
+      const isSchool = this.isSchoolRecord(item);
 
       const statusClassMap = {
         "Completed": "status-completed",
@@ -540,14 +683,14 @@ const AddressModule = {
       const attemptPill = `<span class="badge offline" style="font-size:0.68rem;">${attempts.length} Att.</span>`;
 
       let phoneRowsHTML = "";
-      if (cat === "Office") {
-        phoneRowsHTML = item.Principal_Phone
-          ? `<div class="contact-line-row"><span><strong>Office:</strong> ${item.Principal_Phone}</span><button type="button" class="btn-call-pill" data-dial-ckey="${item._cKey}" data-dial-role="Office" data-dial-num="${item.Principal_Phone}" data-dial-name="${item.School}">📞 Call</button></div>`
-          : `<div class="contact-line-row"><span class="muted"><strong>Office:</strong> Not added</span><button type="button" class="btn-add-phone-pill" data-edit-addr="${item.Code}">+ Add</button></div>`;
-      } else if (cat === "Personal") {
-        phoneRowsHTML = item.Principal_Phone
-          ? `<div class="contact-line-row"><span><strong>Phone:</strong> ${item.Principal_Phone}</span><button type="button" class="btn-call-pill" data-dial-ckey="${item._cKey}" data-dial-role="Phone" data-dial-num="${item.Principal_Phone}" data-dial-name="${item.School}">📞 Call</button></div>`
-          : `<div class="contact-line-row"><span class="muted"><strong>Phone:</strong> Not added</span><button type="button" class="btn-add-phone-pill" data-edit-addr="${item.Code}">+ Add</button></div>`;
+      if (!isSchool) {
+        const ph1 = item.Principal_Phone
+          ? `<div class="contact-line-row"><span><strong>Phone 1:</strong> ${item.Principal_Phone}</span><button type="button" class="btn-call-pill" data-dial-ckey="${item._cKey}" data-dial-role="Phone 1" data-dial-num="${item.Principal_Phone}" data-dial-name="${item.School}">📞 Call</button></div>`
+          : `<div class="contact-line-row"><span class="muted"><strong>Phone 1:</strong> Not added</span><button type="button" class="btn-add-phone-pill" data-edit-addr="${item.Code}">+ Add</button></div>`;
+        const ph2 = item.Clerk_Phone
+          ? `<div class="contact-line-row"><span><strong>Phone 2:</strong> ${item.Clerk_Phone}</span><button type="button" class="btn-call-pill" data-dial-ckey="${item._cKey}" data-dial-role="Phone 2" data-dial-num="${item.Clerk_Phone}" data-dial-name="${item.School}">📞 Call</button></div>`
+          : "";
+        phoneRowsHTML = ph1 + ph2;
       } else {
         const prinRow = item.Principal_Phone
           ? `<div class="contact-line-row"><span><strong>Principal:</strong> ${item.Principal_Phone}${item.Principal_Name ? ` (${item.Principal_Name})` : ""}</span><button type="button" class="btn-call-pill" data-dial-ckey="${item._cKey}" data-dial-role="Principal" data-dial-num="${item.Principal_Phone}" data-dial-name="${item.Principal_Name || "Principal"}">📞 Call</button></div>`
@@ -608,21 +751,21 @@ const AddressModule = {
 
     const recipients = [];
     targetCards.forEach(item => {
-      const cat = this.getCategory(item);
+      const isSchool = this.isSchoolRecord(item);
       if ((roleFilter === "PRINCIPAL" || roleFilter === "BOTH") && item.Principal_Phone) {
         recipients.push({
           cKey: item._cKey,
           school: item.School,
-          role: cat === "Office" ? "Office" : cat === "Personal" ? "Phone" : "Principal",
+          role: isSchool ? "Principal" : "Phone 1",
           name: item.Principal_Name || "Sir/Madam",
           phone: item.Principal_Phone
         });
       }
-      if ((roleFilter === "CLERK" || roleFilter === "BOTH") && item.Clerk_Phone && cat !== "Office" && cat !== "Personal") {
+      if ((roleFilter === "CLERK" || roleFilter === "BOTH") && item.Clerk_Phone) {
         recipients.push({
           cKey: item._cKey,
           school: item.School,
-          role: "Clerk",
+          role: isSchool ? "Clerk" : "Phone 2",
           name: item.Clerk_Name || "Sir/Madam",
           phone: item.Clerk_Phone
         });
@@ -793,20 +936,19 @@ const AddressModule = {
     const item = activeList.items.find(c => c._cKey === cKey);
     if (!item) return;
 
-    const cat = this.getCategory(item);
-    const primaryRole = cat === "Office" ? "Office" : cat === "Personal" ? "Phone" : "Principal";
+    const isSchool = this.isSchoolRecord(item);
     const options = [];
     if (item.Principal_Phone) {
       options.push({
-        role: primaryRole,
-        name: item.Principal_Name || primaryRole,
+        role: isSchool ? "Principal" : "Phone 1",
+        name: isSchool ? (item.Principal_Name || "Principal") : (item.School || "Sir/Madam"),
         phone: item.Principal_Phone
       });
     }
-    if (item.Clerk_Phone && cat !== "Office" && cat !== "Personal") {
+    if (item.Clerk_Phone) {
       options.push({
-        role: "Clerk",
-        name: item.Clerk_Name || "Clerk",
+        role: isSchool ? "Clerk" : "Phone 2",
+        name: isSchool ? (item.Clerk_Name || "Clerk") : (item.School || "Sir/Madam"),
         phone: item.Clerk_Phone
       });
     }
@@ -818,7 +960,7 @@ const AddressModule = {
     const selectorWrap = document.getElementById("msgRecipientSelector");
     if (options.length) {
       selectorWrap.innerHTML = options.map((opt, idx) =>
-        `<button type="button" class="pill-btn ${idx === 0 ? "selected" : ""}" data-msg-opt-idx="${idx}">${opt.role}: ${opt.phone}${opt.name !== opt.role ? ` (${opt.name})` : ""}</button>`
+        `<button type="button" class="pill-btn ${idx === 0 ? "selected" : ""}" data-msg-opt-idx="${idx}">${opt.role}: ${opt.phone}${isSchool && opt.name !== opt.role ? ` (${opt.name})` : ""}</button>`
       ).join("");
     } else {
       selectorWrap.innerHTML = `<span class="small muted">No saved phone numbers — enter number below:</span>`;
@@ -980,8 +1122,8 @@ const AddressModule = {
         "Code": String(c.Code || "").startsWith("CUSTOM-") ? "" : (c.Code || ""),
         "Name / School / Office": c.School || "",
         "District": c.District || "",
-        "Principal Phone": c.Principal_Phone || "",
-        "Clerk Phone": c.Clerk_Phone || "",
+        "Phone 1 / Principal": c.Principal_Phone || "",
+        "Phone 2 / Clerk": c.Clerk_Phone || "",
         "Current Status": c.status || "Pending",
         "Total Attempts": attempts.length,
         "Last Attempt Time": last ? DateTimeHelper.formatShort(last.dt) : "",
@@ -1078,7 +1220,7 @@ const AddressModule = {
     const entry = {
       ...addrObj,
       _qKey: qKey,
-      Recipient_Designation: customDesig || addrObj.Designation || "",
+      Recipient_Designation: customDesig || (this.getCategory(addrObj) === "Office" ? (addrObj.Designation || "") : ""),
       Postage_Type: addrObj.Postage_Type || ""
     };
     activeBatch.items.push(entry);
@@ -1168,14 +1310,15 @@ const AddressModule = {
   },
 
   // =========================================================
-  // EDIT CONTACT MODAL
+  // EDIT CONTACT MODAL (CATEGORY-AWARE FIELDS & LABELS)
   // =========================================================
-  openEditAddressModal(code) {
+  openEditAddressModal(code, autoUnlock = false) {
     const addr = AppStore.addresses.find(a => String(a.Code) === String(code));
     if (!addr) return;
     this.editingAddrCode = code;
     const cat = this.getCategory(addr);
     const isSchool = this.isSchoolRecord(addr);
+    const isOffice = cat === "Office";
 
     document.getElementById("edLastUpdatedLabel").textContent = `Last updated: ${this.formatLastUpdated(addr.Updated_At)}`;
     document.getElementById("edCode").value = addr.Code || "";
@@ -1193,15 +1336,59 @@ const AddressModule = {
     document.getElementById("edClerkName").value = addr.Clerk_Name || "";
     document.getElementById("edClerkPhone").value = addr.Clerk_Phone || "";
 
-    document.getElementById("lblEdSchool").textContent = isSchool ? "School Name (Locked)" : "Name / Office";
-    document.getElementById("edHeadDesigGroup").classList.toggle("hidden", isSchool);
-    document.getElementById("edClerkRow").classList.toggle("hidden", cat === "Office" || cat === "Personal");
-    document.getElementById("lblEdPrinName").closest(".form-group").classList.toggle("hidden", cat === "Office" || cat === "Personal");
-    document.getElementById("lblEdPrinPhone").textContent = cat === "Office" ? "Office Phone" : cat === "Personal" ? "Phone Number" : "Principal Phone";
+    // Code is only applicable for schools
+    const edCodeGroup = document.getElementById("edCode").closest(".form-group");
+    if (edCodeGroup) edCodeGroup.classList.toggle("hidden", !isSchool);
 
-    this.setEditFieldsDisabled(true);
-    document.getElementById("addrLockBanner").classList.remove("hidden");
-    document.getElementById("editAddrFooterBtns").classList.add("hidden");
+    // Logical Name label
+    document.getElementById("lblEdSchool").textContent = isSchool
+      ? "School Name (Locked)"
+      : isOffice
+        ? "Office / Institution Name"
+        : "Full Name";
+
+    // Designation shown only for Office (not School or Personal)
+    const desigGroup = document.getElementById("edHeadDesigGroup");
+    desigGroup.classList.toggle("hidden", !isOffice);
+    const desigLbl = desigGroup.querySelector("label");
+    if (desigLbl) desigLbl.textContent = "Designation";
+
+    // Contact 1 & 2: Principal/Clerk for Schools; Phone Number 1 & 2 for Office & Personal
+    const prinNameGroup = document.getElementById("edPrinName").closest(".form-group");
+    const clerkNameGroup = document.getElementById("edClerkName").closest(".form-group");
+    const clerkPhoneGroup = document.getElementById("edClerkPhone").closest(".form-group");
+    const clerkPhoneLbl = clerkPhoneGroup ? clerkPhoneGroup.querySelector("label") : null;
+
+    if (prinNameGroup) prinNameGroup.classList.toggle("hidden", !isSchool);
+    if (clerkNameGroup) clerkNameGroup.classList.toggle("hidden", !isSchool);
+    document.getElementById("edClerkRow").classList.remove("hidden");
+
+    document.getElementById("lblEdPrinPhone").textContent = isSchool ? "Principal Phone" : "Phone Number 1";
+    if (clerkPhoneLbl) clerkPhoneLbl.textContent = isSchool ? "Clerk Phone" : "Phone Number 2";
+
+    // Update lock banner guidance to match category
+    const doBox = document.querySelector("#addrLockBanner .do-box");
+    const dontBox = document.querySelector("#addrLockBanner .dont-box");
+    if (doBox && dontBox) {
+      if (isSchool) {
+        doBox.innerHTML = "<strong>✓ DO:</strong><br/>• Add/update Principal & Clerk names & phone numbers<br/>• Correct street, PO, or PIN code errors";
+        dontBox.innerHTML = "<strong>✕ DON'T:</strong><br/>• Alter School Code, Name, or Category (locked)<br/>• Type temporary notes in address fields";
+      } else {
+        doBox.innerHTML = "<strong>✓ DO:</strong><br/>• Update Name, Address, or Phone Numbers 1 & 2<br/>• Correct street, PO, or PIN code errors";
+        dontBox.innerHTML = "<strong>✕ DON'T:</strong><br/>• Type temporary notes in address fields<br/>• Create duplicate entries for existing contacts";
+      }
+    }
+
+    if (autoUnlock) {
+      this.setEditFieldsDisabled(false);
+      document.getElementById("addrLockBanner").classList.add("hidden");
+      document.getElementById("editAddrFooterBtns").classList.remove("hidden");
+    } else {
+      this.setEditFieldsDisabled(true);
+      document.getElementById("addrLockBanner").classList.remove("hidden");
+      document.getElementById("editAddrFooterBtns").classList.add("hidden");
+    }
+
     document.getElementById("addrDiffConfirmBox").classList.add("hidden");
     document.getElementById("editAddressModal").classList.remove("hidden");
   },
@@ -1223,26 +1410,30 @@ const AddressModule = {
     const orig = AppStore.addresses.find(a => String(a.Code) === String(this.editingAddrCode));
     if (!orig) return;
 
+    const cat = this.getCategory(orig);
+    const isSchool = this.isSchoolRecord(orig);
+    const isOffice = cat === "Office";
+
     const updated = {
       ...orig,
-      School: document.getElementById("edSchool").value.trim(),
-      Designation: document.getElementById("edHeadDesig").value.trim(),
+      School: isSchool ? orig.School : document.getElementById("edSchool").value.trim(),
+      Designation: isOffice ? document.getElementById("edHeadDesig").value.trim() : "",
       Address_Line_1: document.getElementById("edLine1").value.trim(),
       Address_Line_2: document.getElementById("edLine2").value.trim(),
       District: document.getElementById("edDistrict").value.trim(),
       PIN: document.getElementById("edPin").value.trim(),
       State: document.getElementById("edState").value.trim(),
       Country: document.getElementById("edCountry").value.trim(),
-      Principal_Name: document.getElementById("edPrinName").value.trim(),
+      Principal_Name: isSchool ? document.getElementById("edPrinName").value.trim() : "",
       Principal_Phone: document.getElementById("edPrinPhone").value.trim(),
-      Clerk_Name: document.getElementById("edClerkName").value.trim(),
+      Clerk_Name: isSchool ? document.getElementById("edClerkName").value.trim() : "",
       Clerk_Phone: document.getElementById("edClerkPhone").value.trim(),
       Updated_At: DateTimeHelper.nowLocalISO()
     };
 
     const fieldLabels = {
-      School: "Name",
-      Designation: "Head / Designation",
+      School: isSchool ? "School Name" : isOffice ? "Office / Institution Name" : "Full Name",
+      Designation: "Designation",
       Address_Line_1: "Address Line 1",
       Address_Line_2: "Address Line 2",
       District: "District / City",
@@ -1250,9 +1441,9 @@ const AddressModule = {
       State: "State",
       Country: "Country",
       Principal_Name: "Principal Name",
-      Principal_Phone: "Phone / Principal Phone",
+      Principal_Phone: isSchool ? "Principal Phone" : "Phone Number 1",
       Clerk_Name: "Clerk Name",
-      Clerk_Phone: "Clerk Phone"
+      Clerk_Phone: isSchool ? "Clerk Phone" : "Phone Number 2"
     };
 
     const diffs = [];
@@ -1323,7 +1514,7 @@ const AddressModule = {
     const body = document.getElementById("largeReaderBody");
     body.style.fontSize = `${this.largeFontSize}px`;
 
-    const desig = item.Recipient_Designation || item.Designation || "";
+    const desig = item.Recipient_Designation || (this.getCategory(item) === "Office" ? (item.Designation || "") : "");
     const lines = [
       desig ? `To: ${desig}` : "",
       ...this.formatAddressLines(item)
@@ -1398,7 +1589,6 @@ const AddressModule = {
     }
     this.largeList = items;
 
-    // Set file title immediately on Print Preview so Windows & Android Save-as-PDF both pick it up
     if (!this.savedDocTitle) this.savedDocTitle = document.title || "VHSE Tapal Suite";
     document.title = `Address_Labels_${this.getTimestampFileSlug()}`;
 
@@ -1417,11 +1607,11 @@ const AddressModule = {
   },
 
   buildStickerLines(item, showCode, compactMode = false) {
-    const isPersonal = this.getCategory(item) === "Personal";
+    const isSchool = this.isSchoolRecord(item);
     const isCustomCode = String(item.Code || "").startsWith("CUSTOM-");
-    const codeText = (showCode && item.Code && !isPersonal && !isCustomCode) ? ` (${item.Code})` : "";
+    const codeText = (showCode && isSchool && item.Code && !isCustomCode) ? ` (${item.Code})` : "";
     const schoolWithCode = `${item.School || ""}${codeText}`;
-    const desig = item.Recipient_Designation || item.Designation || "";
+    const desig = item.Recipient_Designation || (this.getCategory(item) === "Office" ? (item.Designation || "") : "");
 
     const statePin = [item.State && item.State !== "Kerala" ? item.State : "", item.PIN ? `PIN: ${item.PIN}` : ""].filter(Boolean).join(" - ");
     const countryLine = aCountry => (aCountry && aCountry.toLowerCase() !== "india" ? aCountry : "");
@@ -1445,7 +1635,6 @@ const AddressModule = {
     const showCode = document.getElementById("chkShowCodeOnLabel").checked;
     const cutMarksOn = document.getElementById("chkShowCutMarks").checked;
 
-    // Build flat array of all slots (leading empty + populated labels)
     const allSlots = [];
     for (let s = 1; s < startSlot; s++) {
       allSlots.push({ type: "empty" });
@@ -1454,7 +1643,6 @@ const AddressModule = {
       allSlots.push({ type: "label", item, idx });
     });
 
-    // Chunk into exact A4 pages of maxCap (8, 10, or 21) so rows NEVER split across page boundaries
     const pages = [];
     for (let p = 0; p < allSlots.length; p += maxCap) {
       const slice = allSlots.slice(p, p + maxCap);
@@ -1486,7 +1674,6 @@ const AddressModule = {
       return `<div class="a4-sheet-page ${gridClass} ${cutMarksOn ? "cut-marks-on" : "cut-marks-off"}">${cellsHTML}</div>`;
     }).join("");
 
-    // Two-Step Auto-Fit: Step 1 Smart Line Compaction, Step 2 Font Shrink Fallback
     let adjustedCount = 0;
     container.querySelectorAll(".sticker-cell[data-sticker-idx]").forEach(cell => {
       const idx = parseInt(cell.dataset.stickerIdx, 10);
@@ -1613,6 +1800,37 @@ const AddressModule = {
       showToast(`Added ${added} contact(s) to "${activeBatch ? activeBatch.name : "Print"}" ✓`);
     });
 
+    // Live Fuzzy Duplicate Check Listeners
+    ["newOffName", "newPerName", "bAddrName"].forEach(inputId => {
+      const el = document.getElementById(inputId);
+      if (el) {
+        el.addEventListener("input", () => {
+          if (!el.value.trim()) this.dismissedDupInputs.delete(inputId);
+          this.renderDuplicateSuggestion(inputId, el.value);
+        });
+      }
+    });
+    document.getElementById("chkAlsoSaveToDir").addEventListener("change", () => {
+      const bInp = document.getElementById("bAddrName");
+      if (bInp) this.renderDuplicateSuggestion("bAddrName", bInp.value);
+    });
+
+    document.addEventListener("click", (e) => {
+      if (e.target.dataset.dupEdit) {
+        const code = e.target.dataset.dupEdit;
+        const inputId = e.target.dataset.dupInput;
+        if (inputId) this.clearDuplicateSuggestion(inputId);
+        document.getElementById("batchNewAddrModal").classList.add("hidden");
+        this.openEditAddressModal(code, true);
+      }
+      if (e.target.dataset.dupDismiss) {
+        const inputId = e.target.dataset.dupDismiss;
+        this.dismissedDupInputs.add(inputId);
+        const box = document.getElementById(`${inputId}_dupSuggestBox`);
+        if (box) box.classList.add("hidden");
+      }
+    });
+
     document.getElementById("view-address").addEventListener("click", (e) => {
       if (e.target.dataset.queueAddr) {
         const found = AppStore.addresses.find(a => String(a.Code) === String(e.target.dataset.queueAddr));
@@ -1633,7 +1851,7 @@ const AddressModule = {
         if (found) this.openLargeReader([found], 0);
       }
       if (e.target.dataset.editAddr) {
-        this.openEditAddressModal(e.target.dataset.editAddr);
+        this.openEditAddressModal(e.target.dataset.editAddr, false);
       }
       if (e.target.dataset.rmQ) {
         const activeBatch = this.getActivePrintBatch();
@@ -1694,9 +1912,11 @@ const AddressModule = {
 
     document.getElementById("btnAddCustomToBatch").addEventListener("click", () => {
       document.getElementById("chkAlsoSaveToDir").checked = false;
+      this.clearDuplicateSuggestion("bAddrName");
       document.getElementById("batchNewAddrModal").classList.remove("hidden");
     });
     document.getElementById("btnCloseBatchNewAddr").addEventListener("click", () => {
+      this.clearDuplicateSuggestion("bAddrName");
       document.getElementById("batchNewAddrModal").classList.add("hidden");
     });
     document.querySelectorAll("#batchAddrTypeGroup button").forEach(btn => {
@@ -1705,7 +1925,9 @@ const AddressModule = {
         btn.classList.add("selected");
         const isOffice = btn.dataset.bctype === "Office";
         document.getElementById("lblBatchAddrName").textContent = isOffice ? "Office / Institution Name *" : "Full Name *";
-        document.getElementById("lblBatchAddrDesig").textContent = isOffice ? "Designation of Head of Office" : "Designation / Relation (Optional)";
+        document.getElementById("lblBatchAddrDesig").textContent = "Designation";
+        const bDesigGroup = document.getElementById("bAddrDesig").closest(".form-group");
+        if (bDesigGroup) bDesigGroup.classList.toggle("hidden", !isOffice);
       });
     });
     document.getElementById("btnConfirmAddToBatch").addEventListener("click", async () => {
@@ -1715,7 +1937,7 @@ const AddressModule = {
         return;
       }
       const isOffice = document.querySelector("#batchAddrTypeGroup .selected").dataset.bctype === "Office";
-      const desig = document.getElementById("bAddrDesig").value.trim();
+      const desig = isOffice ? document.getElementById("bAddrDesig").value.trim() : "";
       const newObj = {
         District_Sl: "",
         Code: (isOffice ? "CUSTOM-OFF-" : "CUSTOM-PER-") + Date.now().toString().slice(-5),
@@ -1747,6 +1969,7 @@ const AddressModule = {
       });
       document.getElementById("bAddrState").value = "Kerala";
       document.getElementById("bAddrCountry").value = "India";
+      this.clearDuplicateSuggestion("bAddrName");
       document.getElementById("batchNewAddrModal").classList.add("hidden");
       showToast("Added to current batch ✓");
     });
@@ -2044,6 +2267,7 @@ const AddressModule = {
       });
       document.getElementById("newOffState").value = "Kerala";
       document.getElementById("newOffCountry").value = "India";
+      this.clearDuplicateSuggestion("newOffName");
       this.renderDistrictFilters();
       showToast("Office saved to Directory ✓");
     });
@@ -2059,7 +2283,7 @@ const AddressModule = {
         Code: "CUSTOM-PER-" + Date.now().toString().slice(-5),
         Category: "Personal",
         School: name,
-        Designation: document.getElementById("newPerDesig").value.trim(),
+        Designation: "",
         Address_Line_1: document.getElementById("newPerLine1").value.trim(),
         Address_Line_2: document.getElementById("newPerLine2").value.trim(),
         District: document.getElementById("newPerDistrict").value.trim(),
@@ -2081,6 +2305,7 @@ const AddressModule = {
       });
       document.getElementById("newPerState").value = "Kerala";
       document.getElementById("newPerCountry").value = "India";
+      this.clearDuplicateSuggestion("newPerName");
       this.renderDistrictFilters();
       showToast("Contact saved to Directory ✓");
     });
