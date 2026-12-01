@@ -13,7 +13,20 @@ const DeliveryModule = {
   allExpanded: false,
   filtersOpen: false,
 
+  // Guided Trip & Route Planner State
+  tripPlannerOpen: false,
+  tripDraftStops: [],
+  activeTrip: null,
+  tripReorderOpen: false,
+
   init() {
+    try {
+      const savedTrip = JSON.parse(localStorage.getItem("tapal_active_trip_v1") || "null");
+      if (savedTrip && Array.isArray(savedTrip.stops) && savedTrip.stops.length) {
+        this.activeTrip = savedTrip;
+      }
+    } catch (e) {}
+
     this.bindEvents();
     this.startNewTask(false);
     AppStore.onUpdate(() => {
@@ -126,6 +139,10 @@ const DeliveryModule = {
     return this.getRelayMeta(t).isReturnCollection;
   },
 
+  isScheduledPickup(t) {
+    return Boolean(t) && (t.Direction || "Outward") === "Inward" && t.Delivery_Status === "Scheduled Pickup";
+  },
+
   getLinkedRelayLegs(t) {
     const cid = this.getChainId(t);
     return (AppStore.deliveries || [])
@@ -142,7 +159,7 @@ const DeliveryModule = {
   },
 
   isNilCollection(t) {
-    return (t.Direction || "Outward") === "Inward" && (t.Nature === "Nil Visit" || Number(t.Item_Count) === 0);
+    return (t.Direction || "Outward") === "Inward" && (t.Nature === "Nil Visit" || Number(t.Item_Count) === 0) && !this.isScheduledPickup(t);
   },
 
   isCancelledTask(t) {
@@ -207,6 +224,9 @@ const DeliveryModule = {
     const attSuffix = att > 1 ? ` • Attempt #${att}` : "";
 
     if (d === "Inward") {
+      if (this.isScheduledPickup(t)) {
+        return `<span class="badge" style="background:#e0f2fe; color:#0369a1;">🕒 Scheduled Pickup${legSuffix}</span>`;
+      }
       if (this.isNilCollection(t)) {
         return `<span class="badge" style="background:#f1f5f9; color:#334155; border:1px solid #cbd5e1;">📥 Nil Visit</span>`;
       }
@@ -265,6 +285,7 @@ const DeliveryModule = {
     const pairs = [
       ["dCreatedDT", "dCreatedDTLabel", "Date & Time"],
       ["dCompletedDT", "dCompletedDTLabel", "Date & Time"],
+      ["dPickupDT", "dPickupDTLabel", "Visit Time"],
       ["dReplyDT", "dReplyDTLabel", "Reply Time"],
       ["dReportedDT", "dReportedDTLabel", "Reporting Time"],
       ["dEnquiryReportedDT", "dEnquiryReportedDTLabel", "Reporting Time"],
@@ -290,6 +311,7 @@ const DeliveryModule = {
     const isEnquiry = dir === "Enquiry";
     const isRoundTrip = dir === "Round-Trip";
     const isRetCol = isInward && this.isReturnCollection(this.currentTask);
+    const isSchedPickup = isInward && this.isScheduledPickup(this.currentTask);
 
     this.setToggle("dDirectionGroup", dir);
 
@@ -298,7 +320,7 @@ const DeliveryModule = {
     const legNum = this.currentTask ? this.getLegNumber(this.currentTask) : 1;
     const dirTitles = {
       "Outward": attNum > 1 ? `Delivery (Attempt #${attNum})` : legNum > 1 ? `Delivery (Leg #${legNum})` : "Delivery",
-      "Inward": isRetCol ? `Return Collection (Leg #${legNum})` : legNum > 1 ? `Collection (Leg #${legNum})` : "Collection",
+      "Inward": isRetCol ? `Return Collection (Leg #${legNum})` : isSchedPickup ? "Scheduled Pickup" : legNum > 1 ? `Collection (Leg #${legNum})` : "Collection",
       "Enquiry": "Enquiry",
       "Round-Trip": "Round-Trip"
     };
@@ -356,11 +378,16 @@ const DeliveryModule = {
       document.getElementById("btnSaveDStage1").textContent = "Save Preparation";
     }
 
-    const isNilCol = isInward && (this.getToggle("dCollectionResultToggle") === "Nil");
+    const colMode = this.getToggle("dCollectionResultToggle") || "Docs";
+    const isNilCol = isInward && colMode === "Nil";
     document.getElementById("dCard2").classList.toggle("hidden", isNilCol);
-    document.getElementById("dStage2StandardWrap").classList.toggle("hidden", isEnquiry || isRoundTrip);
+
+    // Stage 2 Wrap Switching (Scheduled Pickup vs Standard vs Enquiry vs Round-Trip)
+    document.getElementById("dStage2ScheduledPickupWrap").classList.toggle("hidden", !isSchedPickup);
+    document.getElementById("dStage2StandardWrap").classList.toggle("hidden", isSchedPickup || isEnquiry || isRoundTrip);
     document.getElementById("dStage2EnquiryWrap").classList.toggle("hidden", !isEnquiry);
     document.getElementById("dStage2RoundTripWrap").classList.toggle("hidden", !isRoundTrip);
+    document.getElementById("dStage2ActionsRow").classList.toggle("hidden", isSchedPickup);
 
     const statusBtns = document.querySelectorAll("#dStatusGroup button");
     statusBtns.forEach(b => {
@@ -378,7 +405,7 @@ const DeliveryModule = {
 
     const btnInwardNextLeg = document.getElementById("btnSaveInwardAndNextLeg");
     if (btnInwardNextLeg) {
-      btnInwardNextLeg.classList.toggle("hidden", !isInward || isNilCol || isRetCol);
+      btnInwardNextLeg.classList.toggle("hidden", !isInward || isNilCol || isRetCol || isSchedPickup);
     }
 
     if (isEnquiry) {
@@ -387,6 +414,8 @@ const DeliveryModule = {
     } else if (isRoundTrip) {
       document.getElementById("dTitle2").textContent = "Movement";
       document.getElementById("btnSaveDStage2").textContent = "Save Movement";
+    } else if (isSchedPickup) {
+      document.getElementById("dTitle2").textContent = "Pickup at Office";
     } else if (isInward) {
       document.getElementById("dTitle2").textContent = isRetCol ? "Return Handover to Section" : "Handover";
       document.getElementById("lblDStage2Status").textContent = "1. Handover Status";
@@ -426,6 +455,7 @@ const DeliveryModule = {
 
   applyCollectionResultUI(mode) {
     const isNil = mode === "Nil";
+    const isSched = mode === "Schedule";
     const isRetCol = this.isReturnCollection(this.currentTask);
     this.setToggle("dCollectionResultToggle", mode);
 
@@ -434,7 +464,7 @@ const DeliveryModule = {
     document.getElementById("dPlannedDTGroup").classList.add("hidden");
 
     const btnInwardNextLeg = document.getElementById("btnSaveInwardAndNextLeg");
-    if (btnInwardNextLeg) btnInwardNextLeg.classList.toggle("hidden", isNil || isRetCol);
+    if (btnInwardNextLeg) btnInwardNextLeg.classList.toggle("hidden", isNil || isRetCol || isSched);
 
     if (isNil) {
       document.getElementById("dTitle1").textContent = "Collection";
@@ -447,7 +477,7 @@ const DeliveryModule = {
       document.getElementById("dCard2").classList.add("hidden");
       document.getElementById("btnSaveDStage1").textContent = "Save Nil Visit";
     } else {
-      document.getElementById("dTitle1").textContent = isRetCol ? "Return Collection" : "Collection";
+      document.getElementById("dTitle1").textContent = isRetCol ? "Return Collection" : isSched ? "Schedule Pickup" : "Collection";
       document.getElementById("lblDOfficeName").textContent = "1. From Office Name";
       document.getElementById("dDesignationGroup").classList.remove("hidden");
       document.getElementById("lblDDesignation").textContent = "2. Designation";
@@ -456,12 +486,14 @@ const DeliveryModule = {
       document.getElementById("dFileItemsSectionWrap").classList.remove("hidden");
       document.getElementById("lblDNature").textContent = "4. Nature of File / Document";
       document.getElementById("lblDItemCount").textContent = "5. No. of File / Document";
-      document.getElementById("lblDItemNumbers").textContent = "6. File Number, Date & Description";
+      document.getElementById("lblDItemNumbers").textContent = isSched
+        ? "6. File Number, Date & Description (Optional before pickup)"
+        : "6. File Number, Date & Description";
       document.getElementById("lblDAttachments").textContent = "7. Attachments?";
       document.getElementById("dUrgencyFieldGroup").classList.remove("hidden");
       document.getElementById("lblDUrgency").textContent = "8. Urgency Scale";
       document.getElementById("dCard2").classList.remove("hidden");
-      document.getElementById("btnSaveDStage1").textContent = "Save Collection";
+      document.getElementById("btnSaveDStage1").textContent = isSched ? "Schedule Pickup" : "Save Collection";
     }
   },
 
@@ -488,6 +520,49 @@ const DeliveryModule = {
       const lbl = document.getElementById("lblGrpReceiver");
       if (lbl) lbl.textContent = isVerbal ? "3. Reported To (Staff Name)" : "3. Receiver's Name";
     }
+  },
+
+  applyPickupOutcomeUI(outcome) {
+    this.setToggle("dPickupOutcomeGroup", outcome);
+    document.getElementById("dPickupCollectedFields").classList.toggle("hidden", outcome !== "Collected");
+    document.getElementById("dPickupNilFields").classList.toggle("hidden", outcome !== "Nil");
+    document.getElementById("dPickupNotColFields").classList.toggle("hidden", outcome !== "Not Collected");
+  },
+
+  renderPickupItems(existingItems = []) {
+    const defaultNature = (this.currentTask && this.currentTask.Nature) || "File";
+    const list = existingItems.length
+      ? existingItems
+      : [{ nature: defaultNature, number: "", date: "", description: "" }];
+
+    const wrap = document.getElementById("dPickupItemsWrap");
+    wrap.innerHTML = list.map((it, idx) => `
+      <div class="file-item-card pickup-item-card" data-pitem-idx="${idx}">
+        <div class="file-item-top" style="flex-wrap:wrap;">
+          <span class="badge primary" style="min-width:26px; text-align:center;">${idx + 1}</span>
+          <input type="text" class="p-item-nature" list="dNatureList" value="${it.nature || defaultNature}" placeholder="Nature" style="max-width:105px;" />
+          <input type="text" class="p-item-number" value="${it.number || ""}" placeholder="No. #${idx + 1}" style="flex:1.4; min-width:110px;" />
+          <input type="date" class="p-item-date" value="${it.date || ""}" style="flex:1; min-width:120px; max-width:145px;" />
+          ${list.length > 1 ? `<button type="button" class="btn-mini" data-rm-pitem="${idx}" style="padding:2px 7px; color:var(--danger);">×</button>` : ""}
+        </div>
+        <input type="text" class="p-item-desc" value="${it.description || ""}" placeholder="Description (Optional)..." />
+      </div>
+    `).join("");
+  },
+
+  collectPickupItems() {
+    const defaultNature = (this.currentTask && this.currentTask.Nature) || "File";
+    const cards = document.querySelectorAll("#dPickupItemsWrap .pickup-item-card");
+    const items = [];
+    cards.forEach(c => {
+      items.push({
+        nature: c.querySelector(".p-item-nature").value.trim() || defaultNature,
+        number: c.querySelector(".p-item-number").value.trim(),
+        date: c.querySelector(".p-item-date").value.trim(),
+        description: c.querySelector(".p-item-desc").value.trim()
+      });
+    });
+    return items;
   },
 
   // =========================================================
@@ -578,7 +653,12 @@ const DeliveryModule = {
       document.getElementById("dCreatedDTWrap").classList.add("hidden");
     }
     if (stageNum === 2) {
-      if (dir === "Enquiry") {
+      if (this.isScheduledPickup(this.currentTask)) {
+        const pInp = document.getElementById("dPickupDT");
+        if (!pInp.value) pInp.value = DateTimeHelper.nowLocalISO();
+        pInp.max = DateTimeHelper.nowLocalISO();
+        document.getElementById("dPickupDTWrap").classList.add("hidden");
+      } else if (dir === "Enquiry") {
         const rInp = document.getElementById("dReplyDT");
         if (!rInp.value) rInp.value = DateTimeHelper.toDateTimeLocalValue(this.currentTask.Reply_DateTime) || DateTimeHelper.nowLocalISO();
         rInp.max = DateTimeHelper.nowLocalISO();
@@ -636,7 +716,7 @@ const DeliveryModule = {
     this.allExpanded = !this.allExpanded;
     document.getElementById("btnToggleExpandAllDelivery").textContent = this.allExpanded ? "Collapse All" : "Expand All";
     if (this.allExpanded) {
-      ["dCreatedDT", "dCompletedDT", "dReportedDT", "dReplyDT", "dEnquiryReportedDT", "dRtReturnDT", "dReturnHandoverDT"].forEach(id => {
+      ["dCreatedDT", "dCompletedDT", "dPickupDT", "dReportedDT", "dReplyDT", "dEnquiryReportedDT", "dRtReturnDT", "dReturnHandoverDT"].forEach(id => {
         const inp = document.getElementById(id);
         if (inp && !inp.value) inp.value = DateTimeHelper.nowLocalISO();
         if (inp) inp.max = DateTimeHelper.nowLocalISO();
@@ -652,12 +732,13 @@ const DeliveryModule = {
   populateForm(t) {
     const dir = t.Direction || "Outward";
     const isNil = this.isNilCollection(t);
+    const isSched = this.isScheduledPickup(t);
     const isRetCol = this.isReturnCollection(t);
     if (dir === "Inward") {
-      this.setToggle("dCollectionResultToggle", isNil ? "Nil" : "Docs");
+      this.setToggle("dCollectionResultToggle", isNil ? "Nil" : isSched ? "Schedule" : "Docs");
     }
 
-    let s2Status = (t.Delivery_Status === "Return Pickup" || t.Delivery_Status === "Held for Correction" || t.Delivery_Status === "Returned & Closed")
+    let s2Status = (t.Delivery_Status === "Return Pickup" || t.Delivery_Status === "Held for Correction" || t.Delivery_Status === "Returned & Closed" || t.Delivery_Status === "Scheduled Pickup")
       ? ""
       : (t.Delivery_Status || "");
     if (isRetCol && !s2Status) {
@@ -691,6 +772,17 @@ const DeliveryModule = {
       items[0].description = t.Description;
     }
     this.renderDynamicItems(items);
+
+    // Scheduled Pickup Stage 2 defaults
+    if (isSched) {
+      this.applyPickupOutcomeUI("Collected");
+      document.getElementById("dPickupDT").value = DateTimeHelper.nowLocalISO();
+      this.renderPickupItems(items);
+      document.getElementById("dPickupReceiverName").value = "";
+      document.getElementById("dPickupComments").value = t.Stage2_Comments || "";
+      document.getElementById("dPickupNilRemarks").value = "";
+      document.getElementById("dPickupNotColReason").value = "";
+    }
 
     this.setToggle("dAttachToggleGroup", t.Has_Attachments || "No");
     const hasAtt = t.Has_Attachments === "Yes";
@@ -857,13 +949,12 @@ const DeliveryModule = {
   },
 
   // =========================================================
-  // DYNAMIC ITEMS, SERIAL AUTO-FILL & SMART HELPERS
+  // DYNAMIC ITEMS, QUICK FILL TOOLBAR & INLINE ROW DELETE WARNING
   // =========================================================
   parseSerialPattern(str) {
     const raw = String(str || "").trim();
     if (!raw) return null;
 
-    // 1. Match number immediately before a financial-year or 4-digit year suffix (e.g. "CB 57/26-27" or "E3/2742/2026")
     const fyMatch = raw.match(/^(.*?)(\d+)(\/(?:20\d{2}|\d{2}-\d{2}).*)$/);
     if (fyMatch) {
       return {
@@ -874,7 +965,6 @@ const DeliveryModule = {
       };
     }
 
-    // 2. Fallback: match the last numeric sequence in the string (e.g. "Bill 105" or "File-009")
     const tailMatch = raw.match(/^(.*?)(\d+)([^\d]*)$/);
     if (tailMatch) {
       return {
@@ -935,18 +1025,34 @@ const DeliveryModule = {
     showToast("Copied description to all items ✓");
   },
 
+  removeDynamicItemAt(idx) {
+    const items = this.collectDynamicItems();
+    if (items.length <= 1) return;
+    items.splice(idx, 1);
+    document.getElementById("dItemCount").value = items.length;
+    this.renderDynamicItems(items);
+    showToast(`Removed Item #${idx + 1}`);
+  },
+
   renderDynamicItems(existingItems = []) {
     const nature = document.getElementById("dNature").value.trim() || "File";
     const count = Math.max(1, Math.min(30, parseInt(document.getElementById("dItemCount").value || "1", 10)));
     const isRt = (this.currentTask && this.currentTask.Direction === "Round-Trip");
+    const isSched = (this.currentTask && this.currentTask.Direction === "Inward" && this.getToggle("dCollectionResultToggle") === "Schedule");
 
     document.getElementById("lblDItemCount").textContent = `${isRt ? "4" : "5"}. No. of ${nature}`;
-    document.getElementById("lblDItemNumbers").textContent = `${isRt ? "5" : "6"}. ${count > 1 ? nature + " Numbers, Dates & Descriptions" : nature + " Number, Date & Description"}`;
+    document.getElementById("lblDItemNumbers").textContent = isSched
+      ? `6. ${nature} Number, Date & Description (Optional before pickup)`
+      : `${isRt ? "5" : "6"}. ${count > 1 ? nature + " Numbers, Dates & Descriptions" : nature + " Number, Date & Description"}`;
 
     const modeWrap = document.getElementById("dSameVariousWrap");
     modeWrap.classList.toggle("hidden", count <= 1);
     document.getElementById("btnDModeSame").classList.toggle("selected", this.natureMode === "Same");
     document.getElementById("btnDModeVarious").classList.toggle("selected", this.natureMode === "Various");
+
+    // Dedicated Quick Fill Action Bar (visible only when count > 1)
+    const qfBar = document.getElementById("dQuickFillToolbar");
+    if (qfBar) qfBar.classList.toggle("hidden", count <= 1);
 
     const wrap = document.getElementById("dDynamicItemsWrap");
     const rows = [];
@@ -959,21 +1065,32 @@ const DeliveryModule = {
       const itemLabel = this.natureMode === "Various" && natVal ? natVal : nature;
 
       rows.push(`
-        <div class="file-item-card">
+        <div class="file-item-card" data-item-idx="${i}">
           <div class="file-item-top" style="flex-wrap:wrap;">
             <span class="badge primary" style="min-width:26px; text-align:center;">${i + 1}</span>
             ${count > 1 && this.natureMode === "Various"
               ? `<input type="text" class="d-item-nature" list="dNatureList" value="${natVal}" placeholder="Nature" style="max-width:110px;" />`
               : ""}
-            <input type="text" class="d-item-number" value="${numVal}" placeholder="${itemLabel} No. #${i + 1}" style="flex:1.4; min-width:120px;" />
-            <input type="date" class="d-item-date" value="${dateVal}" title="Document Date (Optional)" style="flex:1; min-width:125px; max-width:150px;" />
+            <input type="text" class="d-item-number" value="${numVal}" placeholder="${itemLabel} No. #${i + 1}" style="flex:1.4; min-width:115px;" />
+            <input type="date" class="d-item-date" value="${dateVal}" title="Document Date (Optional)" style="flex:1; min-width:120px; max-width:145px;" />
+            ${count > 1
+              ? `<button type="button" class="btn-mini" data-rm-item-idx="${i}" title="Remove Item #${i + 1}" style="padding:3px 8px; color:var(--danger);">×</button>`
+              : ""}
           </div>
           <input type="text" class="d-item-desc" value="${descVal}" placeholder="Description for #${i + 1} (Optional)..." />
+          <div class="no-reason-box hidden mt-6 d-item-del-warn" style="padding:6px 8px;">
+            <div class="row-between" style="flex-wrap:wrap; gap:6px;">
+              <span class="small" style="font-weight:700; color:var(--danger);">⚠️ Remove Item #${i + 1}${numVal ? ` (${numVal})` : ""}?</span>
+              <div class="row-gap">
+                <button type="button" class="btn btn-danger btn-sm" style="padding:3px 8px; font-size:0.74rem;" data-confirm-rm-item="${i}">Yes, Remove</button>
+                <button type="button" class="btn btn-secondary btn-sm" style="padding:3px 8px; font-size:0.74rem;" data-cancel-rm-item="${i}">Cancel</button>
+              </div>
+            </div>
+          </div>
         </div>
       `);
     }
     wrap.innerHTML = rows.join("");
-    this.refreshLearnedOptions();
   },
 
   collectDynamicItems() {
@@ -1035,7 +1152,7 @@ const DeliveryModule = {
   },
 
   // =========================================================
-  // SAVE STAGES 1, 2 & 3 (WITH PERSISTENT RELAY METADATA)
+  // SAVE STAGES 1, 2 & 3 (INCLUDING SCHEDULED PICKUP)
   // =========================================================
   async saveStage1() {
     const direction = this.getToggle("dDirectionGroup") || "Outward";
@@ -1137,6 +1254,7 @@ const DeliveryModule = {
         document.getElementById("dOfficeName").focus();
         return;
       }
+      const isSchedPickup = direction === "Inward" && this.getToggle("dCollectionResultToggle") === "Schedule";
       const nature = document.getElementById("dNature").value.trim() || "File";
       const items = this.collectDynamicItems();
       const hasAtt = this.getToggle("dAttachToggleGroup") || "No";
@@ -1156,11 +1274,21 @@ const DeliveryModule = {
       this.currentTask.Attachments_JSON = JSON.stringify(atts);
       this.currentTask.Planned_Delivery_DT = direction === "Outward" ? document.getElementById("dPlannedDT").value : "";
 
+      if (isSchedPickup) {
+        this.currentTask.Delivery_Status = "Scheduled Pickup";
+      } else if (direction === "Inward" && this.currentTask.Delivery_Status === "Scheduled Pickup") {
+        this.currentTask.Delivery_Status = "";
+      }
+
       const meta = this.getRelayMeta(this.currentTask);
       if (!meta.events.length) {
         meta.events.push({
           attempt: meta.attemptCount,
-          outcome: direction === "Inward" ? "Collected from Office" : "Prepared for Delivery",
+          outcome: isSchedPickup
+            ? "Scheduled for Pickup"
+            : direction === "Inward"
+              ? "Collected from Office"
+              : "Prepared for Delivery",
           dt: this.currentTask.Created_DateTime
         });
       }
@@ -1171,13 +1299,142 @@ const DeliveryModule = {
     this.updateStageSummaries();
     await AppStore.pushAction("saveDelivery", this.currentTask);
 
-    if (direction === "Inward" && this.getLegNumber(this.currentTask) <= 1) {
+    if (direction === "Inward" && this.isScheduledPickup(this.currentTask)) {
+      showToast("Pickup scheduled ✓");
+      this.collapseAllStages();
+      this.switchSubView("tasks");
+    } else if (direction === "Inward" && this.getLegNumber(this.currentTask) <= 1) {
       showToast("Collection saved — moved to Completed ✓");
       this.collapseAllStages();
       this.switchSubView("unreported");
     } else {
       showToast("Saved to Scheduled ✓");
       this.collapseAllStages();
+    }
+  },
+
+  // Stage 2 Handler for Scheduled Pickups (Collected / Nil Visit / Not Collected)
+  async saveScheduledPickupOutcome(actionMode) {
+    const t = this.currentTask;
+    if (!t) return;
+    const visitDT = document.getElementById("dPickupDT").value || DateTimeHelper.nowLocalISO();
+
+    if (actionMode === "NIL") {
+      const remarks = document.getElementById("dPickupNilRemarks").value.trim();
+      t.Nature = "Nil Visit";
+      t.Item_Count = 0;
+      t.Items_JSON = "[]";
+      t.Items_Summary = "Nil (No Documents to Collect)";
+      t.Description = remarks;
+      t.Delivery_Status = "Delivered";
+      t.Completed_DateTime = visitDT;
+      t.Stage2_Receiver_Name = "Nil (No Docs)";
+      t.Stage2_Comments = remarks;
+
+      this.appendRelayEvent(t, {
+        attempt: this.getAttemptNumber(t),
+        outcome: "Visited Office — Nil (No Documents)",
+        dt: visitDT,
+        comments: remarks
+      });
+
+      this.upsertLocalTask(t);
+      this.updateStageSummaries();
+      await AppStore.pushAction("saveDelivery", t);
+      showToast("Nil Visit logged to Reported ✓");
+      this.collapseAllStages();
+      this.advanceTripAfterStopAction("delivery", t.Task_ID, "history");
+      return;
+    }
+
+    if (actionMode === "NOT_COLLECTED") {
+      const reason = document.getElementById("dPickupNotColReason").value.trim();
+      if (!reason) {
+        showToast("Enter reason why documents were not collected.");
+        document.getElementById("dPickupNotColReason").focus();
+        return;
+      }
+      t.Delivery_Status = "Scheduled Pickup";
+      t.Not_Delivered_Reason = reason;
+      this.appendRelayEvent(t, {
+        attempt: this.getAttemptNumber(t),
+        outcome: "Pickup Attempted — Not Collected",
+        dt: visitDT,
+        reason
+      });
+
+      this.upsertLocalTask(t);
+      this.updateStageSummaries();
+      await AppStore.pushAction("saveDelivery", t);
+      showToast("Kept in Scheduled with reason ✓");
+      this.collapseAllStages();
+      if (this.activeTrip) {
+        this.skipCurrentTripStop(true);
+      } else {
+        this.switchSubView("tasks");
+      }
+      return;
+    }
+
+    // Collected (either "COLLECTED_LATER" or "HANDOVER_NOW")
+    const items = this.collectPickupItems();
+    const primaryNat = (items[0] && items[0].nature) || t.Nature || "File";
+    const receiver = document.getElementById("dPickupReceiverName").value.trim();
+    const comments = document.getElementById("dPickupComments").value.trim();
+
+    if (actionMode === "HANDOVER_NOW" && !receiver) {
+      showToast("Enter our office staff name who received the file.");
+      document.getElementById("dPickupReceiverName").focus();
+      return;
+    }
+
+    t.Nature = primaryNat;
+    t.Item_Count = items.length;
+    t.Items_JSON = JSON.stringify(items);
+    t.Items_Summary = this.formatItemsSummary(items, primaryNat);
+    t.Description = items.map(it => it.description).filter(Boolean).join(" | ");
+    t.Created_DateTime = visitDT;
+    t.Not_Delivered_Reason = "";
+    t.Stage2_Comments = comments;
+
+    if (actionMode === "HANDOVER_NOW") {
+      t.Delivery_Status = "Delivered";
+      t.Completed_DateTime = visitDT;
+      t.Stage2_Receiver_Name = receiver;
+
+      this.appendRelayEvent(t, {
+        attempt: this.getAttemptNumber(t),
+        outcome: "Collected & Handed Over to Section",
+        dt: visitDT,
+        receiver,
+        comments
+      });
+
+      this.upsertLocalTask(t);
+      this.updateStageSummaries();
+      await AppStore.pushAction("saveDelivery", t);
+      showToast("Collected & handed over — moved to Reported ✓");
+      this.collapseAllStages();
+      this.advanceTripAfterStopAction("delivery", t.Task_ID, "history");
+    } else {
+      // Collected on the road, handover to office staff later
+      t.Delivery_Status = "";
+      t.Completed_DateTime = "";
+      t.Stage2_Receiver_Name = "";
+
+      this.appendRelayEvent(t, {
+        attempt: this.getAttemptNumber(t),
+        outcome: "Collected from Office (Awaiting Handover)",
+        dt: visitDT,
+        comments
+      });
+
+      this.upsertLocalTask(t);
+      this.updateStageSummaries();
+      await AppStore.pushAction("saveDelivery", t);
+      showToast("Collected — moved to Completed for office handover ✓");
+      this.collapseAllStages();
+      this.advanceTripAfterStopAction("delivery", t.Task_ID, "unreported");
     }
   },
 
@@ -1205,8 +1462,15 @@ const DeliveryModule = {
       this.upsertLocalTask(this.currentTask);
       this.updateStageSummaries();
       await AppStore.pushAction("saveDelivery", this.currentTask);
-      showToast("Reply saved ✓ Proceed to Reporting");
-      this.openStage(3);
+
+      if (this.activeTrip && this.isItemInActiveTrip("delivery", this.currentTask.Task_ID)) {
+        showToast("Reply saved ✓ Advancing trip...");
+        this.collapseAllStages();
+        this.advanceTripAfterStopAction("delivery", this.currentTask.Task_ID, "tasks");
+      } else {
+        showToast("Reply saved ✓ Proceed to Reporting");
+        this.openStage(3);
+      }
       return;
     }
 
@@ -1304,7 +1568,7 @@ const DeliveryModule = {
         await AppStore.pushAction("saveDelivery", this.currentTask);
         showToast("Return closed & moved to Reported ✓");
         this.collapseAllStages();
-        this.switchSubView("history");
+        this.advanceTripAfterStopAction("delivery", this.currentTask.Task_ID, "history");
         return;
       }
 
@@ -1315,7 +1579,7 @@ const DeliveryModule = {
         await AppStore.pushAction("saveDelivery", this.currentTask);
         showToast("Held with Section in Reported — resume when ready ✓");
         this.collapseAllStages();
-        this.switchSubView("history");
+        this.advanceTripAfterStopAction("delivery", this.currentTask.Task_ID, "history");
         return;
       }
 
@@ -1331,7 +1595,7 @@ const DeliveryModule = {
       });
       showToast(`Handover saved & Leg #${this.getLegNumber(nextLeg)} Delivery queued ✓`);
       this.collapseAllStages();
-      this.switchSubView("tasks");
+      this.advanceTripAfterStopAction("delivery", this.currentTask.Task_ID, "tasks");
       return;
     }
 
@@ -1369,21 +1633,30 @@ const DeliveryModule = {
         });
         showToast(`Handover saved & Leg #${this.getLegNumber(nextLeg)} Delivery queued ✓`);
         this.collapseAllStages();
-        this.switchSubView("tasks");
+        this.advanceTripAfterStopAction("delivery", this.currentTask.Task_ID, "tasks");
       } else {
         showToast("Handover saved & moved to Reported ✓");
         this.collapseAllStages();
-        this.switchSubView("history");
+        this.advanceTripAfterStopAction("delivery", this.currentTask.Task_ID, "history");
       }
     } else if (status === "Delivered") {
-      showToast("Delivered ✓ Proceed to Reporting");
-      this.openStage(3);
+      if (this.activeTrip && this.isItemInActiveTrip("delivery", this.currentTask.Task_ID)) {
+        showToast("Delivered ✓ Advancing to next stop...");
+        this.collapseAllStages();
+        this.advanceTripAfterStopAction("delivery", this.currentTask.Task_ID, "tasks");
+      } else {
+        showToast("Delivered ✓ Proceed to Reporting");
+        this.openStage(3);
+      }
     } else if (status === "Returned") {
       showToast("Marked Returned ✓ Log handover to section in Stage 3");
       this.openStage(3);
     } else {
       showToast("Marked Not Delivered — remains in Scheduled");
       this.collapseAllStages();
+      if (this.activeTrip && this.isItemInActiveTrip("delivery", this.currentTask.Task_ID)) {
+        this.skipCurrentTripStop(true);
+      }
     }
   },
 
@@ -1426,7 +1699,7 @@ const DeliveryModule = {
         await AppStore.pushAction("saveDelivery", this.currentTask);
         showToast("Returned file closed & moved to Reported ✓");
         this.collapseAllStages();
-        this.switchSubView("history");
+        this.advanceTripAfterStopAction("delivery", this.currentTask.Task_ID, "history");
         return;
       }
 
@@ -1437,7 +1710,7 @@ const DeliveryModule = {
         await AppStore.pushAction("saveDelivery", this.currentTask);
         showToast("Placed on Hold in Reported — resume when corrected ✓");
         this.collapseAllStages();
-        this.switchSubView("history");
+        this.advanceTripAfterStopAction("delivery", this.currentTask.Task_ID, "history");
         return;
       }
 
@@ -1544,7 +1817,7 @@ const DeliveryModule = {
       await AppStore.pushAction("saveDelivery", this.currentTask);
       showToast("Return saved & moved to Reported ✓");
       this.collapseAllStages();
-      this.switchSubView("history");
+      this.advanceTripAfterStopAction("delivery", this.currentTask.Task_ID, "history");
       return;
     }
 
@@ -1603,7 +1876,407 @@ const DeliveryModule = {
   },
 
   // =========================================================
-  // RELAY CHAIN SPAWNER, RESUME HELD (SAME OR REPLACEMENT) & RETURN COLLECTION
+  // GUIDED TRIP & GOOGLE MAPS NAVIGATION ENGINE
+  // =========================================================
+  saveActiveTripState() {
+    if (this.activeTrip) {
+      localStorage.setItem("tapal_active_trip_v1", JSON.stringify(this.activeTrip));
+    } else {
+      localStorage.removeItem("tapal_active_trip_v1");
+    }
+  },
+
+  lookupOfficeDirectoryInfo(officeName) {
+    const raw = String(officeName || "").trim();
+    if (!raw) return { addressQuery: "", phone: "" };
+    const lower = raw.toLowerCase();
+    const list = (typeof AppStore !== "undefined" && Array.isArray(AppStore.addresses)) ? AppStore.addresses : [];
+
+    const exact = list.find(a => String(a.School || "").trim().toLowerCase() === lower);
+    const partial = exact || list.find(a => {
+      const s = String(a.School || "").trim().toLowerCase();
+      return s && (s.includes(lower) || lower.includes(s));
+    });
+
+    if (!partial) {
+      return { addressQuery: raw, phone: "" };
+    }
+
+    const parts = [
+      partial.School,
+      partial.Address_Line_1,
+      partial.Address_Line_2,
+      partial.District,
+      partial.State,
+      partial.PIN
+    ].filter(Boolean);
+
+    return {
+      addressQuery: parts.join(", "),
+      phone: partial.Principal_Phone || partial.Clerk_Phone || ""
+    };
+  },
+
+  getSchedulableTasks() {
+    return AppStore.deliveries.filter(t => {
+      if (this.isCompletedLifecycle(t)) return false;
+      const dir = t.Direction || "Outward";
+      if (dir === "Inward" && !this.isScheduledPickup(t) && this.getLegNumber(t) <= 1 && !this.isReturnCollection(t)) return false;
+      if (dir === "Outward" && (t.Delivery_Status === "Delivered" || t.Delivery_Status === "Returned") && !t.Receipt_Given) return false;
+      if (dir === "Enquiry" && t.Reply_Text && t.Report_Status !== "Reported") return false;
+      return true;
+    });
+  },
+
+  getSchedulablePostage() {
+    return (AppStore.batches || []).filter(b =>
+      Number(b.Total_Articles) > 0 && !(b.SOM_Received || b.Receipt_Received || b.Given_To_Tapal === "Yes")
+    );
+  },
+
+  buildTripDraftStops(groupByOffice = true) {
+    const tasks = this.getSchedulableTasks();
+    const postage = this.getSchedulablePostage();
+
+    tasks.sort((a, b) => this.urgencyWeight(b.Urgency) - this.urgencyWeight(a.Urgency));
+
+    const stops = [];
+    const officeMap = new Map();
+
+    const addItemToStops = (officeLabel, itemObj) => {
+      const cleanOffice = String(officeLabel || "Office").trim();
+      const key = cleanOffice.toLowerCase();
+      if (groupByOffice && officeMap.has(key)) {
+        officeMap.get(key).items.push(itemObj);
+      } else {
+        const dirInfo = this.lookupOfficeDirectoryInfo(cleanOffice);
+        const stop = {
+          stopId: "STOP-" + Date.now() + "-" + Math.random().toString(36).slice(2, 5),
+          office: cleanOffice,
+          addressQuery: dirInfo.addressQuery || cleanOffice,
+          phone: dirInfo.phone || "",
+          included: true,
+          items: [itemObj]
+        };
+        stops.push(stop);
+        if (groupByOffice) officeMap.set(key, stop);
+      }
+    };
+
+    tasks.forEach(t => {
+      addItemToStops(t.Office_Name, {
+        kind: "delivery",
+        id: String(t.Task_ID),
+        label: `${t.Items_Summary || t.Nature}`,
+        urgency: t.Urgency || "Normal",
+        done: false
+      });
+    });
+
+    postage.forEach(b => {
+      addItemToStops("Post Office", {
+        kind: "postage",
+        id: String(b.Batch_ID),
+        label: `SOM #${b.SOM_Number} (${b.Total_Articles} Postage)`,
+        urgency: "Normal",
+        done: false
+      });
+    });
+
+    return stops;
+  },
+
+  openTripPlanner() {
+    const stops = this.buildTripDraftStops(true);
+    if (!stops.length) {
+      showToast("No scheduled tasks available to plan a trip.");
+      return;
+    }
+    this.tripDraftStops = stops;
+    this.tripPlannerOpen = true;
+    this.renderTripPlannerCard();
+  },
+
+  renderTripPlannerCard() {
+    const card = document.getElementById("dTripPlannerCard");
+    if (!card) return;
+    if (!this.tripPlannerOpen) {
+      card.classList.add("hidden");
+      return;
+    }
+
+    const includedCount = this.tripDraftStops.filter(s => s.included).length;
+    card.innerHTML = `
+      <div class="row-between mb-6">
+        <div>
+          <strong style="color:#0f4c81; font-size:0.95rem;">🗺️ Plan Guided Trip</strong>
+          <div class="small muted">Arrange visit order (${includedCount} of ${this.tripDraftStops.length} stops selected)</div>
+        </div>
+        <button type="button" class="btn-mini" id="btnCloseTripPlanner">×</button>
+      </div>
+
+      <div style="margin:8px 0;">
+        ${this.tripDraftStops.map((st, idx) => `
+          <div class="history-item ${st.included ? "checked" : ""}" style="padding:8px 10px; margin-bottom:6px;">
+            <div class="row-between">
+              <label class="row-gap" style="margin:0; cursor:pointer; flex:1; min-width:0;">
+                <input type="checkbox" data-trip-chk="${idx}" ${st.included ? "checked" : ""} style="width:16px; height:16px; flex-shrink:0;" />
+                <span class="badge primary" style="min-width:22px; text-align:center;">${idx + 1}</span>
+                <div style="min-width:0;">
+                  <strong style="display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${st.office}</strong>
+                  <div class="small muted">${st.items.map(i => i.label).join(" • ")}</div>
+                </div>
+              </label>
+              <div class="row-gap" style="flex-shrink:0;">
+                <button type="button" class="btn-mini" data-trip-up="${idx}" ${idx === 0 ? "disabled" : ""} style="padding:3px 7px;">▲</button>
+                <button type="button" class="btn-mini" data-trip-down="${idx}" ${idx === this.tripDraftStops.length - 1 ? "disabled" : ""} style="padding:3px 7px;">▼</button>
+              </div>
+            </div>
+          </div>
+        `).join("")}
+      </div>
+
+      <div class="row-gap mt-8" style="flex-wrap:wrap;">
+        <button type="button" id="btnPreviewTripRouteMap" class="btn btn-secondary btn-sm" style="flex:1;">🗺️ Preview Route</button>
+        <button type="button" id="btnStartGuidedTrip" class="btn btn-success btn-sm" style="flex:1.4;">▶ Start Trip (${includedCount})</button>
+      </div>
+    `;
+    card.classList.remove("hidden");
+  },
+
+  previewFullTripOnMaps() {
+    const selected = this.tripDraftStops.filter(s => s.included);
+    if (!selected.length) {
+      showToast("Select at least 1 stop.");
+      return;
+    }
+    const dest = encodeURIComponent(selected[selected.length - 1].addressQuery);
+    const waypoints = selected.slice(0, -1).slice(0, 9).map(s => encodeURIComponent(s.addressQuery)).join("|");
+    const url = waypoints
+      ? `https://www.google.com/maps/dir/?api=1&destination=${dest}&waypoints=${waypoints}&travelmode=driving`
+      : `https://www.google.com/maps/dir/?api=1&destination=${dest}&travelmode=driving`;
+    window.open(url, "_blank");
+  },
+
+  startGuidedTrip() {
+    const selected = this.tripDraftStops.filter(s => s.included);
+    if (!selected.length) {
+      showToast("Select at least 1 stop to start the trip.");
+      return;
+    }
+    this.activeTrip = {
+      id: "TRIP-" + Date.now(),
+      startedAt: DateTimeHelper.nowLocalISO(),
+      stops: selected.map(s => ({
+        stopId: s.stopId,
+        office: s.office,
+        addressQuery: s.addressQuery,
+        phone: s.phone,
+        items: s.items.map(i => ({ ...i, done: false }))
+      }))
+    };
+    this.tripPlannerOpen = false;
+    this.tripReorderOpen = false;
+    this.saveActiveTripState();
+    this.renderActiveTasks();
+    showToast(`Trip started (${selected.length} stops) ✓`);
+  },
+
+  isItemInActiveTrip(kind, id) {
+    if (!this.activeTrip) return false;
+    return this.activeTrip.stops.some(st =>
+      st.items.some(it => it.kind === kind && String(it.id) === String(id))
+    );
+  },
+
+  syncTripItemStatuses() {
+    if (!this.activeTrip) return;
+    let changed = false;
+    this.activeTrip.stops.forEach(st => {
+      st.items.forEach(it => {
+        if (it.done) return;
+        if (it.kind === "delivery") {
+          const t = AppStore.deliveries.find(x => String(x.Task_ID) === String(it.id));
+          if (!t) {
+            it.done = true;
+            changed = true;
+          } else {
+            const stillScheduled = this.getSchedulableTasks().some(x => String(x.Task_ID) === String(it.id));
+            if (!stillScheduled) {
+              it.done = true;
+              changed = true;
+            }
+          }
+        } else if (it.kind === "postage") {
+          const stillScheduled = this.getSchedulablePostage().some(b => String(b.Batch_ID) === String(it.id));
+          if (!stillScheduled) {
+            it.done = true;
+            changed = true;
+          }
+        }
+      });
+    });
+    if (changed) this.saveActiveTripState();
+  },
+
+  advanceTripAfterStopAction(kind, id, fallbackSubView) {
+    if (!this.activeTrip || !this.isItemInActiveTrip(kind, id)) {
+      if (fallbackSubView) this.switchSubView(fallbackSubView);
+      return;
+    }
+    this.activeTrip.stops.forEach(st => {
+      st.items.forEach(it => {
+        if (it.kind === kind && String(it.id) === String(id)) {
+          it.done = true;
+        }
+      });
+    });
+    this.saveActiveTripState();
+    this.switchSubView("tasks");
+  },
+
+  skipCurrentTripStop(silent = false) {
+    if (!this.activeTrip) return;
+    const idx = this.activeTrip.stops.findIndex(st => st.items.some(it => !it.done));
+    if (idx === -1 || idx === this.activeTrip.stops.length - 1) {
+      if (!silent) showToast("This is already the last stop.");
+      return;
+    }
+    const [skipped] = this.activeTrip.stops.splice(idx, 1);
+    this.activeTrip.stops.push(skipped);
+    this.saveActiveTripState();
+    this.renderActiveTasks();
+    if (!silent) showToast(`Moved ${skipped.office} to end of trip`);
+  },
+
+  cancelActiveTrip() {
+    this.activeTrip = null;
+    this.tripReorderOpen = false;
+    this.saveActiveTripState();
+    this.renderActiveTasks();
+    showToast("Trip cancelled — schedule remains intact");
+  },
+
+  renderActiveTripCard() {
+    const card = document.getElementById("dActiveTripCard");
+    if (!card) return;
+    if (!this.activeTrip) {
+      card.classList.add("hidden");
+      return;
+    }
+
+    this.syncTripItemStatuses();
+    const totalStops = this.activeTrip.stops.length;
+    const completedStops = this.activeTrip.stops.filter(st => st.items.every(it => it.done)).length;
+    const currentStopIdx = this.activeTrip.stops.findIndex(st => st.items.some(it => !it.done));
+
+    if (currentStopIdx === -1) {
+      card.innerHTML = `
+        <div class="row-between">
+          <div>
+            <strong style="color:#15803d; font-size:0.98rem;">🎉 Guided Trip Completed!</strong>
+            <div class="small muted mt-6">All ${totalStops} stop(s) finished. Remember to submit collected receipts in Completed tab.</div>
+          </div>
+          <button type="button" id="btnFinishGuidedTrip" class="btn btn-success btn-sm">Done ✓</button>
+        </div>
+      `;
+      card.classList.remove("hidden");
+      return;
+    }
+
+    const stop = this.activeTrip.stops[currentStopIdx];
+    const navUrl = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(stop.addressQuery)}&travelmode=driving&dir_action=navigate`;
+
+    const stopItemsHTML = stop.items.map(it => {
+      if (it.kind === "postage") {
+        const b = (AppStore.batches || []).find(x => String(x.Batch_ID) === String(it.id));
+        if (!b) return "";
+        return `
+          <div class="row-between mt-6" style="padding:6px 8px; background:#fff; border:1px solid #bbf7d0; border-radius:8px;">
+            <span class="small">✉️ <strong>SOM #${b.SOM_Number}</strong> (${b.Total_Articles} Postage)</span>
+            ${it.done
+              ? `<span class="badge online">✓ Done</span>`
+              : `<button type="button" class="btn-mini accent" data-load-pbatch="${b.Batch_ID}" data-pstage="2">Posting →</button>`}
+          </div>
+        `;
+      }
+
+      const t = AppStore.deliveries.find(x => String(x.Task_ID) === String(it.id));
+      if (!t) return "";
+      const dir = t.Direction || "Outward";
+      let btnLabel = "Delivery →";
+      let targetStage = 2;
+      if (this.isScheduledPickup(t)) btnLabel = "Pickup →";
+      else if (this.isReturnCollection(t)) btnLabel = "Return Handover →";
+      else if (dir === "Inward") btnLabel = "Handover →";
+      else if (dir === "Enquiry") btnLabel = "Reply →";
+      else if (dir === "Round-Trip") btnLabel = "Movement →";
+
+      return `
+        <div class="row-between mt-6" style="padding:6px 8px; background:#fff; border:1px solid #bbf7d0; border-radius:8px;">
+          <div style="min-width:0; flex:1;">
+            <div class="small" style="font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${t.Items_Summary || t.Nature}</div>
+          </div>
+          ${it.done
+            ? `<span class="badge online">✓ Done</span>`
+            : `<button type="button" class="btn-mini accent" data-load-dtask="${t.Task_ID}" data-dopen-stage="${targetStage}">${btnLabel}</button>`}
+        </div>
+      `;
+    }).join("");
+
+    const reorderHTML = this.tripReorderOpen ? `
+      <div class="mt-8" style="padding-top:8px; border-top:1px dashed #86efac;">
+        <div class="small" style="font-weight:700; color:#166534; margin-bottom:6px;">Rearrange Trip Stops:</div>
+        ${this.activeTrip.stops.map((st, idx) => {
+          const isDone = st.items.every(i => i.done);
+          return `
+            <div class="row-between mb-6" style="padding:4px 8px; background:#fff; border-radius:6px; border:1px solid #e2e8f0; opacity:${isDone ? 0.6 : 1};">
+              <span class="small"><strong>${idx + 1}.</strong> ${st.office} ${isDone ? "✓" : ""}</span>
+              <div class="row-gap">
+                <button type="button" class="btn-mini" data-activetrip-up="${idx}" ${idx === 0 ? "disabled" : ""} style="padding:2px 6px;">▲</button>
+                <button type="button" class="btn-mini" data-activetrip-down="${idx}" ${idx === totalStops - 1 ? "disabled" : ""} style="padding:2px 6px;">▼</button>
+              </div>
+            </div>
+          `;
+        }).join("")}
+      </div>
+    ` : "";
+
+    card.innerHTML = `
+      <div class="row-between">
+        <div class="row-gap">
+          <span class="badge online">🚗 Stop ${completedStops + 1} of ${totalStops}</span>
+          <span class="small muted">${totalStops - completedStops} remaining</span>
+        </div>
+        <div class="row-gap">
+          <button type="button" id="btnToggleActiveTripReorder" class="btn-mini" style="padding:3px 7px;">⇅ Reorder</button>
+          <button type="button" id="btnCancelActiveTrip" class="btn-mini" style="padding:3px 7px; color:var(--danger);">✕ Cancel</button>
+        </div>
+      </div>
+
+      <div class="mt-8">
+        <div style="font-size:1.02rem; font-weight:800; color:#0f172a;">${stop.office}</div>
+        ${stop.addressQuery && stop.addressQuery !== stop.office ? `<div class="small muted">${stop.addressQuery}</div>` : ""}
+      </div>
+
+      <div class="row-gap mt-8" style="flex-wrap:wrap;">
+        <a href="${navUrl}" target="_blank" rel="noopener" class="btn btn-primary btn-sm" style="flex:1.4; text-align:center; text-decoration:none;">🧭 Navigate</a>
+        ${stop.phone ? `<a href="tel:${stop.phone}" class="btn-call-pill" style="padding:7px 12px;">📞 Call</a>` : ""}
+        <button type="button" id="btnSkipTripStop" class="btn btn-secondary btn-sm">⏭️ Skip</button>
+      </div>
+
+      <div class="mt-8">
+        <div class="micro-label" style="margin-bottom:2px;">Tasks at This Stop:</div>
+        ${stopItemsHTML}
+      </div>
+
+      ${reorderHTML}
+    `;
+    card.classList.remove("hidden");
+  },
+
+  // =========================================================
+  // RELAY CHAIN SPAWNER, RESUME HELD & RETURN COLLECTION
   // =========================================================
   async createRelayLegFromTask(sourceTask, opts = {}) {
     const srcMeta = this.getRelayMeta(sourceTask);
@@ -1891,7 +2564,7 @@ const DeliveryModule = {
   },
 
   // =========================================================
-  // GROUP REPORTING MODAL (SUPPORTS BOTH DELIVERIES & POSTAGE BATCHES)
+  // GROUP REPORTING MODAL (BOTH DELIVERIES & POSTAGE BATCHES)
   // =========================================================
   openGroupReportModal() {
     const totalSelected = this.selectedUnrepIds.size + this.selectedUnrepPostageIds.size;
@@ -2042,7 +2715,7 @@ const DeliveryModule = {
   },
 
   // =========================================================
-  // SUMMARIES & LEARNED OPTIONS (WITH PATTERN & DESCRIPTION CHIPS)
+  // SUMMARIES & LEARNED OPTIONS
   // =========================================================
   updateStageSummaries() {
     const t = this.currentTask;
@@ -2095,17 +2768,22 @@ const DeliveryModule = {
 
     const s1Done = Boolean(t.Office_Name && t.Created_DateTime);
     const isNil = this.isNilCollection(t) || (dir === "Inward" && this.getToggle("dCollectionResultToggle") === "Nil");
+    const isSched = this.isScheduledPickup(t);
     document.getElementById("dSummary1").textContent = s1Done
       ? (isNil
           ? `Visited ${t.Office_Name} • Nil (${DateTimeHelper.formatShort(t.Created_DateTime)})`
-          : `${dir === "Inward" ? "From" : "To"} ${t.Office_Name} • ${t.Items_Summary || t.Nature} [${t.Urgency}]`)
+          : isSched
+            ? `Scheduled Pickup from ${t.Office_Name} • ${t.Items_Summary || t.Nature}`
+            : `${dir === "Inward" ? "From" : "To"} ${t.Office_Name} • ${t.Items_Summary || t.Nature} [${t.Urgency}]`)
       : "Not saved yet";
     document.getElementById("dCard1").classList.toggle("completed", s1Done);
 
     const s2Done = t.Delivery_Status === "Delivered" || t.Delivery_Status === "Returned" || t.Delivery_Status === "Held for Correction" || t.Delivery_Status === "Returned & Closed";
-    document.getElementById("dSummary2").textContent = t.Delivery_Status
-      ? `${t.Delivery_Status}${t.Stage2_Receiver_Name ? " → " + t.Stage2_Receiver_Name : ""} (${DateTimeHelper.formatShort(t.Completed_DateTime)})`
-      : "Pending";
+    document.getElementById("dSummary2").textContent = isSched
+      ? (t.Not_Delivered_Reason ? `Not Collected: ${t.Not_Delivered_Reason}` : "Awaiting pickup at office")
+      : t.Delivery_Status
+        ? `${t.Delivery_Status}${t.Stage2_Receiver_Name ? " → " + t.Stage2_Receiver_Name : ""} (${DateTimeHelper.formatShort(t.Completed_DateTime)})`
+        : "Pending";
     document.getElementById("dCard2").classList.toggle("completed", s2Done);
 
     const s3Done = Boolean(t.Receipt_Given) || t.Delivery_Status === "Returned & Closed" || t.Delivery_Status === "Held for Correction";
@@ -2164,13 +2842,7 @@ const DeliveryModule = {
       } catch (e) {}
     });
 
-    const itemCount = Math.max(1, parseInt(document.getElementById("dItemCount").value || "1", 10));
-    const bulkActionChips = itemCount > 1 ? `
-      <button type="button" class="smart-chip top-rank" data-item-action="FILL_SERIALS">⚡ Fill Serials</button>
-      <button type="button" class="smart-chip" data-item-action="COPY_DATE">📅 Copy Date to All</button>
-      <button type="button" class="smart-chip" data-item-action="COPY_DESC">📝 Copy Desc to All</button>
-    ` : "";
-
+    // Prediction pills only (Quick Fill action buttons live in #dQuickFillToolbar)
     const topPatterns = AppStore.rankByFrequency(prefixes).slice(0, 3);
     const patternChips = topPatterns.map(p =>
       `<button type="button" class="smart-chip" data-dpattern="${p}">+ ${p}...</button>`
@@ -2181,7 +2853,7 @@ const DeliveryModule = {
       `<button type="button" class="smart-chip" data-ddesc="${d.replace(/"/g, "&quot;")}">+ ${d.slice(0, 26)}${d.length > 26 ? "…" : ""}</button>`
     ).join("");
 
-    document.getElementById("dPatternChips").innerHTML = bulkActionChips + patternChips + descChips;
+    document.getElementById("dPatternChips").innerHTML = patternChips + descChips;
 
     const notDelivReasons = AppStore.rankByFrequency(
       AppStore.deliveries.map(t => t.Not_Delivered_Reason),
@@ -2189,6 +2861,9 @@ const DeliveryModule = {
     ).slice(0, 6);
     document.getElementById("dNotDelivChips").innerHTML = notDelivReasons.map(r =>
       `<button type="button" class="smart-chip" data-dfill="dNotDelivReason" data-dval="${r}">${r}</button>`
+    ).join("");
+    document.getElementById("dPickupNotColChips").innerHTML = notDelivReasons.map(r =>
+      `<button type="button" class="smart-chip" data-dfill="dPickupNotColReason" data-dval="${r}">${r}</button>`
     ).join("");
 
     const ourStaff = AppStore.rankByFrequency([
@@ -2205,6 +2880,9 @@ const DeliveryModule = {
     ).join("");
     document.getElementById("dFileGivenByChips").innerHTML = ourStaff.map(n =>
       `<button type="button" class="smart-chip" data-dfill="dFileGivenBy" data-dval="${n}">${n}</button>`
+    ).join("");
+    document.getElementById("dPickupReceiverChips").innerHTML = ourStaff.map(n =>
+      `<button type="button" class="smart-chip" data-dfill="dPickupReceiverName" data-dval="${n}">${n}</button>`
     ).join("");
     document.getElementById("dRtDocReceiverChips").innerHTML = ourStaff.map(n =>
       `<button type="button" class="smart-chip" data-dfill="dRtDocReceiverName" data-dval="${n}">${n}</button>`
@@ -2252,18 +2930,11 @@ const DeliveryModule = {
   },
 
   renderActiveTasks() {
-    const activeTasks = AppStore.deliveries.filter(t => {
-      if (this.isCompletedLifecycle(t)) return false;
-      const dir = t.Direction || "Outward";
-      if (dir === "Inward" && this.getLegNumber(t) <= 1 && !this.isReturnCollection(t)) return false;
-      if (dir === "Outward" && (t.Delivery_Status === "Delivered" || t.Delivery_Status === "Returned") && !t.Receipt_Given) return false;
-      if (dir === "Enquiry" && t.Reply_Text && t.Report_Status !== "Reported") return false;
-      return true;
-    });
+    this.renderTripPlannerCard();
+    this.renderActiveTripCard();
 
-    const scheduledPostage = (AppStore.batches || []).filter(b =>
-      Number(b.Total_Articles) > 0 && !(b.SOM_Received || b.Receipt_Received || b.Given_To_Tapal === "Yes")
-    );
+    const activeTasks = this.getSchedulableTasks();
+    const scheduledPostage = this.getSchedulablePostage();
 
     const totalCount = activeTasks.length + scheduledPostage.length;
     document.getElementById("dTasksCount").textContent = totalCount;
@@ -2304,6 +2975,7 @@ const DeliveryModule = {
     const taskCardsHTML = activeTasks.map(t => {
       const dir = t.Direction || "Outward";
       const isRetCol = this.isReturnCollection(t);
+      const isSchedPickup = this.isScheduledPickup(t);
       const cardClass = t.Urgency === "Very Urgent" ? "very-urgent" : t.Urgency === "Urgent" ? "urgent" : "";
       const urgPill = t.Urgency === "Very Urgent"
         ? `<span class="urg-pill-very">Very Urgent</span>`
@@ -2314,7 +2986,10 @@ const DeliveryModule = {
       let nextBtnText = "Delivery →";
       let nextStage = 2;
 
-      if (isRetCol) {
+      if (isSchedPickup) {
+        nextBtnText = "Pickup →";
+        nextStage = 2;
+      } else if (isRetCol) {
         nextBtnText = "Return Handover →";
         nextStage = 2;
       } else if (this.isReturnPickup(t)) {
@@ -2353,7 +3028,7 @@ const DeliveryModule = {
             </div>
           </div>
           ${this.buildItemLinesHTML(t)}
-          ${(isRetCol || this.isReturnPickup(t)) && t.Not_Delivered_Reason ? `<div class="exception-pill">Reason: ${t.Not_Delivered_Reason}</div>` : ""}
+          ${(isRetCol || this.isReturnPickup(t) || isSchedPickup) && t.Not_Delivered_Reason ? `<div class="exception-pill">Reason: ${t.Not_Delivered_Reason}</div>` : ""}
           <div class="row-between mt-8">
             <div class="row-gap">
               <button type="button" class="btn-mini" data-load-dtask="${t.Task_ID}" data-dopen-stage="1">Edit</button>
@@ -2369,7 +3044,7 @@ const DeliveryModule = {
 
   renderUnreportedTasks() {
     const unrepTasks = AppStore.deliveries.filter(t => {
-      if (this.isCancelledTask(t) || this.isHeldForCorrection(t) || this.isReturnedClosed(t)) return false;
+      if (this.isCancelledTask(t) || this.isHeldForCorrection(t) || this.isReturnedClosed(t) || this.isScheduledPickup(t)) return false;
       const dir = t.Direction || "Outward";
       if (dir === "Outward" && (t.Delivery_Status === "Delivered" || t.Delivery_Status === "Returned") && !t.Receipt_Given) return true;
       if (dir === "Inward" && this.getLegNumber(t) <= 1 && !this.isReturnCollection(t) && !this.isNilCollection(t) && t.Delivery_Status !== "Delivered") return true;
@@ -2671,7 +3346,10 @@ const DeliveryModule = {
       if (leg.Not_Delivered_Reason) {
         list.push({ label: "Return / Objection Note", dt: leg.Created_DateTime, reason: leg.Not_Delivered_Reason });
       }
-      list.push({ label: "Collected from Office", dt: leg.Created_DateTime });
+      list.push({
+        label: this.isScheduledPickup(leg) ? "Scheduled for Pickup" : "Collected from Office",
+        dt: leg.Created_DateTime
+      });
     } else {
       if (leg.Receipt_Given) {
         const repLabel = leg.Receipt_Given === "Yes"
@@ -2744,6 +3422,14 @@ const DeliveryModule = {
         aging: this.formatDurationLabel(originDT, doneDT, "Total duration")
       };
     }
+    if (this.isScheduledPickup(latestLeg)) {
+      return {
+        bg: "#eff6ff", border: "#93c5fd", color: "#1e40af",
+        title: "🕒 Scheduled for Pickup",
+        detail: `${latestLeg.Office_Name}${latestLeg.Not_Delivered_Reason ? ` • Last note: ${latestLeg.Not_Delivered_Reason}` : ""}`,
+        aging: this.formatDurationLabel(originDT, "", "Open for")
+      };
+    }
     if (dir === "Outward" && (latestLeg.Delivery_Status === "Delivered" || latestLeg.Delivery_Status === "Returned") && !latestLeg.Receipt_Given) {
       return {
         bg: "#eff6ff", border: "#93c5fd", color: "#1e40af",
@@ -2794,7 +3480,6 @@ const DeliveryModule = {
       ? `<span class="badge primary">🔗 ${linkedLegs.length}-Leg Relay</span>`
       : this.getDirectionBadgeHTML(t);
 
-    // 1. GENERAL DETAILS (TITLE HEADER)
     const generalHTML = `
       <div class="report-hero">
         <div class="row-between">
@@ -2812,7 +3497,6 @@ const DeliveryModule = {
       </div>
     `;
 
-    // 2. FILE DETAILS
     let fileDetailsHTML = "";
     const plainLines = [
       `VHSE Tapal Status — ${latestLeg.Office_Name}${originLeg.Section ? " (" + originLeg.Section + ")" : ""}`,
@@ -2887,7 +3571,6 @@ const DeliveryModule = {
       plainLines.push(`File: ${latestLeg.Items_Summary || latestLeg.Nature}${previousNums.length ? ` (Previously: ${previousNums.join(", ")})` : ""}`);
     }
 
-    // 3. TASK TYPE, MOVEMENTS & ACTIONS (REVERSE CHRONOLOGICAL — NEWEST AT TOP)
     let movementsHTML = "";
     plainLines.push("", "Movements (Newest First):");
 
@@ -3012,7 +3695,6 @@ const DeliveryModule = {
       `;
     }
 
-    // 4. CURRENT STATUS
     const stMeta = this.computeCurrentStatusMeta(latestLeg, originLeg);
     const statusHTML = `
       <div class="report-section" style="background:${stMeta.bg}; border-color:${stMeta.border};">
@@ -3118,7 +3800,7 @@ const DeliveryModule = {
     });
     document.getElementById("btnToggleExpandAllDelivery").addEventListener("click", () => this.toggleExpandAll());
 
-    ["dCreatedDT", "dCompletedDT", "dReportedDT", "dReplyDT", "dEnquiryReportedDT", "dRtReturnDT", "dReturnHandoverDT"].forEach(id => {
+    ["dCreatedDT", "dCompletedDT", "dPickupDT", "dReportedDT", "dReplyDT", "dEnquiryReportedDT", "dRtReturnDT", "dReturnHandoverDT"].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.addEventListener("change", () => this.updateAutoLabels());
     });
@@ -3140,9 +3822,37 @@ const DeliveryModule = {
     document.querySelectorAll("#dCollectionResultToggle button").forEach(btn => {
       btn.addEventListener("click", () => {
         this.applyCollectionResultUI(btn.dataset.val);
+        this.renderDynamicItems(this.collectDynamicItems());
         this.updateStageSummaries();
       });
     });
+
+    // Scheduled Pickup Stage 2 Outcome & Row Controls
+    document.querySelectorAll("#dPickupOutcomeGroup button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        this.applyPickupOutcomeUI(btn.dataset.val);
+      });
+    });
+    document.getElementById("btnAddPickupItemRow").addEventListener("click", () => {
+      const list = this.collectPickupItems();
+      const nat = (this.currentTask && this.currentTask.Nature) || "File";
+      list.push({ nature: nat, number: "", date: "", description: "" });
+      this.renderPickupItems(list);
+    });
+    document.getElementById("dPickupItemsWrap").addEventListener("click", (e) => {
+      if (e.target.dataset.rmPitem !== undefined) {
+        const idx = parseInt(e.target.dataset.rmPitem, 10);
+        const list = this.collectPickupItems();
+        if (list.length > 1) {
+          list.splice(idx, 1);
+          this.renderPickupItems(list);
+        }
+      }
+    });
+    document.getElementById("btnSavePickupCollectedLater").addEventListener("click", () => this.saveScheduledPickupOutcome("COLLECTED_LATER"));
+    document.getElementById("btnSavePickupHandoverNow").addEventListener("click", () => this.saveScheduledPickupOutcome("HANDOVER_NOW"));
+    document.getElementById("btnSavePickupNil").addEventListener("click", () => this.saveScheduledPickupOutcome("NIL"));
+    document.getElementById("btnSavePickupNotCol").addEventListener("click", () => this.saveScheduledPickupOutcome("NOT_COLLECTED"));
 
     document.getElementById("btnAddEnquiryItem").addEventListener("click", () => {
       const list = this.collectDynamicEnquiries();
@@ -3228,6 +3938,36 @@ const DeliveryModule = {
     document.getElementById("btnDModeVarious").addEventListener("click", () => {
       this.natureMode = "Various";
       this.renderDynamicItems(this.collectDynamicItems());
+    });
+
+    // Per-Row Delete × & Inline Card Confirmation Handlers
+    document.getElementById("dDynamicItemsWrap").addEventListener("click", (e) => {
+      if (e.target.dataset.rmItemIdx !== undefined) {
+        const idx = parseInt(e.target.dataset.rmItemIdx, 10);
+        const card = e.target.closest(".file-item-card");
+        if (!card) return;
+        const numVal = card.querySelector(".d-item-number").value.trim();
+        const dateVal = card.querySelector(".d-item-date").value.trim();
+        const descVal = card.querySelector(".d-item-desc").value.trim();
+
+        // If blank row, remove immediately; otherwise show inline warning bar
+        if (!numVal && !dateVal && !descVal) {
+          this.removeDynamicItemAt(idx);
+        } else {
+          document.querySelectorAll("#dDynamicItemsWrap .d-item-del-warn").forEach(w => w.classList.add("hidden"));
+          const warnBox = card.querySelector(".d-item-del-warn");
+          if (warnBox) warnBox.classList.remove("hidden");
+        }
+      }
+      if (e.target.dataset.confirmRmItem !== undefined) {
+        const idx = parseInt(e.target.dataset.confirmRmItem, 10);
+        this.removeDynamicItemAt(idx);
+      }
+      if (e.target.dataset.cancelRmItem !== undefined) {
+        const card = e.target.closest(".file-item-card");
+        const warnBox = card ? card.querySelector(".d-item-del-warn") : null;
+        if (warnBox) warnBox.classList.add("hidden");
+      }
     });
 
     document.querySelectorAll("#dAttachToggleGroup button").forEach(btn => {
@@ -3357,6 +4097,82 @@ const DeliveryModule = {
       }
       if (e.target.dataset.inspectPbatch && typeof PostageModule !== "undefined") {
         PostageModule.openReportModal(e.target.dataset.inspectPbatch);
+      }
+
+      // Guided Trip Planner & Runner Event Handlers
+      if (e.target.id === "btnOpenTripPlanner") {
+        this.openTripPlanner();
+      }
+      if (e.target.id === "btnCloseTripPlanner") {
+        this.tripPlannerOpen = false;
+        this.renderTripPlannerCard();
+      }
+      if (e.target.dataset.tripUp !== undefined) {
+        const idx = parseInt(e.target.dataset.tripUp, 10);
+        if (idx > 0) {
+          const [moved] = this.tripDraftStops.splice(idx, 1);
+          this.tripDraftStops.splice(idx - 1, 0, moved);
+          this.renderTripPlannerCard();
+        }
+      }
+      if (e.target.dataset.tripDown !== undefined) {
+        const idx = parseInt(e.target.dataset.tripDown, 10);
+        if (idx < this.tripDraftStops.length - 1) {
+          const [moved] = this.tripDraftStops.splice(idx, 1);
+          this.tripDraftStops.splice(idx + 1, 0, moved);
+          this.renderTripPlannerCard();
+        }
+      }
+      if (e.target.id === "btnPreviewTripRouteMap") {
+        this.previewFullTripOnMaps();
+      }
+      if (e.target.id === "btnStartGuidedTrip") {
+        this.startGuidedTrip();
+      }
+      if (e.target.id === "btnToggleActiveTripReorder") {
+        this.tripReorderOpen = !this.tripReorderOpen;
+        this.renderActiveTripCard();
+      }
+      if (e.target.dataset.activetripUp !== undefined && this.activeTrip) {
+        const idx = parseInt(e.target.dataset.activetripUp, 10);
+        if (idx > 0) {
+          const [moved] = this.activeTrip.stops.splice(idx, 1);
+          this.activeTrip.stops.splice(idx - 1, 0, moved);
+          this.saveActiveTripState();
+          this.renderActiveTripCard();
+        }
+      }
+      if (e.target.dataset.activetripDown !== undefined && this.activeTrip) {
+        const idx = parseInt(e.target.dataset.activetripDown, 10);
+        if (idx < this.activeTrip.stops.length - 1) {
+          const [moved] = this.activeTrip.stops.splice(idx, 1);
+          this.activeTrip.stops.splice(idx + 1, 0, moved);
+          this.saveActiveTripState();
+          this.renderActiveTripCard();
+        }
+      }
+      if (e.target.id === "btnSkipTripStop") {
+        this.skipCurrentTripStop(false);
+      }
+      if (e.target.id === "btnCancelActiveTrip") {
+        this.cancelActiveTrip();
+      }
+      if (e.target.id === "btnFinishGuidedTrip") {
+        this.activeTrip = null;
+        this.tripReorderOpen = false;
+        this.saveActiveTripState();
+        this.renderActiveTasks();
+        showToast("Trip closed ✓");
+      }
+    });
+
+    document.getElementById("dTripPlannerCard").addEventListener("change", (e) => {
+      if (e.target.dataset.tripChk !== undefined) {
+        const idx = parseInt(e.target.dataset.tripChk, 10);
+        if (this.tripDraftStops[idx]) {
+          this.tripDraftStops[idx].included = e.target.checked;
+          this.renderTripPlannerCard();
+        }
       }
     });
 
