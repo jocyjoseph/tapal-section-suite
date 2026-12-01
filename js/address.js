@@ -99,6 +99,190 @@ const AddressModule = {
     });
   },
 
+  // =========================================================
+  // GATE GPS COORDINATES, MAPS LINK PARSER & ACCURACY METER
+  // =========================================================
+  getGatePinStore() {
+    try {
+      const raw = JSON.parse(localStorage.getItem("tapal_gate_pins_v1") || "null");
+      if (raw && typeof raw === "object") {
+        return {
+          byCode: raw.byCode && typeof raw.byCode === "object" ? raw.byCode : {},
+          byName: raw.byName && typeof raw.byName === "object" ? raw.byName : {},
+          aliases: raw.aliases && typeof raw.aliases === "object" ? raw.aliases : {}
+        };
+      }
+    } catch (e) {}
+    return { byCode: {}, byName: {}, aliases: {} };
+  },
+
+  saveGatePinStore(store) {
+    localStorage.setItem("tapal_gate_pins_v1", JSON.stringify(store));
+  },
+
+  parseCoordsFromText(raw) {
+    const str = String(raw || "").trim();
+    if (!str) return null;
+
+    if (/maps\.app\.goo\.gl|goo\.gl\/maps/i.test(str) && !/[-+]?\d{1,2}\.\d{3,}/.test(str)) {
+      return { isShortLink: true };
+    }
+
+    const patterns = [
+      /[?&](?:q|query|destination|ll|center)=([-+]?\d{1,2}\.\d+)[,\s]+([-+]?\d{1,3}\.\d+)/i,
+      /@([-+]?\d{1,2}\.\d+),([-+]?\d{1,3}\.\d+)/,
+      /!3d([-+]?\d{1,2}\.\d+)!4d([-+]?\d{1,3}\.\d+)/,
+      /geo:([-+]?\d{1,2}\.\d+),([-+]?\d{1,3}\.\d+)/i,
+      /([-+]?\d{1,2}\.\d{3,})[,\s]+([-+]?\d{1,3}\.\d{3,})/
+    ];
+
+    for (const rx of patterns) {
+      const m = str.match(rx);
+      if (m) {
+        const lat = parseFloat(m[1]);
+        const lng = parseFloat(m[2]);
+        if (!isNaN(lat) && !isNaN(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180 && (lat !== 0 || lng !== 0)) {
+          return {
+            lat,
+            lng,
+            formatted: `${lat.toFixed(6)}, ${lng.toFixed(6)}`
+          };
+        }
+      }
+    }
+    return null;
+  },
+
+  getContactCoords(a) {
+    if (!a) return "";
+    const direct = this.parseCoordsFromText(a.Location_Coords || "");
+    if (direct && direct.formatted) return direct.formatted;
+
+    const store = this.getGatePinStore();
+    const code = String(a.Code || "").trim();
+    if (code && store.byCode[code] && store.byCode[code].coords) {
+      return store.byCode[code].coords;
+    }
+    const nameKey = String(a.School || "").trim().toLowerCase();
+    if (nameKey && store.byName[nameKey] && store.byName[nameKey].coords) {
+      return store.byName[nameKey].coords;
+    }
+    return "";
+  },
+
+  setContactCoords(code, schoolName, coordsStr, accuracy = null) {
+    const store = this.getGatePinStore();
+    const parsed = this.parseCoordsFromText(coordsStr);
+    const cleanCode = String(code || "").trim();
+    const cleanNameKey = String(schoolName || "").trim().toLowerCase();
+
+    if (parsed && parsed.formatted) {
+      const entry = {
+        coords: parsed.formatted,
+        accuracy: accuracy !== null && accuracy !== undefined ? Number(accuracy) : null,
+        updatedAt: DateTimeHelper.nowLocalISO()
+      };
+      if (cleanCode) store.byCode[cleanCode] = entry;
+      if (cleanNameKey) store.byName[cleanNameKey] = { ...entry, code: cleanCode };
+    } else {
+      if (cleanCode) delete store.byCode[cleanCode];
+      if (cleanNameKey) delete store.byName[cleanNameKey];
+    }
+
+    this.saveGatePinStore(store);
+
+    if (cleanCode && typeof AppStore !== "undefined" && Array.isArray(AppStore.addresses)) {
+      const addr = AppStore.addresses.find(x => String(x.Code) === cleanCode);
+      if (addr) {
+        addr.Location_Coords = parsed && parsed.formatted ? parsed.formatted : "";
+      }
+    }
+  },
+
+  captureGpsIntoInput(inputEl, statusEl, triggerBtn = null) {
+    if (!inputEl) return;
+    if (!navigator.geolocation) {
+      if (statusEl) {
+        statusEl.style.color = "#dc2626";
+        statusEl.textContent = "GPS location is not supported on this device/browser.";
+      }
+      showToast("GPS not supported on this browser");
+      return;
+    }
+
+    if (triggerBtn) triggerBtn.disabled = true;
+    if (statusEl) {
+      statusEl.style.color = "#0f4c81";
+      statusEl.textContent = "📡 Acquiring high-accuracy GPS signal...";
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        if (triggerBtn) triggerBtn.disabled = false;
+        const lat = pos.coords.latitude;
+        const lng = pos.coords.longitude;
+        const acc = Math.round(pos.coords.accuracy || 0);
+        const formatted = `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+
+        inputEl.value = formatted;
+        inputEl.dataset.gpsAccuracy = String(acc);
+
+        if (statusEl) {
+          if (acc > 50) {
+            statusEl.style.color = "#b45309";
+            statusEl.innerHTML = `⚠️ Low GPS accuracy (<strong>±${acc} m</strong>) — step near the entrance and tap Capture GPS again, or paste a Maps pin for better precision.`;
+          } else {
+            statusEl.style.color = "#15803d";
+            statusEl.innerHTML = `✓ Gate GPS captured: <strong>${formatted}</strong> (Accuracy: <strong>±${acc} m</strong>)`;
+          }
+        }
+        showToast(acc > 50 ? `Captured with low accuracy (±${acc} m)` : `Gate GPS captured (±${acc} m) ✓`);
+      },
+      (err) => {
+        if (triggerBtn) triggerBtn.disabled = false;
+        let msg = "Unable to capture GPS location.";
+        if (err.code === 1) msg = "Location permission denied. Allow location access in browser settings.";
+        else if (err.code === 2) msg = "GPS signal unavailable. Move outdoors or paste a Maps pin link.";
+        else if (err.code === 3) msg = "GPS timed out. Try again near an open entrance.";
+
+        if (statusEl) {
+          statusEl.style.color = "#dc2626";
+          statusEl.textContent = `✕ ${msg}`;
+        }
+        showToast(msg);
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+    );
+  },
+
+  normalizeCoordsInputField(inputEl, statusEl) {
+    if (!inputEl) return;
+    const raw = inputEl.value.trim();
+    if (!raw) {
+      if (statusEl) statusEl.textContent = "";
+      delete inputEl.dataset.gpsAccuracy;
+      return;
+    }
+    const parsed = this.parseCoordsFromText(raw);
+    if (parsed && parsed.isShortLink) {
+      if (statusEl) {
+        statusEl.style.color = "#b45309";
+        statusEl.textContent = "⚠️ Short Maps link detected — open it in Google Maps, copy the coordinates (lat, lng), and paste here.";
+      }
+      return;
+    }
+    if (parsed && parsed.formatted) {
+      inputEl.value = parsed.formatted;
+      if (statusEl && !inputEl.dataset.gpsAccuracy) {
+        statusEl.style.color = "#15803d";
+        statusEl.innerHTML = `✓ Valid coordinates: <strong>${parsed.formatted}</strong>`;
+      }
+    } else if (statusEl) {
+      statusEl.style.color = "#dc2626";
+      statusEl.textContent = "Could not recognize coordinates. Use format: 8.501200, 76.948500 or paste a Google Maps URL.";
+    }
+  },
+
   getActivePrintBatch() {
     let found = this.printBatches.find(b => b.id === this.activePrintBatchId);
     if (!found && this.printBatches.length) {
@@ -318,7 +502,6 @@ const AddressModule = {
       return;
     }
 
-    // For batch modal, only check when "Also save permanently to Directory" is checked
     if (inputId === "bAddrName" && !document.getElementById("chkAlsoSaveToDir").checked) {
       if (box) box.classList.add("hidden");
       return;
@@ -450,6 +633,8 @@ const AddressModule = {
       const isSchool = this.isSchoolRecord(a);
       const showCodeBadge = isSchool && a.Code && !codeStr.startsWith("CUSTOM-");
       const catBadge = cat ? `<span class="badge offline">${cat}</span>` : "";
+      const savedCoords = this.getContactCoords(a);
+      const pinBadge = savedCoords ? `<span class="badge online">📍 Gate Pinned</span>` : "";
 
       const queuedCount = batchItems.filter(q => String(q.Code) === codeStr).length;
       const inCalls = activeCallItems.some(c => String(c.Code) === codeStr);
@@ -490,15 +675,19 @@ const AddressModule = {
 
       return `
         <div class="history-item ${isChecked ? "checked" : ""}">
-          <label class="row-gap" style="margin:0; cursor:pointer; width:100%;">
+          <label class="row-gap" style="margin:0; cursor:pointer; width:100%; flex-wrap:wrap;">
             <input type="checkbox" data-dirchk="${codeStr}" ${isChecked ? "checked" : ""} style="width:16px; height:16px; flex-shrink:0;" />
             ${showCodeBadge ? `<span class="badge primary">${a.Code}</span>` : ""}
             ${catBadge}
+            ${pinBadge}
             <strong style="line-height:1.35;">${a.School}</strong>
           </label>
 
           ${cat === "Office" && a.Designation ? `<div class="small muted mt-6">Designation: <strong>${a.Designation}</strong></div>` : ""}
-          <div class="small muted mt-6">${addrSummary || "No street line entered"}</div>
+          <div class="small muted mt-6">
+            ${addrSummary || "No street line entered"}
+            ${savedCoords ? ` • <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(savedCoords)}" target="_blank" rel="noopener" style="color:#15803d; font-weight:700; text-decoration:none;">🗺️ View Pin (${savedCoords})</a>` : ""}
+          </div>
 
           <div class="contact-strip">
             ${contactLinesHTML}
@@ -1323,7 +1512,7 @@ const AddressModule = {
   },
 
   // =========================================================
-  // EDIT CONTACT MODAL (CATEGORY-AWARE FIELDS & LABELS)
+  // EDIT CONTACT MODAL (CATEGORY-AWARE + EDITABLE GATE GPS)
   // =========================================================
   openEditAddressModal(code, autoUnlock = false) {
     const addr = AppStore.addresses.find(a => String(a.Code) === String(code));
@@ -1349,24 +1538,40 @@ const AddressModule = {
     document.getElementById("edClerkName").value = addr.Clerk_Name || "";
     document.getElementById("edClerkPhone").value = addr.Clerk_Phone || "";
 
-    // Code is only applicable for schools
+    const existingCoords = this.getContactCoords(addr);
+    const edCoordsInp = document.getElementById("edCoords");
+    const edGpsStatus = document.getElementById("edGpsStatus");
+    if (edCoordsInp) {
+      edCoordsInp.value = existingCoords;
+      delete edCoordsInp.dataset.gpsAccuracy;
+    }
+    if (edGpsStatus) {
+      const store = this.getGatePinStore();
+      const pinMeta = store.byCode[String(code)] || store.byName[String(addr.School || "").trim().toLowerCase()];
+      if (existingCoords) {
+        const accPart = pinMeta && pinMeta.accuracy ? ` • Accuracy: ±${pinMeta.accuracy} m` : "";
+        edGpsStatus.style.color = "#15803d";
+        edGpsStatus.innerHTML = `✓ Saved Gate Pin: <strong>${existingCoords}</strong>${accPart}`;
+      } else {
+        edGpsStatus.style.color = "#64748b";
+        edGpsStatus.textContent = "No Gate GPS coordinates saved yet.";
+      }
+    }
+
     const edCodeGroup = document.getElementById("edCode").closest(".form-group");
     if (edCodeGroup) edCodeGroup.classList.toggle("hidden", !isSchool);
 
-    // Logical Name label
     document.getElementById("lblEdSchool").textContent = isSchool
       ? "School Name (Locked)"
       : isOffice
         ? "Office / Institution Name"
         : "Full Name";
 
-    // Designation shown only for Office (not School or Personal)
     const desigGroup = document.getElementById("edHeadDesigGroup");
     desigGroup.classList.toggle("hidden", !isOffice);
     const desigLbl = desigGroup.querySelector("label");
     if (desigLbl) desigLbl.textContent = "Designation";
 
-    // Contact 1 & 2: Principal/Clerk for Schools; Phone Number 1 & 2 for Office & Personal
     const prinNameGroup = document.getElementById("edPrinName").closest(".form-group");
     const clerkNameGroup = document.getElementById("edClerkName").closest(".form-group");
     const clerkPhoneGroup = document.getElementById("edClerkPhone").closest(".form-group");
@@ -1379,15 +1584,14 @@ const AddressModule = {
     document.getElementById("lblEdPrinPhone").textContent = isSchool ? "Principal Phone" : "Phone Number 1";
     if (clerkPhoneLbl) clerkPhoneLbl.textContent = isSchool ? "Clerk Phone" : "Phone Number 2";
 
-    // Update lock banner guidance to match category
     const doBox = document.querySelector("#addrLockBanner .do-box");
     const dontBox = document.querySelector("#addrLockBanner .dont-box");
     if (doBox && dontBox) {
       if (isSchool) {
-        doBox.innerHTML = "<strong>✓ DO:</strong><br/>• Add/update Principal & Clerk names & phone numbers<br/>• Correct street, PO, or PIN code errors";
+        doBox.innerHTML = "<strong>✓ DO:</strong><br/>• Add/update Principal & Clerk names & phone numbers<br/>• Correct street, PO, PIN code, or Gate GPS pin";
         dontBox.innerHTML = "<strong>✕ DON'T:</strong><br/>• Alter School Code, Name, or Category (locked)<br/>• Type temporary notes in address fields";
       } else {
-        doBox.innerHTML = "<strong>✓ DO:</strong><br/>• Update Name, Address, or Phone Numbers 1 & 2<br/>• Correct street, PO, or PIN code errors";
+        doBox.innerHTML = "<strong>✓ DO:</strong><br/>• Update Name, Address, Phone Numbers, or Gate GPS pin<br/>• Correct street, PO, or PIN code errors";
         dontBox.innerHTML = "<strong>✕ DON'T:</strong><br/>• Type temporary notes in address fields<br/>• Create duplicate entries for existing contacts";
       }
     }
@@ -1414,9 +1618,12 @@ const AddressModule = {
     document.getElementById("edCategory").disabled = true;
     document.getElementById("edSchool").disabled = isSchool ? true : disabled;
 
-    ["edHeadDesig", "edLine1", "edLine2", "edDistrict", "edPin", "edState", "edCountry", "edPrinName", "edPrinPhone", "edClerkName", "edClerkPhone"].forEach(id => {
-      document.getElementById(id).disabled = disabled;
+    ["edHeadDesig", "edLine1", "edLine2", "edDistrict", "edPin", "edState", "edCountry", "edPrinName", "edPrinPhone", "edClerkName", "edClerkPhone", "edCoords"].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.disabled = disabled;
     });
+    const capBtn = document.getElementById("btnEdCaptureGps");
+    if (capBtn) capBtn.disabled = disabled;
   },
 
   reviewAddressChanges() {
@@ -1426,6 +1633,22 @@ const AddressModule = {
     const cat = this.getCategory(orig);
     const isSchool = this.isSchoolRecord(orig);
     const isOffice = cat === "Office";
+
+    const edCoordsInp = document.getElementById("edCoords");
+    const rawCoords = edCoordsInp ? edCoordsInp.value.trim() : "";
+    let normalizedCoords = "";
+    if (rawCoords) {
+      const parsed = this.parseCoordsFromText(rawCoords);
+      if (!parsed || !parsed.formatted) {
+        showToast("Enter valid Gate GPS coordinates (e.g. 8.501200, 76.948500) or paste a Google Maps link.");
+        if (edCoordsInp) edCoordsInp.focus();
+        return;
+      }
+      normalizedCoords = parsed.formatted;
+      edCoordsInp.value = normalizedCoords;
+    }
+
+    const origCoords = this.getContactCoords(orig);
 
     const updated = {
       ...orig,
@@ -1441,6 +1664,7 @@ const AddressModule = {
       Principal_Phone: document.getElementById("edPrinPhone").value.trim(),
       Clerk_Name: isSchool ? document.getElementById("edClerkName").value.trim() : "",
       Clerk_Phone: document.getElementById("edClerkPhone").value.trim(),
+      Location_Coords: normalizedCoords,
       Updated_At: DateTimeHelper.nowLocalISO()
     };
 
@@ -1466,12 +1690,17 @@ const AddressModule = {
       }
     });
 
+    if (origCoords !== normalizedCoords) {
+      diffs.push(`<div><strong>Gate GPS Coordinates:</strong> "${origCoords || "none"}" → <strong>"${normalizedCoords || "cleared"}"</strong></div>`);
+    }
+
     if (!diffs.length) {
       showToast("No changes were made.");
       return;
     }
 
-    this.pendingAddrUpdate = updated;
+    const accVal = edCoordsInp && edCoordsInp.dataset.gpsAccuracy ? parseInt(edCoordsInp.dataset.gpsAccuracy, 10) : null;
+    this.pendingAddrUpdate = { ...updated, _gpsAccuracy: accVal };
     document.getElementById("addrDiffSummary").innerHTML = diffs.join("");
     document.getElementById("editAddrFooterBtns").classList.add("hidden");
     document.getElementById("addrDiffConfirmBox").classList.remove("hidden");
@@ -1479,13 +1708,19 @@ const AddressModule = {
 
   async confirmSaveAddressUpdate() {
     if (!this.pendingAddrUpdate) return;
-    const idx = AppStore.addresses.findIndex(a => String(a.Code) === String(this.pendingAddrUpdate.Code));
-    if (idx !== -1) AppStore.addresses[idx] = { ...this.pendingAddrUpdate };
+    const accVal = this.pendingAddrUpdate._gpsAccuracy || null;
+    const cleanRecord = { ...this.pendingAddrUpdate };
+    delete cleanRecord._gpsAccuracy;
+
+    this.setContactCoords(cleanRecord.Code, cleanRecord.School, cleanRecord.Location_Coords || "", accVal);
+
+    const idx = AppStore.addresses.findIndex(a => String(a.Code) === String(cleanRecord.Code));
+    if (idx !== -1) AppStore.addresses[idx] = { ...cleanRecord };
 
     this.printBatches.forEach(batch => {
       batch.items = batch.items.map(q =>
-        String(q.Code) === String(this.pendingAddrUpdate.Code)
-          ? { ...this.pendingAddrUpdate, _qKey: q._qKey, Recipient_Designation: q.Recipient_Designation, Postage_Type: q.Postage_Type }
+        String(q.Code) === String(cleanRecord.Code)
+          ? { ...cleanRecord, _qKey: q._qKey, Recipient_Designation: q.Recipient_Designation, Postage_Type: q.Postage_Type }
           : q
       );
     });
@@ -1493,21 +1728,24 @@ const AddressModule = {
 
     this.callLists.forEach(list => {
       list.items = list.items.map(c =>
-        String(c.Code) === String(this.pendingAddrUpdate.Code)
-          ? { ...c, ...this.pendingAddrUpdate }
+        String(c.Code) === String(cleanRecord.Code)
+          ? { ...c, ...cleanRecord }
           : c
       );
     });
     this.saveCallListsState();
 
     document.getElementById("editAddressModal").classList.add("hidden");
-    await AppStore.pushAction("saveAddress", this.pendingAddrUpdate);
+    await AppStore.pushAction("saveAddress", cleanRecord);
     this.pendingAddrUpdate = null;
     this.renderDistrictFilters();
     this.renderDirectory();
     this.renderQueue();
     this.renderCallQueue();
-    showToast("Contact updated & synced ✓");
+    if (typeof DeliveryModule !== "undefined" && typeof DeliveryModule.renderActiveTasks === "function") {
+      DeliveryModule.renderActiveTasks();
+    }
+    showToast("Contact & Gate Pin updated ✓");
   },
 
   openLargeReader(items, startIndex = 0) {
@@ -1842,7 +2080,45 @@ const AddressModule = {
         const box = document.getElementById(`${inputId}_dupSuggestBox`);
         if (box) box.classList.add("hidden");
       }
+      if (e.target.dataset.captureGps) {
+        const inp = document.getElementById(e.target.dataset.captureGps);
+        const stEl = e.target.dataset.gpsStatus ? document.getElementById(e.target.dataset.gpsStatus) : null;
+        this.captureGpsIntoInput(inp, stEl, e.target);
+      }
     });
+
+    // Auto-normalize pasted Maps URLs / coordinates in Add Contact & Edit Contact fields
+    [
+      ["newOffCoords", "newOffGpsStatus"],
+      ["newPerCoords", "newPerGpsStatus"],
+      ["edCoords", "edGpsStatus"]
+    ].forEach(([inpId, stId]) => {
+      const inp = document.getElementById(inpId);
+      const stEl = document.getElementById(stId);
+      if (inp) {
+        inp.addEventListener("change", () => this.normalizeCoordsInputField(inp, stEl));
+        inp.addEventListener("blur", () => this.normalizeCoordsInputField(inp, stEl));
+      }
+    });
+
+    const btnEdCap = document.getElementById("btnEdCaptureGps");
+    if (btnEdCap) {
+      btnEdCap.addEventListener("click", () => {
+        this.captureGpsIntoInput(document.getElementById("edCoords"), document.getElementById("edGpsStatus"), btnEdCap);
+      });
+    }
+    const btnEdTest = document.getElementById("btnEdTestPin");
+    if (btnEdTest) {
+      btnEdTest.addEventListener("click", () => {
+        const raw = document.getElementById("edCoords").value.trim();
+        const parsed = this.parseCoordsFromText(raw);
+        if (!parsed || !parsed.formatted) {
+          showToast("Enter or capture coordinates first to test on Maps.");
+          return;
+        }
+        window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(parsed.formatted)}`, "_blank", "noopener");
+      });
+    }
 
     document.getElementById("view-address").addEventListener("click", (e) => {
       if (e.target.dataset.queueAddr) {
@@ -2236,7 +2512,7 @@ const AddressModule = {
       this.openPrintPreview(activeBatch ? activeBatch.items : []);
     });
 
-    // Add Contact Type Toggle (Saves to Directory Only — Stays on Add Contact Tab)
+    // Add Contact Type Toggle
     document.querySelectorAll("#newContactTypeGroup button").forEach(btn => {
       btn.addEventListener("click", () => {
         document.querySelectorAll("#newContactTypeGroup button").forEach(b => b.classList.remove("selected"));
@@ -2253,6 +2529,20 @@ const AddressModule = {
         showToast("Enter Office / Institution Name.");
         return;
       }
+      const offCoordsInp = document.getElementById("newOffCoords");
+      const rawCoords = offCoordsInp ? offCoordsInp.value.trim() : "";
+      let parsedCoords = "";
+      if (rawCoords) {
+        const parsed = this.parseCoordsFromText(rawCoords);
+        if (!parsed || !parsed.formatted) {
+          showToast("Enter valid Gate GPS coordinates or leave blank.");
+          if (offCoordsInp) offCoordsInp.focus();
+          return;
+        }
+        parsedCoords = parsed.formatted;
+      }
+      const accVal = offCoordsInp && offCoordsInp.dataset.gpsAccuracy ? parseInt(offCoordsInp.dataset.gpsAccuracy, 10) : null;
+
       const newObj = {
         District_Sl: "",
         Code: "CUSTOM-OFF-" + Date.now().toString().slice(-5),
@@ -2269,15 +2559,24 @@ const AddressModule = {
         Principal_Phone: document.getElementById("newOffPhone").value.trim(),
         Clerk_Name: "",
         Clerk_Phone: "",
+        Location_Coords: parsedCoords,
         Updated_At: DateTimeHelper.nowLocalISO()
       };
+
+      if (parsedCoords) {
+        this.setContactCoords(newObj.Code, newObj.School, parsedCoords, accVal);
+      }
 
       AppStore.addresses.unshift(newObj);
       await AppStore.pushAction("saveAddress", newObj);
 
-      ["newOffName", "newOffHeadDesig", "newOffLine1", "newOffLine2", "newOffDistrict", "newOffPin", "newOffPhone"].forEach(id => {
-        document.getElementById(id).value = "";
+      ["newOffName", "newOffHeadDesig", "newOffLine1", "newOffLine2", "newOffDistrict", "newOffPin", "newOffPhone", "newOffCoords"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = "";
       });
+      if (offCoordsInp) delete offCoordsInp.dataset.gpsAccuracy;
+      const offSt = document.getElementById("newOffGpsStatus");
+      if (offSt) offSt.textContent = "";
       document.getElementById("newOffState").value = "Kerala";
       document.getElementById("newOffCountry").value = "India";
       this.clearDuplicateSuggestion("newOffName");
@@ -2291,6 +2590,20 @@ const AddressModule = {
         showToast("Enter Full Name.");
         return;
       }
+      const perCoordsInp = document.getElementById("newPerCoords");
+      const rawCoords = perCoordsInp ? perCoordsInp.value.trim() : "";
+      let parsedCoords = "";
+      if (rawCoords) {
+        const parsed = this.parseCoordsFromText(rawCoords);
+        if (!parsed || !parsed.formatted) {
+          showToast("Enter valid Location GPS coordinates or leave blank.");
+          if (perCoordsInp) perCoordsInp.focus();
+          return;
+        }
+        parsedCoords = parsed.formatted;
+      }
+      const accVal = perCoordsInp && perCoordsInp.dataset.gpsAccuracy ? parseInt(perCoordsInp.dataset.gpsAccuracy, 10) : null;
+
       const newObj = {
         District_Sl: "",
         Code: "CUSTOM-PER-" + Date.now().toString().slice(-5),
@@ -2307,15 +2620,24 @@ const AddressModule = {
         Principal_Phone: document.getElementById("newPerPhone").value.trim(),
         Clerk_Name: "",
         Clerk_Phone: "",
+        Location_Coords: parsedCoords,
         Updated_At: DateTimeHelper.nowLocalISO()
       };
+
+      if (parsedCoords) {
+        this.setContactCoords(newObj.Code, newObj.School, parsedCoords, accVal);
+      }
 
       AppStore.addresses.unshift(newObj);
       await AppStore.pushAction("saveAddress", newObj);
 
-      ["newPerName", "newPerDesig", "newPerLine1", "newPerLine2", "newPerDistrict", "newPerPin", "newPerPhone"].forEach(id => {
-        document.getElementById(id).value = "";
+      ["newPerName", "newPerDesig", "newPerLine1", "newPerLine2", "newPerDistrict", "newPerPin", "newPerPhone", "newPerCoords"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = "";
       });
+      if (perCoordsInp) delete perCoordsInp.dataset.gpsAccuracy;
+      const perSt = document.getElementById("newPerGpsStatus");
+      if (perSt) perSt.textContent = "";
       document.getElementById("newPerState").value = "Kerala";
       document.getElementById("newPerCountry").value = "India";
       this.clearDuplicateSuggestion("newPerName");
