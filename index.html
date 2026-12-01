@@ -464,7 +464,7 @@
                 </div>
                 <div class="form-group">
                   <label id="lblDItemNumbers">6. File Number & Description</label>
-                  <!-- Dedicated Quick Fill Action Toolbar (Rectangular action buttons, separate from prediction pills) -->
+                  <!-- Dedicated Quick Fill Action Toolbar -->
                   <div id="dQuickFillToolbar" class="row-gap mb-6 hidden" style="flex-wrap:wrap; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:6px 8px;">
                     <span class="small muted" style="font-weight:700;">Quick Fill:</span>
                     <button type="button" class="btn-mini accent" data-item-action="FILL_SERIALS">⚡ Fill Serials</button>
@@ -531,7 +531,7 @@
             <span class="chevron" id="dChev2">▶</span>
           </div>
           <div class="accordion-body collapsed" id="dBody2">
-            <!-- SCHEDULED PICKUP STAGE 2 WRAP (Choose Collected, Nil Visit, or Not Collected directly) -->
+            <!-- SCHEDULED PICKUP STAGE 2 WRAP -->
             <div id="dStage2ScheduledPickupWrap" class="hidden">
               <div class="form-group">
                 <label>1. Pickup Outcome</label>
@@ -575,6 +575,7 @@
                 </div>
                 <div class="row-gap mt-12" style="flex-wrap:wrap;">
                   <button type="button" id="btnSavePickupCollectedLater" class="btn btn-primary" style="flex:1;">Save Collected (Hand Over Later)</button>
+                  <button type="button" id="btnSavePickupContinueTrip" class="btn btn-success hidden" style="flex:1;">Save & Continue Trip →</button>
                   <button type="button" id="btnSavePickupHandoverNow" class="btn btn-success" style="flex:1;">Save & Hand Over Now ✓</button>
                 </div>
               </div>
@@ -585,7 +586,10 @@
                   <label>2. Visit Remarks / Official Contacted <span class="muted small">(Optional)</span></label>
                   <input type="text" id="dPickupNilRemarks" placeholder="e.g. Checked with Tapal clerk; no pending letters..." />
                 </div>
-                <button type="button" id="btnSavePickupNil" class="btn btn-success btn-block mt-12">Save Nil Visit ✓</button>
+                <div class="row-gap mt-12" style="flex-wrap:wrap;">
+                  <button type="button" id="btnSavePickupNil" class="btn btn-success" style="flex:1;">Save Nil Visit ✓</button>
+                  <button type="button" id="btnSavePickupNilContinueTrip" class="btn btn-primary hidden" style="flex:1;">Save Nil & Continue Trip →</button>
+                </div>
               </div>
 
               <!-- Sub-panel C: Not Collected -->
@@ -685,8 +689,9 @@
               <div id="dRoundTripStopsList"></div>
             </div>
 
-            <div class="row-gap mt-12" id="dStage2ActionsRow">
+            <div class="row-gap mt-12" id="dStage2ActionsRow" style="flex-wrap:wrap;">
               <button type="button" id="btnSaveDStage2" class="btn btn-primary" style="flex:1;">Save Delivery</button>
+              <button type="button" id="btnSaveDStage2ContinueTrip" class="btn btn-success hidden" style="flex:1.2;">Save & Continue Trip →</button>
               <button type="button" id="btnSaveInwardAndNextLeg" class="btn btn-success hidden" style="flex:1;">Save & Queue Delivery →</button>
             </div>
           </div>
@@ -876,7 +881,7 @@
       </div>
     </div>
 
-    <!-- SCHEDULED TAB (With Guided Trip Planner, Active Navigation Runner & Task List) -->
+    <!-- SCHEDULED TAB -->
     <div id="dsub-tasks" class="dsub-panel hidden">
       <div class="frozen-top-zone">
         <div class="row-between mb-8">
@@ -888,12 +893,8 @@
         </div>
       </div>
       <div class="scroll-list-zone">
-        <!-- Guided Trip Planner Card -->
         <section id="dTripPlannerCard" class="card hidden" style="border:2px solid #0f4c81; background:#f8fafc;"></section>
-
-        <!-- Active Guided Trip Runner Card -->
         <section id="dActiveTripCard" class="card hidden" style="border:2px solid #15803d; background:#f0fdf4;"></section>
-
         <div id="dActiveTasksList"></div>
       </div>
     </div>
@@ -1032,7 +1033,7 @@
       <div class="scroll-list-zone" id="addressDirectoryList"></div>
     </div>
 
-    <!-- PRINT TAB (Multiple Named Batches, Custom Batch Address, Per-Label Postage Type) -->
+    <!-- PRINT TAB -->
     <div id="asub-queue" class="asub-panel hidden">
       <div class="frozen-top-zone">
         <section class="card" style="padding:8px 10px; margin-bottom:8px;">
@@ -1077,7 +1078,7 @@
       <div class="scroll-list-zone" id="dispatchQueueList"></div>
     </div>
 
-    <!-- CALL LIST TAB (Multiple Named Lists, Event Info Note, Mass Messaging & Export) -->
+    <!-- CALL LIST TAB -->
     <div id="asub-calls" class="asub-panel hidden">
       <div class="frozen-top-zone">
         <section class="card" style="padding:8px 10px; margin-bottom:8px;">
@@ -1121,11 +1122,11 @@
       <div class="scroll-list-zone" id="callQueueList"></div>
     </div>
 
-    <!-- ADD CONTACT TAB (Saves Permanently to Directory Only) -->
+    <!-- ADD CONTACT TAB -->
     <div id="asub-add" class="asub-panel hidden">
       <div class="scroll-form-zone">
         <div class="dir-hint-banner">
-          <strong>Note:</strong> All schools are already listed in the Directory. To update a school's phone number or address, open <strong>Directory → ✎ Details</strong>. Use this form to permanently save external Offices or Personal contacts to the Directory.
+          <strong>Note:</strong> All schools are already listed in the Directory. To update a school's phone number, address, or Gate GPS pin, open <strong>Directory → ✎ Details</strong>. Use this form to permanently save external Offices or Personal contacts to the Directory.
         </div>
 
         <section class="card" style="padding:10px 12px;">
@@ -1179,6 +1180,14 @@
             <label>Office Phone Number</label>
             <input type="text" id="newOffPhone" placeholder="e.g. 0471-2332120" />
           </div>
+          <div class="form-group">
+            <label>Gate GPS Coordinates <span class="muted small">(Optional — Paste Maps link or capture GPS)</span></label>
+            <div class="row-gap">
+              <input type="text" id="newOffCoords" placeholder="e.g. 8.501200, 76.948500 or Maps link" style="flex:1;" />
+              <button type="button" class="btn-mini accent" data-capture-gps="newOffCoords" data-gps-status="newOffGpsStatus">📍 Capture GPS</button>
+            </div>
+            <div id="newOffGpsStatus" class="small muted mt-6"></div>
+          </div>
           <button type="button" id="btnSaveOfficePerm" class="btn btn-primary btn-block mt-12">Save</button>
         </section>
 
@@ -1224,6 +1233,14 @@
           <div class="form-group">
             <label>Mobile / Phone Number</label>
             <input type="text" id="newPerPhone" placeholder="Mobile number" />
+          </div>
+          <div class="form-group">
+            <label>Location GPS Coordinates <span class="muted small">(Optional — Paste Maps link or capture GPS)</span></label>
+            <div class="row-gap">
+              <input type="text" id="newPerCoords" placeholder="e.g. 8.501200, 76.948500 or Maps link" style="flex:1;" />
+              <button type="button" class="btn-mini accent" data-capture-gps="newPerCoords" data-gps-status="newPerGpsStatus">📍 Capture GPS</button>
+            </div>
+            <div id="newPerGpsStatus" class="small muted mt-6"></div>
           </div>
           <button type="button" id="btnSavePersonalPerm" class="btn btn-primary btn-block mt-12">Save</button>
         </section>
@@ -1298,7 +1315,7 @@
     </div>
   </div>
 
-  <!-- Mass Messaging Modal (Group SMS + Sequential WhatsApp Queue) -->
+  <!-- Mass Messaging Modal -->
   <div id="massMessageModal" class="modal hidden no-print">
     <div class="modal-card" style="max-width:460px; max-height:90vh; overflow-y:auto;">
       <div class="row-between">
@@ -1491,7 +1508,7 @@
     </div>
   </div>
 
-  <!-- Contact Details Edit Modal -->
+  <!-- Contact Details Edit Modal (With Editable Gate GPS Coordinates & Accuracy Meter) -->
   <div id="editAddressModal" class="modal hidden no-print">
     <div class="modal-card" style="max-width:460px; max-height:90vh; overflow-y:auto;">
       <div class="row-between">
@@ -1507,7 +1524,7 @@
           <div class="do-box">
             <strong>✓ DO:</strong><br/>
             • Add/update Principal & Clerk names & phone numbers<br/>
-            • Correct street, PO, or PIN code errors
+            • Correct street, PO, PIN code, or Gate GPS pin
           </div>
           <div class="dont-box">
             <strong>✕ DON'T:</strong><br/>
@@ -1543,6 +1560,16 @@
           <div class="form-group" style="flex:1;"><label>Clerk Name</label><input type="text" id="edClerkName" disabled /></div>
           <div class="form-group" style="flex:1;"><label>Clerk Phone</label><input type="text" id="edClerkPhone" disabled /></div>
         </div>
+        <hr style="border:none; border-top:1px solid #e2e8f0; margin:12px 0;" />
+        <div class="form-group">
+          <label>Gate / Entrance GPS Coordinates <span class="muted small">(Editable — Paste Maps link or capture GPS)</span></label>
+          <div class="row-gap">
+            <input type="text" id="edCoords" placeholder="e.g. 8.501200, 76.948500 or Maps link" disabled style="flex:1;" />
+            <button type="button" id="btnEdCaptureGps" class="btn-mini accent" disabled>📍 Capture GPS</button>
+            <button type="button" id="btnEdTestPin" class="btn-mini">🗺️ Test Pin</button>
+          </div>
+          <div id="edGpsStatus" class="small muted mt-6"></div>
+        </div>
       </div>
       <div id="addrDiffConfirmBox" class="no-reason-box hidden mt-12">
         <div class="small" style="font-weight:800; color:var(--danger);">⚠️ Warning: Verify Changes Before Saving</div>
@@ -1576,7 +1603,7 @@
     </div>
   </div>
 
-  <!-- Print Preview Overlay (Sticker Format, Print From Label 1..21, Postage Type, Cut Marks & Sheet Memory) -->
+  <!-- Print Preview Overlay -->
   <div id="printPreviewModal" class="print-overlay hidden">
     <div class="print-controls no-print">
       <div>
@@ -1707,6 +1734,39 @@
     </div>
   </div>
 
+  <!-- Gate Pin & Contact Link Modal for Guided Trip Stops -->
+  <div id="tripPinModal" class="modal hidden no-print">
+    <div class="modal-card" style="max-width:440px; max-height:90vh; overflow-y:auto;">
+      <div class="row-between">
+        <h3 style="margin:0;">Gate Pin & Contact Link</h3>
+        <button type="button" id="btnCloseTripPinModal" class="btn btn-secondary btn-sm">×</button>
+      </div>
+      <div id="tripPinStopBanner" class="som-strip mt-8" style="margin-bottom:8px;"></div>
+
+      <div class="form-group">
+        <label>1. Gate GPS Coordinates <span class="muted small">(Capture at entrance or paste Maps link)</span></label>
+        <div class="row-gap">
+          <input type="text" id="tripPinCoordsInput" placeholder="e.g. 8.501200, 76.948500 or Maps link" style="flex:1;" />
+          <button type="button" id="btnTripPinCaptureGps" class="btn-mini accent">📍 Capture GPS</button>
+        </div>
+        <div id="tripPinGpsStatus" class="small muted mt-6"></div>
+        <div class="row-gap mt-8">
+          <button type="button" id="btnTripPinSaveCoords" class="btn btn-primary btn-sm" style="flex:1;">Save Gate Pin</button>
+          <button type="button" id="btnTripPinTestMap" class="btn btn-secondary btn-sm">🗺️ Test Pin</button>
+          <button type="button" id="btnTripPinClearCoords" class="btn btn-secondary btn-sm" style="color:var(--danger);">Clear</button>
+        </div>
+      </div>
+
+      <hr style="border:none; border-top:1px solid #e2e8f0; margin:12px 0;" />
+
+      <div class="form-group">
+        <label>2. Link to Directory Contact <span class="muted small">(Remembered for future trips)</span></label>
+        <input type="text" id="tripPinContactSearch" placeholder="Search contact name (e.g. Accountant General)..." autocomplete="off" />
+        <div id="tripPinContactResults" class="mt-8" style="max-height:180px; overflow-y:auto;"></div>
+      </div>
+    </div>
+  </div>
+
   <!-- Structured 3-Section SOM Detailed Report Modal -->
   <div id="postageReportModal" class="modal hidden no-print">
     <div class="modal-card" style="max-width:460px; max-height:90vh; overflow-y:auto;">
@@ -1741,7 +1801,7 @@
     </div>
   </div>
 
-  <!-- Structured Task Detailed Report Modal (With Relay Chain, Resume & Post-Delivery Return) -->
+  <!-- Structured Task Detailed Report Modal -->
   <div id="deliveryReportModal" class="modal hidden no-print">
     <div class="modal-card" style="max-width:460px; max-height:90vh; overflow-y:auto;">
       <div class="row-between">
@@ -1750,10 +1810,8 @@
       </div>
       <div id="deliveryReportBody" class="mt-8"></div>
 
-      <!-- Action Bar for Held / Delivered Records -->
       <div id="deliveryLifecycleActionBox" class="som-strip hidden mt-12" style="flex-direction:column; align-items:stretch; gap:8px;"></div>
 
-      <!-- Resume Held File (Same Edited vs New Replacement No.) -->
       <div id="resumeHeldFileBox" class="no-reason-box hidden mt-12" style="background:#eff6ff; border-color:#93c5fd;">
         <div class="small" style="font-weight:800; color:#0f4c81;">🔄 Resume / Send File</div>
         <div class="form-group" style="margin-top:6px;">
@@ -1779,7 +1837,6 @@
         </div>
       </div>
 
-      <!-- Continue Relay (Add Next Linked Leg: Delivery <-> Collection) -->
       <div id="continueRelayBox" class="no-reason-box hidden mt-12" style="background:#f0fdf4; border-color:#bbf7d0;">
         <div class="small" style="font-weight:800; color:#166534;">➕ Continue Relay (Add Next Leg)</div>
         <div class="form-group" style="margin-top:6px;">
@@ -1810,7 +1867,6 @@
         </div>
       </div>
 
-      <!-- Post-Delivery Return Inline Form (Spawns Linked Return Collection Leg) -->
       <div id="postDeliveryReturnBox" class="no-reason-box hidden mt-12">
         <div class="small" style="font-weight:800; color:var(--danger);">↩ Record Post-Delivery Return for Correction</div>
         <div class="form-group" style="margin-top:6px;">
