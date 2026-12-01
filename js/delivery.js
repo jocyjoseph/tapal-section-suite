@@ -2,8 +2,10 @@ const DeliveryModule = {
   currentTask: null,
   natureMode: "Same",
   selectedUnrepIds: new Set(),
+  selectedUnrepPostageIds: new Set(),
   batchReportIds: [],
   groupReportIds: [],
+  groupReportPostageIds: [],
   inspectingTaskId: null,
   latestLegTaskId: null,
   lastReportPlainText: "",
@@ -33,7 +35,6 @@ const DeliveryModule = {
 
   // =========================================================
   // RELAY CHAIN PERSISTENCE (STORED IN RoundTrip_Stops_JSON)
-  // Survives Google Sheets sync & normalizeDeliveryRow() with zero schema edits
   // =========================================================
   getRelayMeta(t) {
     if (!t) {
@@ -56,7 +57,6 @@ const DeliveryModule = {
       } catch (e) {}
     }
 
-    // Legacy fallback for in-memory or pre-v31 records
     let legacyEvents = [];
     try {
       const arr = JSON.parse(t.Movement_Chain_JSON || "[]");
@@ -178,6 +178,14 @@ const DeliveryModule = {
     return t.Delivery_Status === "Delivered" && Boolean(t.Receipt_Given);
   },
 
+  formatItemDateDisplay(isoDate) {
+    const s = String(isoDate || "").trim();
+    if (!s) return "";
+    const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+    return s;
+  },
+
   getDirectionBadgeHTML(t) {
     const legNum = this.getLegNumber(t);
     const legSuffix = legNum > 1 ? ` • Leg #${legNum}` : "";
@@ -239,14 +247,15 @@ const DeliveryModule = {
     let items = [];
     try { items = JSON.parse(t.Items_JSON || "[]"); } catch (e) {}
     if (!items.length) {
-      items = [{ nature: t.Nature || "File", number: "", description: legacyDesc }];
+      items = [{ nature: t.Nature || "File", number: "", date: "", description: legacyDesc }];
     }
 
     return items.map((it, idx) => {
       const nat = String(it.nature || t.Nature || "File").trim();
       const num = String(it.number || "").trim();
+      const dtStr = this.formatItemDateDisplay(it.date);
       const itemDesc = String(it.description !== undefined ? it.description : legacyDesc).trim();
-      const filePart = num ? `${nat} #${num}` : nat;
+      const filePart = `${num ? `${nat} #${num}` : nat}${dtStr ? ` (${dtStr})` : ""}`;
       const lineText = itemDesc ? `${idx + 1}. ${filePart} - ${itemDesc}` : `${idx + 1}. ${filePart}`;
       return `<div class="card-line small"><span class="card-line-text">${lineText}</span></div>`;
     }).join("");
@@ -257,7 +266,7 @@ const DeliveryModule = {
       ["dCreatedDT", "dCreatedDTLabel", "Date & Time"],
       ["dCompletedDT", "dCompletedDTLabel", "Date & Time"],
       ["dReplyDT", "dReplyDTLabel", "Reply Time"],
-      ["dReportedDT", "dReportedDTLabel", "Receipt Time"],
+      ["dReportedDT", "dReportedDTLabel", "Reporting Time"],
       ["dEnquiryReportedDT", "dEnquiryReportedDTLabel", "Reporting Time"],
       ["dRtReturnDT", "dRtReturnDTLabel", "Return Time"],
       ["dReturnHandoverDT", "dReturnHandoverDTLabel", "Return Handover Time"]
@@ -318,7 +327,7 @@ const DeliveryModule = {
       document.getElementById("lblDSection").textContent = "2. Section";
       document.getElementById("lblDNature").textContent = "3. Nature of File / Document";
       document.getElementById("lblDItemCount").textContent = "4. No. of File / Document";
-      document.getElementById("lblDItemNumbers").textContent = "5. File Number & Description";
+      document.getElementById("lblDItemNumbers").textContent = "5. File Number, Date & Description";
       document.getElementById("lblDAttachments").textContent = "6. Attachments?";
       document.getElementById("dPlannedDTGroup").classList.add("hidden");
       document.getElementById("dUrgencyFieldGroup").classList.remove("hidden");
@@ -339,7 +348,7 @@ const DeliveryModule = {
       document.getElementById("lblDSection").textContent = "3. Section";
       document.getElementById("lblDNature").textContent = "4. Nature of File / Document";
       document.getElementById("lblDItemCount").textContent = "5. No. of File / Document";
-      document.getElementById("lblDItemNumbers").textContent = "6. File Number & Description";
+      document.getElementById("lblDItemNumbers").textContent = "6. File Number, Date & Description";
       document.getElementById("lblDAttachments").textContent = "7. Attachments?";
       document.getElementById("dPlannedDTGroup").classList.remove("hidden");
       document.getElementById("dUrgencyFieldGroup").classList.remove("hidden");
@@ -447,12 +456,37 @@ const DeliveryModule = {
       document.getElementById("dFileItemsSectionWrap").classList.remove("hidden");
       document.getElementById("lblDNature").textContent = "4. Nature of File / Document";
       document.getElementById("lblDItemCount").textContent = "5. No. of File / Document";
-      document.getElementById("lblDItemNumbers").textContent = "6. File Number & Description";
+      document.getElementById("lblDItemNumbers").textContent = "6. File Number, Date & Description";
       document.getElementById("lblDAttachments").textContent = "7. Attachments?";
       document.getElementById("dUrgencyFieldGroup").classList.remove("hidden");
       document.getElementById("lblDUrgency").textContent = "8. Urgency Scale";
       document.getElementById("dCard2").classList.remove("hidden");
       document.getElementById("btnSaveDStage1").textContent = "Save Collection";
+    }
+  },
+
+  applyReceiptModeUI(prefix, val) {
+    const isNo = val === "No";
+    const isYesOrVerbal = val === "Yes" || val === "Not Required";
+    const isVerbal = val === "Not Required";
+
+    if (prefix === "d") {
+      document.getElementById("dReceiptNoBox").classList.toggle("hidden", !isNo);
+      document.getElementById("dReceiptYesFields").classList.toggle("hidden", !isYesOrVerbal);
+      const lbl = document.getElementById("lblDReceiptReceiver");
+      if (lbl) lbl.textContent = isVerbal ? "2. Reported To (Staff Name)" : "2. Receipt Receiver's Name";
+      const inp = document.getElementById("dReceiverName");
+      if (inp) inp.placeholder = isVerbal ? "Staff informed verbally..." : "Staff who received the signed receipt";
+    } else if (prefix === "rt") {
+      document.getElementById("dRtReceiptNoBox").classList.toggle("hidden", !isNo);
+      document.getElementById("dRtReceiptYesFields").classList.toggle("hidden", !isYesOrVerbal);
+      const lbl = document.getElementById("lblDRtReceiptReceiver");
+      if (lbl) lbl.textContent = isVerbal ? "Reported To (Staff Name)" : "Receipt Received By (Staff Name)";
+    } else if (prefix === "grp") {
+      document.getElementById("grpReceiptNoBox").classList.toggle("hidden", !isNo);
+      document.getElementById("grpReceiptYesFields").classList.toggle("hidden", !isYesOrVerbal);
+      const lbl = document.getElementById("lblGrpReceiver");
+      if (lbl) lbl.textContent = isVerbal ? "3. Reported To (Staff Name)" : "3. Receiver's Name";
     }
   },
 
@@ -479,7 +513,7 @@ const DeliveryModule = {
       Nature: "File",
       Item_Count: 1,
       Nature_Mode: "Same",
-      Items_JSON: JSON.stringify([{ number: "", description: "" }]),
+      Items_JSON: JSON.stringify([{ number: "", date: "", description: "" }]),
       Items_Summary: "",
       Description: "",
       Has_Attachments: "No",
@@ -705,8 +739,7 @@ const DeliveryModule = {
     this.renderRoundTripStops(stops);
 
     this.setToggle("dReceiptGivenGroup", t.Receipt_Given || "");
-    document.getElementById("dReceiptNoBox").classList.toggle("hidden", t.Receipt_Given !== "No");
-    document.getElementById("dReceiptYesFields").classList.toggle("hidden", t.Receipt_Given !== "Yes");
+    this.applyReceiptModeUI("d", t.Receipt_Given || "");
     document.getElementById("dReceiptNoReason").value = t.Receipt_No_Reason || "";
     document.getElementById("dReceiverName").value = t.Receiver_Name || "";
     document.getElementById("dReportedDT").value = DateTimeHelper.toDateTimeLocalValue(t.Reported_DateTime);
@@ -720,8 +753,7 @@ const DeliveryModule = {
     document.getElementById("dRtDocReceiverName").value = t.Stage2_Receiver_Name || "";
     document.getElementById("dRtReturnDT").value = DateTimeHelper.toDateTimeLocalValue(t.Reported_DateTime);
     this.setToggle("dRtReceiptGivenGroup", t.Receipt_Given || "");
-    document.getElementById("dRtReceiptNoBox").classList.toggle("hidden", t.Receipt_Given !== "No");
-    document.getElementById("dRtReceiptYesFields").classList.toggle("hidden", t.Receipt_Given !== "Yes");
+    this.applyReceiptModeUI("rt", t.Receipt_Given || "");
     document.getElementById("dRtReceiptNoReason").value = t.Receipt_No_Reason || "";
     document.getElementById("dRtReceiptReceiverName").value = t.Receiver_Name || "";
     document.getElementById("dRtComments").value = t.Stage2_Comments || "";
@@ -824,13 +856,92 @@ const DeliveryModule = {
     return stops;
   },
 
+  // =========================================================
+  // DYNAMIC ITEMS, SERIAL AUTO-FILL & SMART HELPERS
+  // =========================================================
+  parseSerialPattern(str) {
+    const raw = String(str || "").trim();
+    if (!raw) return null;
+
+    // 1. Match number immediately before a financial-year or 4-digit year suffix (e.g. "CB 57/26-27" or "E3/2742/2026")
+    const fyMatch = raw.match(/^(.*?)(\d+)(\/(?:20\d{2}|\d{2}-\d{2}).*)$/);
+    if (fyMatch) {
+      return {
+        prefix: fyMatch[1],
+        numStr: fyMatch[2],
+        startNum: parseInt(fyMatch[2], 10),
+        suffix: fyMatch[3]
+      };
+    }
+
+    // 2. Fallback: match the last numeric sequence in the string (e.g. "Bill 105" or "File-009")
+    const tailMatch = raw.match(/^(.*?)(\d+)([^\d]*)$/);
+    if (tailMatch) {
+      return {
+        prefix: tailMatch[1],
+        numStr: tailMatch[2],
+        startNum: parseInt(tailMatch[2], 10),
+        suffix: tailMatch[3]
+      };
+    }
+    return null;
+  },
+
+  fillSerialNumbersFromFirst() {
+    const numInputs = [...document.querySelectorAll("#dDynamicItemsWrap .d-item-number")];
+    if (numInputs.length < 2) return;
+    const firstVal = numInputs[0].value.trim();
+    const parsed = this.parseSerialPattern(firstVal);
+    if (!parsed) {
+      showToast("Enter a starting number in Item #1 first (e.g. CB 57/26-27).");
+      numInputs[0].focus();
+      return;
+    }
+
+    for (let i = 1; i < numInputs.length; i++) {
+      const nextNum = String(parsed.startNum + i).padStart(parsed.numStr.length, "0");
+      numInputs[i].value = `${parsed.prefix}${nextNum}${parsed.suffix}`;
+    }
+    showToast(`Filled ${numInputs.length} serial numbers ✓`);
+  },
+
+  copyFirstDateToAll() {
+    const dateInputs = [...document.querySelectorAll("#dDynamicItemsWrap .d-item-date")];
+    if (dateInputs.length < 2) return;
+    const firstDate = dateInputs[0].value;
+    if (!firstDate) {
+      showToast("Select a date in Item #1 first.");
+      dateInputs[0].focus();
+      return;
+    }
+    for (let i = 1; i < dateInputs.length; i++) {
+      dateInputs[i].value = firstDate;
+    }
+    showToast("Copied date to all items ✓");
+  },
+
+  copyFirstDescToAll() {
+    const descInputs = [...document.querySelectorAll("#dDynamicItemsWrap .d-item-desc")];
+    if (descInputs.length < 2) return;
+    const firstDesc = descInputs[0].value.trim();
+    if (!firstDesc) {
+      showToast("Enter a description in Item #1 first.");
+      descInputs[0].focus();
+      return;
+    }
+    for (let i = 1; i < descInputs.length; i++) {
+      descInputs[i].value = firstDesc;
+    }
+    showToast("Copied description to all items ✓");
+  },
+
   renderDynamicItems(existingItems = []) {
     const nature = document.getElementById("dNature").value.trim() || "File";
     const count = Math.max(1, Math.min(30, parseInt(document.getElementById("dItemCount").value || "1", 10)));
     const isRt = (this.currentTask && this.currentTask.Direction === "Round-Trip");
 
     document.getElementById("lblDItemCount").textContent = `${isRt ? "4" : "5"}. No. of ${nature}`;
-    document.getElementById("lblDItemNumbers").textContent = `${isRt ? "5" : "6"}. ${count > 1 ? nature + " Numbers & Descriptions" : nature + " Number & Description"}`;
+    document.getElementById("lblDItemNumbers").textContent = `${isRt ? "5" : "6"}. ${count > 1 ? nature + " Numbers, Dates & Descriptions" : nature + " Number, Date & Description"}`;
 
     const modeWrap = document.getElementById("dSameVariousWrap");
     modeWrap.classList.toggle("hidden", count <= 1);
@@ -843,23 +954,26 @@ const DeliveryModule = {
       const prev = existingItems[i] || {};
       const numVal = prev.number || "";
       const natVal = prev.nature || "";
+      const dateVal = prev.date || "";
       const descVal = prev.description || "";
       const itemLabel = this.natureMode === "Various" && natVal ? natVal : nature;
 
       rows.push(`
         <div class="file-item-card">
-          <div class="file-item-top">
+          <div class="file-item-top" style="flex-wrap:wrap;">
             <span class="badge primary" style="min-width:26px; text-align:center;">${i + 1}</span>
             ${count > 1 && this.natureMode === "Various"
-              ? `<input type="text" class="d-item-nature" list="dNatureList" value="${natVal}" placeholder="Nature (e.g. Cheque)" style="max-width:125px;" />`
+              ? `<input type="text" class="d-item-nature" list="dNatureList" value="${natVal}" placeholder="Nature" style="max-width:110px;" />`
               : ""}
-            <input type="text" class="d-item-number" value="${numVal}" placeholder="${itemLabel} No. #${i + 1}" />
+            <input type="text" class="d-item-number" value="${numVal}" placeholder="${itemLabel} No. #${i + 1}" style="flex:1.4; min-width:120px;" />
+            <input type="date" class="d-item-date" value="${dateVal}" title="Document Date (Optional)" style="flex:1; min-width:125px; max-width:150px;" />
           </div>
           <input type="text" class="d-item-desc" value="${descVal}" placeholder="Description for #${i + 1} (Optional)..." />
         </div>
       `);
     }
     wrap.innerHTML = rows.join("");
+    this.refreshLearnedOptions();
   },
 
   collectDynamicItems() {
@@ -869,10 +983,12 @@ const DeliveryModule = {
     cards.forEach(card => {
       const natInp = card.querySelector(".d-item-nature");
       const numInp = card.querySelector(".d-item-number");
+      const dateInp = card.querySelector(".d-item-date");
       const descInp = card.querySelector(".d-item-desc");
       items.push({
         nature: (natInp && natInp.value.trim()) ? natInp.value.trim() : defaultNature,
         number: numInp ? numInp.value.trim() : "",
+        date: dateInp ? dateInp.value.trim() : "",
         description: descInp ? descInp.value.trim() : ""
       });
     });
@@ -883,7 +999,8 @@ const DeliveryModule = {
     if (!items || !items.length) return fallbackNature;
     return items.map((it, idx) => {
       const nat = it.nature || fallbackNature;
-      const base = it.number ? `${nat} #${it.number}` : `${nat} (${idx + 1})`;
+      const dtStr = this.formatItemDateDisplay(it.date);
+      const base = `${it.number ? `${nat} #${it.number}` : `${nat} (${idx + 1})`}${dtStr ? ` (${dtStr})` : ""}`;
       return it.description ? `${base} - ${it.description}` : base;
     }).join(", ");
   },
@@ -1161,7 +1278,6 @@ const DeliveryModule = {
     const eventDT = document.getElementById("dCompletedDT").value || DateTimeHelper.nowLocalISO();
     const comments = document.getElementById("dStage2Comments").value.trim();
 
-    // Return Collection Handover to Our Section
     if (isRetCol && status === "Delivered") {
       const nextBtn = document.querySelector("#dInwardReturnNextGroup button.selected");
       const nextAction = nextBtn ? nextBtn.dataset.irnext : "HOLD";
@@ -1398,7 +1514,7 @@ const DeliveryModule = {
       }
       const recGiven = this.getToggle("dRtReceiptGivenGroup");
       if (!recGiven) {
-        showToast("Select Yes or No for Receipt Received.");
+        showToast("Select Receipt option.");
         return;
       }
       const recNoReason = document.getElementById("dRtReceiptNoReason").value.trim();
@@ -1409,8 +1525,8 @@ const DeliveryModule = {
         document.getElementById("dRtReceiptNoReason").focus();
         return;
       }
-      if (recGiven === "Yes" && !recReceiver) {
-        showToast("Enter who received the receipt.");
+      if ((recGiven === "Yes" || recGiven === "Not Required") && !recReceiver) {
+        showToast(recGiven === "Not Required" ? "Enter staff informed verbally." : "Enter who received the receipt.");
         document.getElementById("dRtReceiptReceiverName").focus();
         return;
       }
@@ -1420,7 +1536,7 @@ const DeliveryModule = {
       this.currentTask.Reported_DateTime = document.getElementById("dRtReturnDT").value || DateTimeHelper.nowLocalISO();
       this.currentTask.Receipt_Given = recGiven;
       this.currentTask.Receipt_No_Reason = recGiven === "No" ? recNoReason : "";
-      this.currentTask.Receiver_Name = recGiven === "Yes" ? recReceiver : "";
+      this.currentTask.Receiver_Name = (recGiven === "Yes" || recGiven === "Not Required") ? recReceiver : "";
       this.currentTask.Stage2_Comments = document.getElementById("dRtComments").value.trim();
 
       this.upsertLocalTask(this.currentTask);
@@ -1434,7 +1550,7 @@ const DeliveryModule = {
 
     const given = this.getToggle("dReceiptGivenGroup");
     if (!given) {
-      showToast("Select Yes or No for Receipt.");
+      showToast("Select Receipt / Reporting option.");
       return;
     }
 
@@ -1447,8 +1563,8 @@ const DeliveryModule = {
       document.getElementById("dReceiptNoReason").focus();
       return;
     }
-    if (given === "Yes" && !receiver) {
-      showToast("Enter Receiver's Name.");
+    if ((given === "Yes" || given === "Not Required") && !receiver) {
+      showToast(given === "Not Required" ? "Enter staff informed verbally." : "Enter Receiver's Name.");
       document.getElementById("dReceiverName").focus();
       return;
     }
@@ -1461,14 +1577,20 @@ const DeliveryModule = {
 
     this.currentTask.Receipt_Given = given;
     this.currentTask.Receipt_No_Reason = given === "No" ? noReason : "";
-    this.currentTask.Receiver_Name = given === "Yes" ? receiver : "";
-    this.currentTask.Reported_DateTime = given === "Yes" ? repDT : DateTimeHelper.nowLocalISO();
+    this.currentTask.Receiver_Name = (given === "Yes" || given === "Not Required") ? receiver : "";
+    this.currentTask.Reported_DateTime = (given === "Yes" || given === "Not Required") ? repDT : DateTimeHelper.nowLocalISO();
+
+    const eventOutcome = given === "Yes"
+      ? "Receipt Submitted"
+      : given === "Not Required"
+        ? "Reported (Verbal — No Receipt Required)"
+        : "Reported (No Receipt)";
 
     this.appendRelayEvent(this.currentTask, {
       attempt: this.getAttemptNumber(this.currentTask),
-      outcome: given === "Yes" ? "Receipt Submitted" : "Reported (No Receipt)",
+      outcome: eventOutcome,
       dt: this.currentTask.Reported_DateTime,
-      receiver: given === "Yes" ? receiver : "",
+      receiver: (given === "Yes" || given === "Not Required") ? receiver : "",
       reason: given === "No" ? noReason : ""
     });
 
@@ -1500,7 +1622,7 @@ const DeliveryModule = {
     let items = [];
     try { items = JSON.parse(sourceTask.Items_JSON || "[]"); } catch (e) {}
     if (!items.length) {
-      items = [{ nature: sourceTask.Nature || "File", number: "", description: sourceTask.Description || "" }];
+      items = [{ nature: sourceTask.Nature || "File", number: "", date: "", description: sourceTask.Description || "" }];
     }
     if (opts.newNumber !== undefined && opts.newNumber !== "") {
       items[0].number = opts.newNumber;
@@ -1554,7 +1676,6 @@ const DeliveryModule = {
       ]
     });
 
-    // Persist Chain_ID inside sourceTask.RoundTrip_Stops_JSON so Google Sheets keeps the link
     this.saveRelayMeta(sourceTask, srcMeta);
     this.upsertLocalTask(sourceTask);
     await AppStore.pushAction("saveDelivery", sourceTask);
@@ -1770,27 +1891,42 @@ const DeliveryModule = {
   },
 
   // =========================================================
-  // GROUP REPORTING MODAL
+  // GROUP REPORTING MODAL (SUPPORTS BOTH DELIVERIES & POSTAGE BATCHES)
   // =========================================================
   openGroupReportModal() {
-    if (!this.selectedUnrepIds.size) {
+    const totalSelected = this.selectedUnrepIds.size + this.selectedUnrepPostageIds.size;
+    if (!totalSelected) {
       showToast("Select at least 1 completed task first.");
       return;
     }
     this.groupReportIds = [...this.selectedUnrepIds];
+    this.groupReportPostageIds = [...this.selectedUnrepPostageIds];
+
     const selectedTasks = this.groupReportIds
       .map(id => AppStore.deliveries.find(t => String(t.Task_ID) === String(id)))
       .filter(Boolean);
+    const selectedPostage = this.groupReportPostageIds
+      .map(id => (AppStore.batches || []).find(b => String(b.Batch_ID) === String(id)))
+      .filter(Boolean);
 
-    const offices = [...new Set(selectedTasks.map(t => t.Office_Name).filter(Boolean))];
+    const summaryParts = [];
+    if (selectedTasks.length) summaryParts.push(`${selectedTasks.length} Delivery Task(s)`);
+    if (selectedPostage.length) summaryParts.push(`${selectedPostage.length} Postage Batch(es)`);
+
+    const offices = [
+      ...new Set([
+        ...selectedTasks.map(t => t.Office_Name).filter(Boolean),
+        ...(selectedPostage.length ? ["Post Office"] : [])
+      ])
+    ];
+
     document.getElementById("groupReportSummary").innerHTML = `
-      <span class="som-strip-title">${selectedTasks.length} Task(s) Selected</span>
+      <span class="som-strip-title">${summaryParts.join(" + ")} Selected</span>
       <span class="small muted">${offices.slice(0, 2).join(", ")}${offices.length > 2 ? "..." : ""}</span>
     `;
 
     this.setToggle("grpReceiptGivenGroup", "");
-    document.getElementById("grpReceiptNoBox").classList.add("hidden");
-    document.getElementById("grpReceiptYesFields").classList.add("hidden");
+    this.applyReceiptModeUI("grp", "");
     document.getElementById("grpReceiptNoReason").value = "";
     document.getElementById("grpReceiverName").value = "";
     const dtInp = document.getElementById("grpReportedDT");
@@ -1805,7 +1941,10 @@ const DeliveryModule = {
       `<button type="button" class="smart-chip" data-grpfill="grpReceiptNoReason" data-grpval="${r}">${r}</button>`
     ).join("");
 
-    const receivers = AppStore.rankByFrequency(AppStore.deliveries.map(t => t.Receiver_Name)).slice(0, 6);
+    const receivers = AppStore.rankByFrequency([
+      ...AppStore.deliveries.map(t => t.Receiver_Name),
+      ...(AppStore.batches || []).map(b => b.Received_By || b.Tapal_Received_By)
+    ]).slice(0, 6);
     document.getElementById("grpReceiverChips").innerHTML = receivers.map((n, i) =>
       `<button type="button" class="smart-chip ${i === 0 ? "top-rank" : ""}" data-grpfill="grpReceiverName" data-grpval="${n}">${n}</button>`
     ).join("");
@@ -1816,7 +1955,7 @@ const DeliveryModule = {
   async saveGroupReport() {
     const given = this.getToggle("grpReceiptGivenGroup");
     if (!given) {
-      showToast("Select Yes or No for Receipt.");
+      showToast("Select Receipt / Reporting option.");
       return;
     }
 
@@ -1829,43 +1968,81 @@ const DeliveryModule = {
       document.getElementById("grpReceiptNoReason").focus();
       return;
     }
-    if (given === "Yes" && !receiver) {
-      showToast("Enter Receiver's Name.");
+    if ((given === "Yes" || given === "Not Required") && !receiver) {
+      showToast(given === "Not Required" ? "Enter staff informed verbally." : "Enter Receiver's Name.");
       document.getElementById("grpReceiverName").focus();
       return;
     }
 
-    const updatedList = [];
+    const updatedTasks = [];
     this.groupReportIds.forEach(id => {
       const t = AppStore.deliveries.find(x => String(x.Task_ID) === String(id));
       if (t) {
         t.Receipt_Given = given;
         t.Receipt_No_Reason = given === "No" ? noReason : "";
-        t.Receiver_Name = given === "Yes" ? receiver : "";
-        t.Reported_DateTime = given === "Yes" ? repDT : DateTimeHelper.nowLocalISO();
+        t.Receiver_Name = (given === "Yes" || given === "Not Required") ? receiver : "";
+        t.Reported_DateTime = (given === "Yes" || given === "Not Required") ? repDT : DateTimeHelper.nowLocalISO();
+        const outcomeTxt = given === "Yes"
+          ? "Receipt Submitted"
+          : given === "Not Required"
+            ? "Reported (Verbal — No Receipt Required)"
+            : "Reported (No Receipt)";
         this.appendRelayEvent(t, {
           attempt: this.getAttemptNumber(t),
-          outcome: given === "Yes" ? "Receipt Submitted" : "Reported (No Receipt)",
+          outcome: outcomeTxt,
           dt: t.Reported_DateTime,
-          receiver: given === "Yes" ? receiver : "",
+          receiver: (given === "Yes" || given === "Not Required") ? receiver : "",
           reason: given === "No" ? noReason : ""
         });
-        updatedList.push({ ...t });
+        updatedTasks.push({ ...t });
+      }
+    });
+
+    const updatedPostage = [];
+    this.groupReportPostageIds.forEach(id => {
+      const b = (AppStore.batches || []).find(x => String(x.Batch_ID) === String(id));
+      if (b) {
+        if (given === "No") {
+          b.Given_To_Tapal = "No";
+          b.Tapal_No_Reason = noReason;
+        } else {
+          b.Given_To_Tapal = "Yes";
+          b.Received_By = receiver;
+          b.Tapal_Received_By = receiver;
+          b.Given_DateTime = repDT;
+          b.Tapal_DateTime = repDT;
+        }
+        updatedPostage.push({ ...b });
       }
     });
 
     this.groupReportIds = [];
+    this.groupReportPostageIds = [];
     this.selectedUnrepIds.clear();
+    this.selectedUnrepPostageIds.clear();
     document.getElementById("groupReportModal").classList.add("hidden");
 
-    await AppStore.pushAction("saveDeliveryBatch", updatedList);
-    showToast(`Reported ${updatedList.length} tasks ✓`);
+    if (updatedTasks.length) {
+      await AppStore.pushAction("saveDeliveryBatch", updatedTasks);
+    }
+    for (const b of updatedPostage) {
+      await AppStore.pushAction("saveBatch", b);
+    }
+    if (updatedPostage.length && typeof PostageModule !== "undefined") {
+      if (typeof PostageModule.renderHistory === "function") PostageModule.renderHistory();
+      if (typeof PostageModule.renderSearch === "function") PostageModule.renderSearch();
+    }
+
+    const totalDone = updatedTasks.length + updatedPostage.length;
+    showToast(`Reported ${totalDone} item(s) ✓`);
     this.renderUnreportedTasks();
-    this.switchSubView("history");
+    if (updatedTasks.length) {
+      this.switchSubView("history");
+    }
   },
 
   // =========================================================
-  // SUMMARIES & LEARNED OPTIONS
+  // SUMMARIES & LEARNED OPTIONS (WITH PATTERN & DESCRIPTION CHIPS)
   // =========================================================
   updateStageSummaries() {
     const t = this.currentTask;
@@ -1907,7 +2084,7 @@ const DeliveryModule = {
         : "Pending";
       const s3Done = t.Delivery_Status === "Returned" && Boolean(t.Receipt_Given);
       document.getElementById("dSummary3").textContent = s3Done
-        ? `Received by ${t.Stage2_Receiver_Name} • Receipt: ${t.Receipt_Given}`
+        ? `Received by ${t.Stage2_Receiver_Name} • ${t.Receipt_Given === "Not Required" ? "Verbal" : `Receipt: ${t.Receipt_Given}`}`
         : "Pending";
 
       document.getElementById("dCard1").classList.toggle("completed", s1Done);
@@ -1932,10 +2109,13 @@ const DeliveryModule = {
     document.getElementById("dCard2").classList.toggle("completed", s2Done);
 
     const s3Done = Boolean(t.Receipt_Given) || t.Delivery_Status === "Returned & Closed" || t.Delivery_Status === "Held for Correction";
+    const recText = t.Receipt_Given === "Not Required"
+      ? "Verbal (No Receipt Req.)"
+      : `Receipt: ${t.Receipt_Given}`;
     document.getElementById("dSummary3").textContent = t.Delivery_Status === "Returned"
       ? "Awaiting handover back to section"
       : s3Done
-        ? `${t.Delivery_Status === "Held for Correction" ? "Held for Correction" : t.Delivery_Status === "Returned & Closed" ? "Returned & Closed" : `Receipt: ${t.Receipt_Given}`}${t.Receiver_Name ? " (" + t.Receiver_Name + ")" : ""}`
+        ? `${t.Delivery_Status === "Held for Correction" ? "Held for Correction" : t.Delivery_Status === "Returned & Closed" ? "Returned & Closed" : recText}${t.Receiver_Name ? " (" + t.Receiver_Name + ")" : ""}`
         : "Pending";
     document.getElementById("dCard3").classList.toggle("completed", s3Done);
   },
@@ -1971,18 +2151,37 @@ const DeliveryModule = {
     ).join("");
 
     const prefixes = [];
+    const pastDescs = [];
     AppStore.deliveries.forEach(t => {
       try {
         JSON.parse(t.Items_JSON || "[]").forEach(it => {
-          const m = String(it.number || "").match(/^([A-Za-z0-9\-/]+\/)\d+/);
+          const m = String(it.number || "").match(/^([A-Za-z0-9\-/]+\/)/);
           if (m) prefixes.push(m[1]);
+          if (it.description && String(it.description).trim()) {
+            pastDescs.push(String(it.description).trim());
+          }
         });
       } catch (e) {}
     });
-    const topPatterns = AppStore.rankByFrequency(prefixes).slice(0, 4);
-    document.getElementById("dPatternChips").innerHTML = topPatterns.map(p =>
+
+    const itemCount = Math.max(1, parseInt(document.getElementById("dItemCount").value || "1", 10));
+    const bulkActionChips = itemCount > 1 ? `
+      <button type="button" class="smart-chip top-rank" data-item-action="FILL_SERIALS">⚡ Fill Serials</button>
+      <button type="button" class="smart-chip" data-item-action="COPY_DATE">📅 Copy Date to All</button>
+      <button type="button" class="smart-chip" data-item-action="COPY_DESC">📝 Copy Desc to All</button>
+    ` : "";
+
+    const topPatterns = AppStore.rankByFrequency(prefixes).slice(0, 3);
+    const patternChips = topPatterns.map(p =>
       `<button type="button" class="smart-chip" data-dpattern="${p}">+ ${p}...</button>`
     ).join("");
+
+    const topDescs = AppStore.rankByFrequency(pastDescs).slice(0, 3);
+    const descChips = topDescs.map(d =>
+      `<button type="button" class="smart-chip" data-ddesc="${d.replace(/"/g, "&quot;")}">+ ${d.slice(0, 26)}${d.length > 26 ? "…" : ""}</button>`
+    ).join("");
+
+    document.getElementById("dPatternChips").innerHTML = bulkActionChips + patternChips + descChips;
 
     const notDelivReasons = AppStore.rankByFrequency(
       AppStore.deliveries.map(t => t.Not_Delivered_Reason),
@@ -2183,13 +2382,17 @@ const DeliveryModule = {
     );
 
     const totalUnrep = unrepTasks.length + unrepPostage.length;
+    const totalSelected = this.selectedUnrepIds.size + this.selectedUnrepPostageIds.size;
     document.getElementById("dUnrepCount").textContent = totalUnrep;
-    document.getElementById("dSelectedUnrepCount").textContent = this.selectedUnrepIds.size;
+    document.getElementById("dSelectedUnrepCount").textContent = totalSelected;
 
     const batchableTasks = unrepTasks.filter(t => (t.Direction || "Outward") === "Outward" && t.Delivery_Status === "Delivered");
+    const totalSelectable = batchableTasks.length + unrepPostage.length;
     const masterChk = document.getElementById("chkSelectAllUnrep");
     if (masterChk) {
-      masterChk.checked = batchableTasks.length > 0 && batchableTasks.every(t => this.selectedUnrepIds.has(t.Task_ID));
+      masterChk.checked = totalSelectable > 0 &&
+        batchableTasks.every(t => this.selectedUnrepIds.has(t.Task_ID)) &&
+        unrepPostage.every(b => this.selectedUnrepPostageIds.has(String(b.Batch_ID)));
     }
 
     const wrap = document.getElementById("dUnreportedTasksList");
@@ -2240,26 +2443,33 @@ const DeliveryModule = {
         </div>`;
     }).join("");
 
-    const postageHTML = unrepPostage.map(b => `
-      <div class="history-item">
-        <div class="card-line">
-          <div class="card-line-text">
-            <span class="badge online">✉️ Postage</span>
-            <strong style="margin-left:4px;">Post Office</strong> <span class="muted small">• SOM #${b.SOM_Number}</span>
+    const postageHTML = unrepPostage.map(b => {
+      const pChecked = this.selectedUnrepPostageIds.has(String(b.Batch_ID));
+      return `
+        <div class="history-item ${pChecked ? "checked" : ""}">
+          <div class="card-line">
+            <label class="card-line-text" style="display:flex; align-items:center; gap:6px; margin:0; cursor:pointer;">
+              <input type="checkbox" data-unrep-pchk="${b.Batch_ID}" ${pChecked ? "checked" : ""} style="width:16px; height:16px; flex-shrink:0;" />
+              <span class="badge online">✉️ Postage</span>
+              <strong style="margin-left:2px;">Post Office</strong> <span class="muted small">• SOM #${b.SOM_Number}</span>
+            </label>
+            <div class="card-line-actions">
+              <button type="button" class="btn-mini accent" data-inspect-pbatch="${b.Batch_ID}">View</button>
+            </div>
+          </div>
+          <div class="card-line small">
+            <span class="card-line-text">1. ${b.Total_Articles} Postage (Speed: ${b.Speed_Posts || 0}, R Parcel: ${b.Registered_Parcels || 0}, Ordinary: ${b.Ordinary_Posts || 0})</span>
+          </div>
+          <div class="card-line small muted">
+            <span class="card-line-text">${DateTimeHelper.formatShort(b.Delivered_DateTime || b.Received_DateTime)} - Counter ${b.Counter_Number || "—"}</span>
+          </div>
+          <div class="row-between mt-8">
+            <button type="button" class="btn-mini" data-load-pbatch="${b.Batch_ID}" data-pstage="2">Edit</button>
+            <button type="button" class="btn-mini accent" data-load-pbatch="${b.Batch_ID}" data-pstage="3">Reporting →</button>
           </div>
         </div>
-        <div class="card-line small">
-          <span class="card-line-text">1. ${b.Total_Articles} Postage (Speed: ${b.Speed_Posts || 0}, R Parcel: ${b.Registered_Parcels || 0}, Ordinary: ${b.Ordinary_Posts || 0})</span>
-        </div>
-        <div class="card-line small muted">
-          <span class="card-line-text">${DateTimeHelper.formatShort(b.Delivered_DateTime || b.Received_DateTime)} - Counter ${b.Counter_Number || "—"}</span>
-        </div>
-        <div class="row-between mt-8">
-          <button type="button" class="btn-mini" data-load-pbatch="${b.Batch_ID}" data-pstage="2">Edit</button>
-          <button type="button" class="btn-mini accent" data-load-pbatch="${b.Batch_ID}" data-pstage="3">Reporting →</button>
-        </div>
-      </div>
-    `).join("");
+      `;
+    }).join("");
 
     wrap.innerHTML = taskHTML + postageHTML;
   },
@@ -2318,6 +2528,7 @@ const DeliveryModule = {
     }
 
     if (fStatus === "GIVEN") list = list.filter(t => t.Receipt_Given === "Yes");
+    if (fStatus === "NOT_REQUIRED") list = list.filter(t => t.Receipt_Given === "Not Required");
     if (fStatus === "NOT_GIVEN") list = list.filter(t => t.Receipt_Given === "No");
     if (fStatus === "HELD") list = list.filter(t => this.isHeldForCorrection(t));
     if (fStatus === "RETURNED_CLOSED") list = list.filter(t => this.isReturnedClosed(t));
@@ -2353,6 +2564,16 @@ const DeliveryModule = {
       return;
     }
 
+    const formatReceiptLine = (t) => {
+      if (t.Receipt_Given === "Yes") {
+        return `${DateTimeHelper.formatShort(t.Reported_DateTime) || "—"} - ${t.Receiver_Name || "—"}`;
+      }
+      if (t.Receipt_Given === "Not Required") {
+        return `Verbal (No Receipt Req.)${t.Receiver_Name ? ` - ${t.Receiver_Name}` : ""} (${DateTimeHelper.formatShort(t.Reported_DateTime) || "—"})`;
+      }
+      return `No Receipt${t.Receipt_No_Reason ? " - " + t.Receipt_No_Reason : ""}`;
+    };
+
     wrap.innerHTML = list.map(t => {
       const dir = t.Direction || "Outward";
       const isNil = this.isNilCollection(t);
@@ -2378,14 +2599,10 @@ const DeliveryModule = {
         row4Text = `${DateTimeHelper.formatShort(t.Reported_DateTime) || "—"} - ${t.Enquirer_Name || "—"}${t.Report_Method ? " (" + t.Report_Method + ")" : ""}`;
       } else if (dir === "Round-Trip") {
         row3Text = `${DateTimeHelper.formatShort(t.Reported_DateTime) || "—"} - ${t.Stage2_Receiver_Name || "—"}`;
-        row4Text = t.Receipt_Given === "Yes"
-          ? `${DateTimeHelper.formatShort(t.Reported_DateTime) || "—"} - ${t.Receiver_Name || "—"}`
-          : `No Receipt${t.Receipt_No_Reason ? " - " + t.Receipt_No_Reason : ""}`;
+        row4Text = formatReceiptLine(t);
       } else {
         row3Text = `${DateTimeHelper.formatShort(t.Completed_DateTime) || "—"} - ${t.Stage2_Receiver_Name || "—"}`;
-        row4Text = t.Receipt_Given === "Yes"
-          ? `${DateTimeHelper.formatShort(t.Reported_DateTime) || "—"} - ${t.Receiver_Name || "—"}`
-          : `No Receipt${t.Receipt_No_Reason ? " - " + t.Receipt_No_Reason : ""}`;
+        row4Text = formatReceiptLine(t);
       }
 
       return `
@@ -2421,7 +2638,6 @@ const DeliveryModule = {
 
   // =========================================================
   // 4-SECTION REVERSE-CHRONOLOGICAL TASK DETAILED REPORT
-  // 1. General Details | 2. File Details | 3. Movements (Newest First) | 4. Current Status
   // =========================================================
   formatDurationLabel(startIso, endIso, prefix) {
     const startMs = DateTimeHelper.timestampMs(startIso, "");
@@ -2445,7 +2661,6 @@ const DeliveryModule = {
       }));
     }
 
-    // Synthesize chronological events for legacy records (newest first)
     const list = [];
     if (this.isCancelledTask(leg)) {
       list.push({ label: "Cancelled", dt: leg.Reported_DateTime || leg.Created_DateTime, reason: leg.Not_Delivered_Reason || "Cancelled" });
@@ -2459,10 +2674,15 @@ const DeliveryModule = {
       list.push({ label: "Collected from Office", dt: leg.Created_DateTime });
     } else {
       if (leg.Receipt_Given) {
+        const repLabel = leg.Receipt_Given === "Yes"
+          ? "Reporting: Receipt Submitted"
+          : leg.Receipt_Given === "Not Required"
+            ? "Reported (Verbal — No Receipt Required)"
+            : "Reporting: No Receipt";
         list.push({
-          label: leg.Receipt_Given === "Yes" ? "Reporting: Receipt Submitted" : "Reporting: No Receipt",
+          label: repLabel,
           dt: leg.Reported_DateTime,
-          actor: leg.Receipt_Given === "Yes" ? leg.Receiver_Name : "",
+          actor: (leg.Receipt_Given === "Yes" || leg.Receipt_Given === "Not Required") ? leg.Receiver_Name : "",
           reason: leg.Receipt_Given === "No" ? leg.Receipt_No_Reason : ""
         });
       }
@@ -2514,7 +2734,9 @@ const DeliveryModule = {
       const doneDT = latestLeg.Reported_DateTime || latestLeg.Completed_DateTime || latestLeg.Created_DateTime;
       const doneLabel = isNil
         ? `Nil Visit logged (${DateTimeHelper.formatShort(doneDT) || "—"})`
-        : `Completed on ${DateTimeHelper.formatShort(doneDT) || "—"}`;
+        : latestLeg.Receipt_Given === "Not Required"
+          ? `Reported verbally on ${DateTimeHelper.formatShort(doneDT) || "—"} (No receipt required)`
+          : `Completed on ${DateTimeHelper.formatShort(doneDT) || "—"}`;
       return {
         bg: "#f0fdf4", border: "#bbf7d0", color: "#166534",
         title: "✅ Completed & Reported",
@@ -2526,7 +2748,7 @@ const DeliveryModule = {
       return {
         bg: "#eff6ff", border: "#93c5fd", color: "#1e40af",
         title: latestLeg.Delivery_Status === "Returned" ? "↩ Pending Return Handover" : "📦 Pending Reporting",
-        detail: latestLeg.Delivery_Status === "Returned" ? "Hand returned file back to section" : "Delivered — awaiting receipt submission",
+        detail: latestLeg.Delivery_Status === "Returned" ? "Hand returned file back to section" : "Delivered — awaiting reporting",
         aging: this.formatDurationLabel(latestLeg.Completed_DateTime || originDT, "", "Open for")
       };
     }
@@ -2590,7 +2812,7 @@ const DeliveryModule = {
       </div>
     `;
 
-    // 2. FILE DETAILS (Active items from latest leg + Superseded numbers if replaced)
+    // 2. FILE DETAILS
     let fileDetailsHTML = "";
     const plainLines = [
       `VHSE Tapal Status — ${latestLeg.Office_Name}${originLeg.Section ? " (" + originLeg.Section + ")" : ""}`,
@@ -2625,7 +2847,7 @@ const DeliveryModule = {
       let latestItems = [];
       try { latestItems = JSON.parse(latestLeg.Items_JSON || "[]"); } catch (e) {}
       if (!latestItems.length) {
-        latestItems = [{ nature: latestLeg.Nature || "File", number: "", description: latestLeg.Description || "" }];
+        latestItems = [{ nature: latestLeg.Nature || "File", number: "", date: "", description: latestLeg.Description || "" }];
       }
 
       const activeNums = new Set(latestItems.map(it => String(it.number || "").trim()).filter(Boolean));
@@ -2648,8 +2870,9 @@ const DeliveryModule = {
       const itemsHTML = latestItems.map((it, idx) => {
         const nat = it.nature || latestLeg.Nature || "File";
         const num = it.number ? ` #${it.number}` : "";
+        const dtStr = this.formatItemDateDisplay(it.date);
         const desc = it.description || (idx === 0 ? latestLeg.Description : "") || "";
-        return `<div class="report-item-line"><strong>${idx + 1}. ${nat}${num}</strong>${desc ? ` — ${desc}` : ""}</div>`;
+        return `<div class="report-item-line"><strong>${idx + 1}. ${nat}${num}</strong>${dtStr ? ` <span class="small muted">(${dtStr})</span>` : ""}${desc ? ` — ${desc}` : ""}</div>`;
       }).join("");
 
       fileDetailsHTML = `
@@ -2709,10 +2932,13 @@ const DeliveryModule = {
 
       const rtBlocks = [];
       if (t.Delivery_Status === "Returned" || t.Stage2_Receiver_Name) {
+        const recSummary = t.Receipt_Given === "Not Required"
+          ? `Verbal (No Receipt Req.)${t.Receiver_Name ? " (" + t.Receiver_Name + ")" : ""}`
+          : `${t.Receipt_Given || "—"}${t.Receipt_Given === "Yes" && t.Receiver_Name ? " (" + t.Receiver_Name + ")" : ""}${t.Receipt_No_Reason ? " (" + t.Receipt_No_Reason + ")" : ""}`;
         rtBlocks.push({
           title: "Return to Office",
           dt: t.Reported_DateTime,
-          detail: `Received by ${t.Stage2_Receiver_Name || "—"} • Receipt: ${t.Receipt_Given || "—"}${t.Receipt_Given === "Yes" && t.Receiver_Name ? " (" + t.Receiver_Name + ")" : ""}${t.Receipt_No_Reason ? " (" + t.Receipt_No_Reason + ")" : ""}`
+          detail: `Received by ${t.Stage2_Receiver_Name || "—"} • Receipt: ${recSummary}`
         });
       }
       [...stops].reverse().forEach((s, revIdx) => {
@@ -2743,7 +2969,6 @@ const DeliveryModule = {
       `;
       rtBlocks.forEach(b => plainLines.push(`- ${b.title} (${DateTimeHelper.formatShort(b.dt) || "—"}): ${b.detail}`));
     } else {
-      // Delivery / Collection / Multi-Leg Relay (Newest Leg & Newest Event at Top)
       const legsNewestFirst = [...linkedLegs].reverse();
       const legsHTML = legsNewestFirst.map(leg => {
         const isViewing = String(leg.Task_ID) === String(t.Task_ID);
@@ -2787,7 +3012,7 @@ const DeliveryModule = {
       `;
     }
 
-    // 4. CURRENT STATUS (Derived from Latest Leg + Aging/Duration)
+    // 4. CURRENT STATUS
     const stMeta = this.computeCurrentStatusMeta(latestLeg, originLeg);
     const statusHTML = `
       <div class="report-section" style="background:${stMeta.bg}; border-color:${stMeta.border};">
@@ -2802,7 +3027,6 @@ const DeliveryModule = {
 
     document.getElementById("deliveryReportBody").innerHTML = generalHTML + fileDetailsHTML + movementsHTML + statusHTML;
 
-    // Follow-Up Actions always operate on the LATEST leg to prevent broken branches
     const actionBox = document.getElementById("deliveryLifecycleActionBox");
     document.getElementById("resumeHeldFileBox").classList.add("hidden");
     document.getElementById("continueRelayBox").classList.add("hidden");
@@ -2839,7 +3063,6 @@ const DeliveryModule = {
       actionBox.classList.add("hidden");
     }
 
-    // Explicit Leg Labels on Edit & Delete buttons
     const curLegNum = this.getLegNumber(t);
     document.getElementById("btnRequestEditHistory").textContent = isMultiLeg ? `✎ Edit Leg #${curLegNum}` : "✎ Edit";
     document.getElementById("btnRequestDeleteHistory").textContent = isMultiLeg ? `🗑 Delete Leg #${curLegNum}` : "🗑 Delete";
@@ -2981,8 +3204,7 @@ const DeliveryModule = {
     document.querySelectorAll("#dRtReceiptGivenGroup button").forEach(btn => {
       btn.addEventListener("click", () => {
         this.setToggle("dRtReceiptGivenGroup", btn.dataset.val);
-        document.getElementById("dRtReceiptNoBox").classList.toggle("hidden", btn.dataset.val !== "No");
-        document.getElementById("dRtReceiptYesFields").classList.toggle("hidden", btn.dataset.val !== "Yes");
+        this.applyReceiptModeUI("rt", btn.dataset.val);
       });
     });
 
@@ -3070,8 +3292,7 @@ const DeliveryModule = {
     document.querySelectorAll("#dReceiptGivenGroup button").forEach(btn => {
       btn.addEventListener("click", () => {
         this.setToggle("dReceiptGivenGroup", btn.dataset.val);
-        document.getElementById("dReceiptNoBox").classList.toggle("hidden", btn.dataset.val !== "No");
-        document.getElementById("dReceiptYesFields").classList.toggle("hidden", btn.dataset.val !== "Yes");
+        this.applyReceiptModeUI("d", btn.dataset.val);
       });
     });
 
@@ -3087,12 +3308,28 @@ const DeliveryModule = {
         el.value = e.target.dataset.dval;
         if (e.target.dataset.dfill === "dNature") this.renderDynamicItems(this.collectDynamicItems());
       }
+      if (e.target.dataset.itemAction) {
+        e.preventDefault();
+        if (e.target.dataset.itemAction === "FILL_SERIALS") this.fillSerialNumbersFromFirst();
+        if (e.target.dataset.itemAction === "COPY_DATE") this.copyFirstDateToAll();
+        if (e.target.dataset.itemAction === "COPY_DESC") this.copyFirstDescToAll();
+      }
       if (e.target.dataset.dpattern) {
         e.preventDefault();
         const firstEmpty = [...document.querySelectorAll(".d-item-number")].find(i => !i.value.trim()) || document.querySelector(".d-item-number");
         if (firstEmpty) {
           firstEmpty.value = e.target.dataset.dpattern;
           firstEmpty.focus();
+        }
+      }
+      if (e.target.dataset.ddesc) {
+        e.preventDefault();
+        const activeDesc = document.activeElement && document.activeElement.classList.contains("d-item-desc")
+          ? document.activeElement
+          : [...document.querySelectorAll(".d-item-desc")].find(i => !i.value.trim()) || document.querySelector(".d-item-desc");
+        if (activeDesc) {
+          activeDesc.value = e.target.dataset.ddesc;
+          activeDesc.focus();
         }
       }
       if (e.target.dataset.rmethod) {
@@ -3138,6 +3375,12 @@ const DeliveryModule = {
         else this.selectedUnrepIds.delete(e.target.dataset.unrepChk);
         this.renderUnreportedTasks();
       }
+      if (e.target.dataset.unrepPchk) {
+        const pid = String(e.target.dataset.unrepPchk);
+        if (e.target.checked) this.selectedUnrepPostageIds.add(pid);
+        else this.selectedUnrepPostageIds.delete(pid);
+        this.renderUnreportedTasks();
+      }
     });
 
     document.getElementById("chkSelectAllUnrep").addEventListener("change", (e) => {
@@ -3145,8 +3388,12 @@ const DeliveryModule = {
         AppStore.deliveries
           .filter(t => !this.isCancelledTask(t) && (t.Direction || "Outward") === "Outward" && t.Delivery_Status === "Delivered" && !t.Receipt_Given)
           .forEach(t => this.selectedUnrepIds.add(t.Task_ID));
+        (AppStore.batches || [])
+          .filter(b => (b.SOM_Received || b.Receipt_Received) && b.Given_To_Tapal !== "Yes")
+          .forEach(b => this.selectedUnrepPostageIds.add(String(b.Batch_ID)));
       } else {
         this.selectedUnrepIds.clear();
+        this.selectedUnrepPostageIds.clear();
       }
       this.renderUnreportedTasks();
     });
@@ -3162,8 +3409,7 @@ const DeliveryModule = {
     document.querySelectorAll("#grpReceiptGivenGroup button").forEach(btn => {
       btn.addEventListener("click", () => {
         this.setToggle("grpReceiptGivenGroup", btn.dataset.val);
-        document.getElementById("grpReceiptNoBox").classList.toggle("hidden", btn.dataset.val !== "No");
-        document.getElementById("grpReceiptYesFields").classList.toggle("hidden", btn.dataset.val !== "Yes");
+        this.applyReceiptModeUI("grp", btn.dataset.val);
       });
     });
     document.getElementById("groupReportModal").addEventListener("click", (e) => {
@@ -3205,7 +3451,7 @@ const DeliveryModule = {
       this.renderHistory();
     });
 
-    // Report Modal Actions (Copy Status, Select Leg, Resume Held, Continue Relay, Post-Delivery Return)
+    // Report Modal Actions
     document.getElementById("deliveryReportModal").addEventListener("click", (e) => {
       if (e.target.id === "btnCopyTaskReportStatus") {
         if (navigator.clipboard && this.lastReportPlainText) {
