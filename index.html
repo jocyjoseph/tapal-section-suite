@@ -679,8 +679,9 @@
               </div>
               <div class="form-group">
                 <label>1. Given the Receipt?</label>
-                <div class="toggle-row" id="dReceiptGivenGroup">
+                <div class="toggle-row" id="dReceiptGivenGroup" style="flex-wrap:wrap;">
                   <button type="button" class="toggle-btn" data-val="Yes">Yes (Given)</button>
+                  <button type="button" class="toggle-btn" data-val="Not Required">Verbal (No Receipt Req.)</button>
                   <button type="button" class="toggle-btn" data-val="No">No (Not Given)</button>
                 </div>
               </div>
@@ -691,7 +692,7 @@
               </div>
               <div id="dReceiptYesFields" class="hidden">
                 <div class="form-group">
-                  <label>2. Receipt Receiver's Name</label>
+                  <label id="lblDReceiptReceiver">2. Receipt Receiver's Name</label>
                   <input type="text" id="dReceiverName" placeholder="Staff who received the signed receipt" />
                   <div id="dReceiverChips" class="chip-wrap"></div>
                 </div>
@@ -769,8 +770,9 @@
               </div>
               <div class="form-group">
                 <label>2. Receipt Received?</label>
-                <div class="toggle-row" id="dRtReceiptGivenGroup">
+                <div class="toggle-row" id="dRtReceiptGivenGroup" style="flex-wrap:wrap;">
                   <button type="button" class="toggle-btn" data-val="Yes">Yes (Given)</button>
+                  <button type="button" class="toggle-btn" data-val="Not Required">Verbal (No Receipt Req.)</button>
                   <button type="button" class="toggle-btn" data-val="No">No (Not Given)</button>
                 </div>
               </div>
@@ -781,7 +783,7 @@
               </div>
               <div id="dRtReceiptYesFields" class="hidden">
                 <div class="form-group">
-                  <label>Receipt Received By (Staff Name)</label>
+                  <label id="lblDRtReceiptReceiver">Receipt Received By (Staff Name)</label>
                   <input type="text" id="dRtReceiptReceiverName" placeholder="Staff who received the receipt..." />
                   <div id="dRtReceiptReceiverChips" class="chip-wrap"></div>
                 </div>
@@ -848,6 +850,7 @@
               <select id="dHistoryFilterStatus" style="flex:1; min-width:120px;">
                 <option value="ALL">Status: All</option>
                 <option value="GIVEN">Receipt Given</option>
+                <option value="NOT_REQUIRED">Verbal (No Receipt Req.)</option>
                 <option value="NOT_GIVEN">No Receipt</option>
                 <option value="HELD">⏸ Held for Correction</option>
                 <option value="RETURNED_CLOSED">↩ Returned & Closed</option>
@@ -1567,8 +1570,9 @@
       <div id="groupReportSummary" class="som-strip mt-8" style="margin-bottom:8px;"></div>
       <div class="form-group">
         <label>1. Given the Receipt?</label>
-        <div class="toggle-row" id="grpReceiptGivenGroup">
+        <div class="toggle-row" id="grpReceiptGivenGroup" style="flex-wrap:wrap;">
           <button type="button" class="toggle-btn" data-val="Yes">Yes (Given)</button>
+          <button type="button" class="toggle-btn" data-val="Not Required">Verbal (No Receipt Req.)</button>
           <button type="button" class="toggle-btn" data-val="No">No (Not Given)</button>
         </div>
       </div>
@@ -1579,7 +1583,7 @@
       </div>
       <div id="grpReceiptYesFields" class="hidden">
         <div class="form-group">
-          <label>3. Receiver's Name</label>
+          <label id="lblGrpReceiver">3. Receiver's Name</label>
           <input type="text" id="grpReceiverName" placeholder="Name of person who received receipt" />
           <div id="grpReceiverChips" class="chip-wrap"></div>
         </div>
