@@ -366,10 +366,11 @@
           </div>
           <div class="accordion-body collapsed" id="dBody1">
             <div class="form-group hidden" id="dCollectionModeGroup" style="margin-top:0; padding-bottom:8px; border-bottom:1px dashed #cbd5e1;">
-              <label>Collection Result</label>
-              <div class="toggle-row" id="dCollectionResultToggle">
-                <button type="button" class="toggle-btn selected" data-val="Docs">📄 Documents Collected</button>
-                <button type="button" class="toggle-btn" data-val="Nil">🚫 Nil / No Documents</button>
+              <label>Collection Status</label>
+              <div class="toggle-row" id="dCollectionResultToggle" style="flex-wrap:wrap;">
+                <button type="button" class="toggle-btn selected" data-val="Docs">📥 Collected</button>
+                <button type="button" class="toggle-btn" data-val="Schedule">🕒 Schedule</button>
+                <button type="button" class="toggle-btn" data-val="Nil">🚫 Nil Visit</button>
               </div>
             </div>
 
@@ -463,6 +464,13 @@
                 </div>
                 <div class="form-group">
                   <label id="lblDItemNumbers">6. File Number & Description</label>
+                  <!-- Dedicated Quick Fill Action Toolbar (Rectangular action buttons, separate from prediction pills) -->
+                  <div id="dQuickFillToolbar" class="row-gap mb-6 hidden" style="flex-wrap:wrap; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:6px 8px;">
+                    <span class="small muted" style="font-weight:700;">Quick Fill:</span>
+                    <button type="button" class="btn-mini accent" data-item-action="FILL_SERIALS">⚡ Fill Serials</button>
+                    <button type="button" class="btn-mini accent" data-item-action="COPY_DATE">📅 Copy Date</button>
+                    <button type="button" class="btn-mini accent" data-item-action="COPY_DESC">📝 Copy Desc</button>
+                  </div>
                   <div id="dDynamicItemsWrap"></div>
                   <div id="dPatternChips" class="chip-wrap"></div>
                 </div>
@@ -523,6 +531,74 @@
             <span class="chevron" id="dChev2">▶</span>
           </div>
           <div class="accordion-body collapsed" id="dBody2">
+            <!-- SCHEDULED PICKUP STAGE 2 WRAP (Choose Collected, Nil Visit, or Not Collected directly) -->
+            <div id="dStage2ScheduledPickupWrap" class="hidden">
+              <div class="form-group">
+                <label>1. Pickup Outcome</label>
+                <div class="toggle-row" id="dPickupOutcomeGroup" style="flex-wrap:wrap;">
+                  <button type="button" class="toggle-btn selected" data-val="Collected">📥 Collected</button>
+                  <button type="button" class="toggle-btn" data-val="Nil">🚫 Nil Visit</button>
+                  <button type="button" class="toggle-btn" data-val="Not Collected">⏳ Not Collected</button>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <div class="auto-dt-strip">
+                  <span class="auto-dt-value" id="dPickupDTLabel">Visit Time: Now</span>
+                  <button type="button" class="btn-mini" data-toggle-edit="dPickupDTWrap">✎ Edit</button>
+                </div>
+                <div id="dPickupDTWrap" class="dt-controls hidden mt-6">
+                  <input type="datetime-local" id="dPickupDT" />
+                  <button type="button" class="btn-mini" data-step-dt="dPickupDT" data-days="-1">−1d</button>
+                  <button type="button" class="btn-mini" data-step-dt="dPickupDT" data-days="1">+1d</button>
+                  <button type="button" class="btn-mini accent" data-now-dt="dPickupDT">Now</button>
+                </div>
+              </div>
+
+              <!-- Sub-panel A: Collected -->
+              <div id="dPickupCollectedFields">
+                <div class="form-group">
+                  <div class="row-between mb-6">
+                    <label style="margin:0;">2. Collected File / Document Details</label>
+                    <button type="button" id="btnAddPickupItemRow" class="btn-mini accent">+ Add Row</button>
+                  </div>
+                  <div id="dPickupItemsWrap"></div>
+                </div>
+                <div class="form-group">
+                  <label>3. Hand Over Now to Staff <span class="muted small">(Leave blank if still on trip)</span></label>
+                  <input type="text" id="dPickupReceiverName" placeholder="Our office staff name (optional now)..." />
+                  <div id="dPickupReceiverChips" class="chip-wrap"></div>
+                </div>
+                <div class="form-group">
+                  <label>4. Comments <span class="muted small">(Optional)</span></label>
+                  <input type="text" id="dPickupComments" placeholder="Pickup notes..." />
+                </div>
+                <div class="row-gap mt-12" style="flex-wrap:wrap;">
+                  <button type="button" id="btnSavePickupCollectedLater" class="btn btn-primary" style="flex:1;">Save Collected (Hand Over Later)</button>
+                  <button type="button" id="btnSavePickupHandoverNow" class="btn btn-success" style="flex:1;">Save & Hand Over Now ✓</button>
+                </div>
+              </div>
+
+              <!-- Sub-panel B: Nil Visit -->
+              <div id="dPickupNilFields" class="hidden">
+                <div class="form-group">
+                  <label>2. Visit Remarks / Official Contacted <span class="muted small">(Optional)</span></label>
+                  <input type="text" id="dPickupNilRemarks" placeholder="e.g. Checked with Tapal clerk; no pending letters..." />
+                </div>
+                <button type="button" id="btnSavePickupNil" class="btn btn-success btn-block mt-12">Save Nil Visit ✓</button>
+              </div>
+
+              <!-- Sub-panel C: Not Collected -->
+              <div id="dPickupNotColFields" class="hidden">
+                <div class="no-reason-box">
+                  <label class="danger-text">2. Reason Not Collected (Required)</label>
+                  <input type="text" id="dPickupNotColReason" placeholder="e.g. Signature pending, officer on leave..." />
+                  <div id="dPickupNotColChips" class="chip-wrap"></div>
+                </div>
+                <button type="button" id="btnSavePickupNotCol" class="btn btn-primary btn-block mt-12">Keep in Scheduled</button>
+              </div>
+            </div>
+
             <div id="dStage2StandardWrap">
               <div class="form-group">
                 <label id="lblDStage2Status">1. Delivery Status</label>
@@ -555,7 +631,7 @@
                 <div id="dStage2ReceiverChips" class="chip-wrap"></div>
               </div>
 
-              <!-- RETURN COLLECTION NEXT-ACTION BOX (Shown only for Post-Delivery Return Collection Legs) -->
+              <!-- RETURN COLLECTION NEXT-ACTION BOX -->
               <div id="dInwardReturnNextBox" class="no-reason-box hidden mt-12">
                 <div class="small" style="font-weight:800; color:var(--danger);">↩ Post-Delivery Return Collection</div>
                 <div class="small mt-6" id="dInwardReturnDefectBanner"></div>
@@ -609,7 +685,7 @@
               <div id="dRoundTripStopsList"></div>
             </div>
 
-            <div class="row-gap mt-12">
+            <div class="row-gap mt-12" id="dStage2ActionsRow">
               <button type="button" id="btnSaveDStage2" class="btn btn-primary" style="flex:1;">Save Delivery</button>
               <button type="button" id="btnSaveInwardAndNextLeg" class="btn btn-success hidden" style="flex:1;">Save & Queue Delivery →</button>
             </div>
@@ -629,7 +705,7 @@
             <span class="chevron" id="dChev3">▶</span>
           </div>
           <div class="accordion-body collapsed" id="dBody3">
-            <!-- RETURN / REJECTION HANDOVER WRAP (When Stage 2 was Returned/Rejected at Counter) -->
+            <!-- RETURN / REJECTION HANDOVER WRAP -->
             <div id="dStage3ReturnWrap" class="hidden">
               <div class="no-reason-box" style="margin-top:0; margin-bottom:10px;">
                 <div class="small" style="font-weight:800; color:var(--danger);">↩ File Returned / Rejected for Correction</div>
@@ -800,15 +876,26 @@
       </div>
     </div>
 
-    <!-- SCHEDULED TAB -->
+    <!-- SCHEDULED TAB (With Guided Trip Planner, Active Navigation Runner & Task List) -->
     <div id="dsub-tasks" class="dsub-panel hidden">
       <div class="frozen-top-zone">
         <div class="row-between mb-8">
-          <span class="micro-label" style="margin:0;">Scheduled Tasks (Sorted by Urgency)</span>
-          <button type="button" id="btnSortTasksAuto" class="btn-mini accent">⇅ Sort</button>
+          <span class="micro-label" style="margin:0;">Scheduled Tasks</span>
+          <div class="row-gap">
+            <button type="button" id="btnOpenTripPlanner" class="btn-mini accent">🗺️ Plan Trip</button>
+            <button type="button" id="btnSortTasksAuto" class="btn-mini">⇅ Sort</button>
+          </div>
         </div>
       </div>
-      <div class="scroll-list-zone" id="dActiveTasksList"></div>
+      <div class="scroll-list-zone">
+        <!-- Guided Trip Planner Card -->
+        <section id="dTripPlannerCard" class="card hidden" style="border:2px solid #0f4c81; background:#f8fafc;"></section>
+
+        <!-- Active Guided Trip Runner Card -->
+        <section id="dActiveTripCard" class="card hidden" style="border:2px solid #15803d; background:#f0fdf4;"></section>
+
+        <div id="dActiveTasksList"></div>
+      </div>
     </div>
 
     <!-- COMPLETED TAB -->
