@@ -1,4 +1,4 @@
-const CACHE_NAME = "tapal-suite-v39";
+const CACHE_NAME = "tapal-suite-v40";
 const ASSETS = [
   "./",
   "./index.html",
@@ -13,6 +13,7 @@ const ASSETS = [
   "./js/delivery-report.js",
   "./js/delivery-lists.js",
   "./js/delivery-relay.js",
+  "./js/delivery-save.js"
 ];
 
 self.addEventListener("install", (e) => {
