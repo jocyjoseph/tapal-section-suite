@@ -531,13 +531,21 @@ const PostageModule = {
   },
 
   async saveStage(stageNum) {
+    const stage1Incomplete = !this.currentBatch.SOM_Number || !this.currentBatch.Received_DateTime || Number(this.currentBatch.Total_Articles || 0) < 1;
+
     if (stageNum === 1 && !this.collectStage1()) return;
     if (stageNum === 2) {
-      if (!this.currentBatch.SOM_Number && !this.collectStage1()) return;
+      if (stage1Incomplete && !this.collectStage1()) {
+        this.openStage(1);
+        return;
+      }
       if (!this.collectStage2()) return;
     }
     if (stageNum === 3) {
-      if (!this.currentBatch.SOM_Number && !this.collectStage1()) return;
+      if (stage1Incomplete && !this.collectStage1()) {
+        this.openStage(1);
+        return;
+      }
       if (!this.collectStage3()) return;
     }
 
