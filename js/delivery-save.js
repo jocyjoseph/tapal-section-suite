@@ -1,6 +1,6 @@
 Object.assign(DeliveryModule, {
 
-    // =========================================================
+  // =========================================================
   // SAVE STAGES 1, 2 & 3 (WITH SAVE & CONTINUE TRIP)
   // =========================================================
   async saveStage1() {
@@ -28,6 +28,13 @@ Object.assign(DeliveryModule, {
       if (!givenBy) { showToast("Enter File Given by."); document.getElementById("dFileGivenBy").focus(); return; }
       const nature = document.getElementById("dNature").value.trim() || "File";
       const items = this.collectDynamicItems();
+      const blankRtIdx = items.findIndex(it => !String(it.number || "").trim());
+      if (blankRtIdx !== -1) {
+        showToast(`Enter File/Doc Number for Item #${blankRtIdx + 1} (or type "Unnumbered" / remove row).`);
+        const targetInp = document.querySelector(`#dDynamicItemsWrap .file-item-card[data-item-idx="${blankRtIdx}"] .d-item-number`);
+        if (targetInp) targetInp.focus();
+        return;
+      }
       const hasAtt = this.getToggle("dAttachToggleGroup") || "No";
       const atts = this.collectAttachments();
 
@@ -82,6 +89,15 @@ Object.assign(DeliveryModule, {
       const isSchedPickup = direction === "Inward" && this.getToggle("dCollectionResultToggle") === "Schedule";
       const nature = document.getElementById("dNature").value.trim() || "File";
       const items = this.collectDynamicItems();
+      if (!isSchedPickup) {
+        const blankIdx = items.findIndex(it => !String(it.number || "").trim());
+        if (blankIdx !== -1) {
+          showToast(`Enter File/Doc Number for Item #${blankIdx + 1} (or type "Unnumbered" / remove row).`);
+          const targetInp = document.querySelector(`#dDynamicItemsWrap .file-item-card[data-item-idx="${blankIdx}"] .d-item-number`);
+          if (targetInp) targetInp.focus();
+          return;
+        }
+      }
       const hasAtt = this.getToggle("dAttachToggleGroup") || "No";
       const atts = this.collectAttachments();
 
@@ -545,6 +561,6 @@ Object.assign(DeliveryModule, {
     showToast("Saved & moved to Reported ✓");
     this.collapseAllStages();
     this.switchSubView("history");
-  },
+  }
 
 });
