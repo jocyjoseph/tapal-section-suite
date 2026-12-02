@@ -12,6 +12,9 @@ const DeliveryModule = {
   cancellingTaskId: null,
   allExpanded: false,
   filtersOpen: false,
+  activeItemIdx: 0,
+  serialFillState: null,
+  lastFillContext: null,
 
   // Guided Trip & Gate Pin State
   tripPlannerOpen: false,
@@ -453,7 +456,7 @@ const DeliveryModule = {
     document.getElementById("dPickupNotColFields").classList.toggle("hidden", outcome !== "Not Collected");
   },
 
-  renderPickupItems(existingItems = []) {
+  // DYNAMIC ITEMS, QUICK FILL & INLINE ROW DELETE WARNING = []) {
     const defaultNature = (this.currentTask && this.currentTask.Nature) || "File";
     const list = existingItems.length ? existingItems : [{ nature: defaultNature, number: "", date: "", description: "" }];
     document.getElementById("dPickupItemsWrap").innerHTML = list.map((it, idx) => `
@@ -466,6 +469,9 @@ const DeliveryModule = {
           ${list.length > 1 ? `<button type="button" class="btn-mini" data-rm-pitem="${idx}" style="padding:2px 7px; color:var(--danger);">×</button>` : ""}
         </div>
         <input type="text" class="p-item-desc" value="${it.description || ""}" placeholder="Description (Optional)..." />
+        <div style="display:flex; justify-content:flex-end; margin-top:5px;">
+          <button type="button" class="btn-mini" data-insert-pitem-after="${idx}" style="padding:2px 8px; font-size:0.72rem;">+ Insert Below</button>
+        </div>
       </div>
     `).join("");
   },
