@@ -1,0 +1,1960 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f4c81" />
+  <title>VHSE Tapal Suite</title>
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+  <!-- Top App Bar (Frozen) -->
+  <header class="app-header no-print">
+    <div class="row-gap">
+      <h1>VHSE Tapal Suite</h1>
+      <span id="syncStatus" class="badge offline" title="Google Sheets synchronization status">Local</span>
+    </div>
+    <div class="header-actions">
+      <button id="btnSyncNow" class="icon-btn-header" title="Sync now with Google Sheets" aria-label="Sync">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46A7.93 7.93 0 0020 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74A7.93 7.93 0 004 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z"/></svg>
+      </button>
+      <button id="btnSettings" class="icon-btn-header" title="Configure Google Apps Script Web App URL" aria-label="Settings">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 00.12-.61l-1.92-3.32a.488.488 0 00-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 00-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 00-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main 3-Module Navigation (Frozen) -->
+  <nav class="module-nav no-print">
+    <button type="button" class="nav-tab active" data-tab="postage" title="Postage & SOM Dispatch Tracker">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/></svg>
+      <span>Postage</span>
+    </button>
+    <button type="button" class="nav-tab" data-tab="delivery" title="Delivery, Collection, Enquiry & Round-Trip">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M19 7c0-1.1-.9-2-2-2h-3v2h3v2.65L13.52 14H10V9H6c-2.21 0-4 1.79-4 4v3h2c0 1.66 1.34 3 3 3s3-1.34 3-3h4.48L19 10.35V7zM7 17c-.55 0-1-.45-1-1h2c0 .55-.45 1-1 1z"/></svg>
+      <span>Inward/Outward</span>
+    </button>
+    <button type="button" class="nav-tab" data-tab="address" title="Contacts Directory, Print & Call List">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 3c1.93 0 3.5 1.57 3.5 3.5S13.93 13 12 13s-3.5-1.57-3.5-3.5S10.07 6 12 6zm7 13H5v-.23c0-.62.28-1.2.76-1.58C7.47 15.82 9.64 15 12 15s4.53.82 6.24 2.19c.48.38.76.97.76 1.58V19z"/></svg>
+      <span>Contacts</span>
+      <span id="printCountBadge" class="nav-pill hidden">0</span>
+    </button>
+  </nav>
+
+  <!-- ===================================================================== -->
+  <!-- MODULE 1: POSTAGE                                                     -->
+  <!-- ===================================================================== -->
+  <main id="view-postage" class="container module-view no-print">
+    <div class="sub-nav-bar">
+      <button type="button" class="sub-nav-btn active" data-psub="entry">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1.003 1.003 0 000-1.42l-2.34-2.34a1.003 1.003 0 00-1.42 0l-1.83 1.83 3.75 3.75 1.84-1.82z"/></svg>
+        <span>Postage</span>
+      </button>
+      <button type="button" class="sub-nav-btn" data-psub="search">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M15.5 14h-.79l-.28-.27A6.471 6.471 0 0016 9.5 6.5 6.5 0 109.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z"/></svg>
+        <span>Search</span>
+      </button>
+      <button type="button" class="sub-nav-btn" data-psub="history">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M13 3a9 9 0 00-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0013 21a9 9 0 000-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg>
+        <span>History</span>
+      </button>
+    </div>
+
+    <div id="psub-entry" class="psub-panel">
+      <div class="scroll-form-zone">
+        <div class="som-strip">
+          <div class="row-gap">
+            <span id="postageBannerTitle" class="som-strip-title">SOM #101</span>
+            <span id="postageStageBadge" class="badge primary">Ready</span>
+          </div>
+          <button type="button" id="btnNewBatch" class="btn-mini">Reset</button>
+        </div>
+
+        <!-- STAGE 1: PREPARATION -->
+        <section class="accordion-card" id="pCard1">
+          <div class="accordion-header" data-pstage="1">
+            <div class="row-gap">
+              <span class="stage-num">1</span>
+              <div>
+                <h2 id="pTitle1">Preparation</h2>
+                <div class="small muted" id="pSummary1">Not saved yet</div>
+              </div>
+            </div>
+            <span class="chevron" id="pChev1">▶</span>
+          </div>
+          <div class="accordion-body collapsed" id="pBody1">
+            <div class="form-group">
+              <div class="auto-dt-strip">
+                <span class="auto-dt-value" id="pStage1AutoLabel">SOM #101 • Now</span>
+                <button type="button" class="btn-mini" data-toggle-edit="pStage1AutoFields">✎ Edit</button>
+              </div>
+              <div id="pStage1AutoFields" class="hidden mt-8">
+                <div class="form-group" style="margin-top:0;">
+                  <label>SOM Number</label>
+                  <div class="stepper-row">
+                    <button type="button" class="step-btn" id="btnSomMinus">−</button>
+                    <input type="text" id="pSomNumber" placeholder="SOM #" />
+                    <button type="button" class="step-btn" id="btnSomPlus">+</button>
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label>Date & Time</label>
+                  <div class="dt-controls">
+                    <input type="datetime-local" id="pReceivedDT" />
+                    <button type="button" class="btn-mini" data-step-dt="pReceivedDT" data-days="-1">−1d</button>
+                    <button type="button" class="btn-mini" data-step-dt="pReceivedDT" data-days="1">+1d</button>
+                    <button type="button" class="btn-mini accent" data-now-dt="pReceivedDT">Now</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <div class="row-between mb-6">
+                <label style="margin:0;">Barcodes (Import LoMag or Manual)</label>
+                <div class="row-gap">
+                  <input type="file" id="lomagFileInput" accept=".xls,.xlsx,.csv,.txt" class="hidden" />
+                  <button type="button" id="btnImportLoMag" class="btn-mini accent">📂 Import LoMag (.xls)</button>
+                </div>
+              </div>
+              <div class="scanner-compact">
+                <div class="row-gap">
+                  <input type="text" id="manualBarcodeText" placeholder="e.g. EL590202824IN" maxlength="13" />
+                  <select id="manualBarcodeType" style="max-width:96px;">
+                    <option value="AUTO">Auto</option>
+                    <option value="SPEED">Speed</option>
+                    <option value="REG">R Parcel</option>
+                  </select>
+                  <button type="button" id="btnAddManualBarcode" class="btn btn-primary btn-sm">+</button>
+                </div>
+                <div id="scannedBarcodeList" class="chip-wrap mt-6"></div>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Postage Types <span class="total-inline">Total: <strong id="pTotalDisplay">0</strong></span></label>
+              <div class="counts-grid-3">
+                <div class="count-tile">
+                  <span class="tile-lbl">Speed</span>
+                  <div class="stepper-row">
+                    <button type="button" class="step-btn" data-count-target="pSpeedPosts" data-delta="-1">−</button>
+                    <input type="number" id="pSpeedPosts" value="0" min="0" />
+                    <button type="button" class="step-btn" data-count-target="pSpeedPosts" data-delta="1">+</button>
+                  </div>
+                </div>
+                <div class="count-tile">
+                  <span class="tile-lbl">R Parcel</span>
+                  <div class="stepper-row">
+                    <button type="button" class="step-btn" data-count-target="pRegParcels" data-delta="-1">−</button>
+                    <input type="number" id="pRegParcels" value="0" min="0" />
+                    <button type="button" class="step-btn" data-count-target="pRegParcels" data-delta="1">+</button>
+                  </div>
+                </div>
+                <div class="count-tile">
+                  <span class="tile-lbl">Ordinary</span>
+                  <div class="stepper-row">
+                    <button type="button" class="step-btn" data-count-target="pOrdPosts" data-delta="-1">−</button>
+                    <input type="number" id="pOrdPosts" value="0" min="0" />
+                    <button type="button" class="step-btn" data-count-target="pOrdPosts" data-delta="1">+</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <button type="button" class="btn btn-primary btn-block mt-12" data-save-pstage="1">Save Preparation</button>
+          </div>
+        </section>
+
+        <!-- STAGE 2: POSTING -->
+        <section class="accordion-card" id="pCard2">
+          <div class="accordion-header" data-pstage="2">
+            <div class="row-gap">
+              <span class="stage-num">2</span>
+              <div>
+                <h2 id="pTitle2">Posting</h2>
+                <div class="small muted" id="pSummary2">Pending</div>
+              </div>
+            </div>
+            <span class="chevron" id="pChev2">▶</span>
+          </div>
+          <div class="accordion-body collapsed" id="pBody2">
+            <div class="form-group">
+              <label>Counter</label>
+              <div id="pCounterPills" class="pill-wrap mb-6"></div>
+              <input type="text" id="pCounterNumber" placeholder="Counter #" />
+            </div>
+            <div class="form-group">
+              <label>SOM Received?</label>
+              <div class="toggle-row" id="pSomRecGroup">
+                <button type="button" class="toggle-btn" data-val="Yes">Yes</button>
+                <button type="button" class="toggle-btn" data-val="No">No</button>
+              </div>
+              <div id="pSomNoBox" class="no-reason-box hidden">
+                <input type="text" id="pSomNoReason" placeholder="Reason why SOM was not received..." />
+                <div id="pSomNoChips" class="chip-wrap"></div>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Receipt Received?</label>
+              <div class="toggle-row" id="pRecRecGroup">
+                <button type="button" class="toggle-btn" data-val="Yes">Yes</button>
+                <button type="button" class="toggle-btn" data-val="No">No</button>
+              </div>
+              <div id="pRecNoBox" class="no-reason-box hidden">
+                <input type="text" id="pRecNoReason" placeholder="Reason why Receipt was not received..." />
+                <div id="pRecNoChips" class="chip-wrap"></div>
+              </div>
+            </div>
+            <div class="form-group">
+              <div class="auto-dt-strip">
+                <span class="auto-dt-value" id="pDeliveredDTLabel">Posting Time: Now</span>
+                <button type="button" class="btn-mini" data-toggle-edit="pDeliveredDTWrap">✎ Edit</button>
+              </div>
+              <div id="pDeliveredDTWrap" class="dt-controls hidden mt-6">
+                <input type="datetime-local" id="pDeliveredDT" />
+                <button type="button" class="btn-mini" data-step-dt="pDeliveredDT" data-days="-1">−1d</button>
+                <button type="button" class="btn-mini" data-step-dt="pDeliveredDT" data-days="1">+1d</button>
+                <button type="button" class="btn-mini accent" data-now-dt="pDeliveredDT">Now</button>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Comments</label>
+              <input type="text" id="pPoComments" placeholder="Posting remarks..." />
+              <div id="pPoCommentChips" class="chip-wrap"></div>
+            </div>
+            <button type="button" class="btn btn-primary btn-block mt-12" data-save-pstage="2">Save Posting</button>
+          </div>
+        </section>
+
+        <!-- STAGE 3: REPORTING -->
+        <section class="accordion-card" id="pCard3">
+          <div class="accordion-header" data-pstage="3">
+            <div class="row-gap">
+              <span class="stage-num">3</span>
+              <div>
+                <h2 id="pTitle3">Reporting</h2>
+                <div class="small muted" id="pSummary3">Pending</div>
+              </div>
+            </div>
+            <span class="chevron" id="pChev3">▶</span>
+          </div>
+          <div class="accordion-body collapsed" id="pBody3">
+            <div class="form-group">
+              <label>Given to Tapal Section?</label>
+              <div class="toggle-row" id="pTapalGroup">
+                <button type="button" class="toggle-btn" data-val="Yes">Yes</button>
+                <button type="button" class="toggle-btn" data-val="No">No</button>
+              </div>
+              <div id="pTapalNoBox" class="no-reason-box hidden">
+                <input type="text" id="pTapalNoReason" placeholder="Reason why not given to Tapal..." />
+                <div id="pTapalNoChips" class="chip-wrap"></div>
+              </div>
+            </div>
+            <div class="form-group">
+              <div class="auto-dt-strip">
+                <span class="auto-dt-value" id="pGivenDTLabel">Reporting Time: Now</span>
+                <button type="button" class="btn-mini" data-toggle-edit="pGivenDTWrap">✎ Edit</button>
+              </div>
+              <div id="pGivenDTWrap" class="dt-controls hidden mt-6">
+                <input type="datetime-local" id="pGivenDT" />
+                <button type="button" class="btn-mini" data-step-dt="pGivenDT" data-days="-1">−1d</button>
+                <button type="button" class="btn-mini" data-step-dt="pGivenDT" data-days="1">+1d</button>
+                <button type="button" class="btn-mini accent" data-now-dt="pGivenDT">Now</button>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Received by</label>
+              <input type="text" id="pReceivedBy" placeholder="Staff name" />
+              <div id="pNameChips" class="chip-wrap"></div>
+            </div>
+            <div class="form-group">
+              <label>Comments</label>
+              <input type="text" id="pComments" placeholder="Tapal remarks..." />
+              <div id="pCommentChips" class="chip-wrap"></div>
+            </div>
+            <div class="row-gap mt-12">
+              <button type="button" class="btn btn-primary" style="flex:1;" data-save-pstage="3">Save Reporting</button>
+              <button type="button" class="btn btn-success" style="flex:1;" id="btnSaveAllPostage">Save All</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <div id="psub-search" class="psub-panel hidden">
+      <div class="frozen-top-zone">
+        <section class="card">
+          <div class="micro-label">Search</div>
+          <div class="row-gap">
+            <input type="text" id="postageSearchInput" autocomplete="off" />
+            <button type="button" id="btnClearSearch" class="btn btn-secondary btn-sm">×</button>
+          </div>
+        </section>
+        <section class="card">
+          <div class="row-between">
+            <span class="micro-label" style="margin:0;">Filter</span>
+            <div id="searchKeywordFilters" class="row-gap">
+              <button type="button" class="btn-mini active-filter" data-kw="ALL">All</button>
+              <button type="button" class="btn-mini" data-kw="LOGGED">Logged</button>
+              <button type="button" class="btn-mini" data-kw="SENT">Sent</button>
+            </div>
+          </div>
+        </section>
+      </div>
+      <div class="scroll-list-zone" id="postageSearchResults"></div>
+    </div>
+
+    <div id="psub-history" class="psub-panel hidden">
+      <div class="frozen-top-zone">
+        <div class="row-between mb-8">
+          <span class="micro-label" style="margin:0;">Postage History</span>
+          <div class="row-gap">
+            <button type="button" class="btn-mini active-filter" data-pfilter="ALL">All</button>
+            <button type="button" class="btn-mini" data-pfilter="LOGGED">Logged</button>
+            <button type="button" class="btn-mini" data-pfilter="SENT">Sent</button>
+          </div>
+        </div>
+      </div>
+      <div class="scroll-list-zone" id="postageHistoryList"></div>
+    </div>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- MODULE 2: INWARD/OUTWARD                                              -->
+  <!-- ===================================================================== -->
+  <main id="view-delivery" class="container module-view hidden no-print">
+    <div class="sub-nav-bar" style="grid-template-columns: repeat(4, 1fr);">
+      <button type="button" class="sub-nav-btn active" data-dsub="entry"><span>Scheduling</span></button>
+      <button type="button" class="sub-nav-btn" data-dsub="tasks"><span>Scheduled (<span id="dTasksCount">0</span>)</span></button>
+      <button type="button" class="sub-nav-btn" data-dsub="unreported"><span>Completed (<span id="dUnrepCount">0</span>)</span></button>
+      <button type="button" class="sub-nav-btn" data-dsub="history"><span>Reported</span></button>
+    </div>
+
+    <div id="dsub-entry" class="dsub-panel">
+      <div class="scroll-form-zone">
+        <div class="row-between mb-8">
+          <span id="dSchedulingInstruction" class="micro-label" style="margin:0;">Choose the task type</span>
+          <div class="row-gap">
+            <button type="button" id="btnNewDelivery" class="btn-mini hidden">Reset</button>
+            <button type="button" id="btnToggleExpandAllDelivery" class="btn-mini accent">Expand All</button>
+          </div>
+        </div>
+
+        <section class="card" style="padding:10px 12px;">
+          <div class="micro-label">Task Type</div>
+          <div class="toggle-row" id="dDirectionGroup" style="display:grid; grid-template-columns: repeat(2, 1fr); gap:6px;">
+            <button type="button" class="toggle-btn selected" data-val="Outward">📤 Delivery</button>
+            <button type="button" class="toggle-btn" data-val="Inward">📥 Collection</button>
+            <button type="button" class="toggle-btn" data-val="Enquiry">🔍 Enquiry</button>
+            <button type="button" class="toggle-btn" data-val="Round-Trip">🔄 Round-Trip</button>
+          </div>
+        </section>
+
+        <!-- STAGE 1 -->
+        <section class="accordion-card" id="dCard1">
+          <div class="accordion-header" data-dstage="1">
+            <div class="row-gap">
+              <span class="stage-num">1</span>
+              <div>
+                <h2 id="dTitle1">Preparation</h2>
+                <div class="small muted" id="dSummary1">Not saved yet</div>
+              </div>
+            </div>
+            <span class="chevron" id="dChev1">▶</span>
+          </div>
+          <div class="accordion-body collapsed" id="dBody1">
+            <div class="form-group hidden" id="dCollectionModeGroup" style="margin-top:0; padding-bottom:8px; border-bottom:1px dashed #cbd5e1;">
+              <label>Collection Status</label>
+              <div class="toggle-row" id="dCollectionResultToggle" style="flex-wrap:wrap;">
+                <button type="button" class="toggle-btn selected" data-val="Docs">📥 Collected</button>
+                <button type="button" class="toggle-btn" data-val="Schedule">🕒 Schedule</button>
+                <button type="button" class="toggle-btn" data-val="Nil">🚫 Nil Visit</button>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <div class="auto-dt-strip">
+                <span class="auto-dt-value" id="dCreatedDTLabel">Date & Time: Now</span>
+                <button type="button" class="btn-mini" data-toggle-edit="dCreatedDTWrap">✎ Edit</button>
+              </div>
+              <div id="dCreatedDTWrap" class="dt-controls hidden mt-6">
+                <input type="datetime-local" id="dCreatedDT" />
+                <button type="button" class="btn-mini" data-step-dt="dCreatedDT" data-days="-1">−1d</button>
+                <button type="button" class="btn-mini" data-step-dt="dCreatedDT" data-days="1">+1d</button>
+                <button type="button" class="btn-mini accent" data-now-dt="dCreatedDT">Now</button>
+              </div>
+            </div>
+
+            <div id="dEnquiryStage1Wrap" class="hidden">
+              <div class="form-group">
+                <label>1. Enquirer</label>
+                <input type="text" id="dEnquirerName" placeholder="Staff / clerk requesting enquiry..." />
+                <div id="dEnquirerChips" class="chip-wrap"></div>
+              </div>
+              <div class="form-group">
+                <label>2. To Office</label>
+                <input type="text" id="dEnquiryOfficeName" list="dOfficeList" placeholder="Select or type office name..." />
+                <div id="dEnquiryOfficeChips" class="chip-wrap"></div>
+              </div>
+              <div class="form-group">
+                <div class="row-between mb-6">
+                  <label style="margin:0;">3. Enquiry / ies</label>
+                  <button type="button" id="btnAddEnquiryItem" class="btn-mini accent">+ Add Enquiry</button>
+                </div>
+                <div id="dDynamicEnquiriesWrap"></div>
+              </div>
+            </div>
+
+            <div id="dDocumentStage1Wrap">
+              <div class="form-group hidden" id="dRtFileGivenByGroup">
+                <label>1. File Given by</label>
+                <input type="text" id="dFileGivenBy" placeholder="Staff who handed over the file..." />
+                <div id="dFileGivenByChips" class="chip-wrap"></div>
+              </div>
+
+              <div class="form-group" id="dOfficeNameGroup">
+                <label id="lblDOfficeName">1. To Office Name</label>
+                <input type="text" id="dOfficeName" list="dOfficeList" placeholder="Select or type office name..." />
+                <div id="dOfficeChips" class="chip-wrap"></div>
+              </div>
+              <datalist id="dOfficeList"></datalist>
+
+              <div class="form-group" id="dDesignationGroup">
+                <label id="lblDDesignation">2. Designation</label>
+                <input type="text" id="dDesignation" list="dDesigList" placeholder="Select or type designation..." />
+                <div id="dDesigChips" class="chip-wrap"></div>
+              </div>
+              <datalist id="dDesigList"></datalist>
+
+              <div class="form-group" id="dSectionGroup">
+                <label id="lblDSection">3. Section</label>
+                <input type="text" id="dSection" list="dSectionList" placeholder="Select or type section..." />
+                <div id="dSectionChips" class="chip-wrap"></div>
+              </div>
+              <datalist id="dSectionList"></datalist>
+
+              <div class="form-group hidden" id="dNilVisitRemarksGroup">
+                <label>3. Visit Remarks / Official Contacted <span class="muted small">(Optional)</span></label>
+                <input type="text" id="dNilVisitRemarks" placeholder="e.g. Checked with Tapal clerk; no pending files..." />
+              </div>
+
+              <div id="dFileItemsSectionWrap">
+                <div class="form-group">
+                  <label id="lblDNature">4. Nature of File / Document</label>
+                  <input type="text" id="dNature" list="dNatureList" value="File" placeholder="e.g. File, Tapal, Cheque, Bill..." />
+                  <div id="dNatureChips" class="chip-wrap"></div>
+                </div>
+                <datalist id="dNatureList"></datalist>
+
+                <div class="form-group">
+                  <label id="lblDItemCount">5. No. of File / Document</label>
+                  <div class="row-gap">
+                    <div class="stepper-row" style="max-width:160px;">
+                      <button type="button" class="step-btn" id="btnDCountMinus">−</button>
+                      <input type="number" id="dItemCount" value="1" min="1" max="30" />
+                      <button type="button" class="step-btn" id="btnDCountPlus">+</button>
+                    </div>
+                    <div id="dSameVariousWrap" class="toggle-row hidden" style="flex:1;">
+                      <button type="button" class="toggle-btn selected" data-dmode="Same" id="btnDModeSame">Same</button>
+                      <button type="button" class="toggle-btn" data-dmode="Various" id="btnDModeVarious">Various</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label id="lblDItemNumbers">6. File Number & Description</label>
+                  <!-- Dedicated Quick Fill Action Toolbar -->
+                  <div id="dQuickFillToolbar" class="row-gap mb-6 hidden" style="flex-wrap:wrap; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:6px 8px;">
+                    <span class="small muted" style="font-weight:700;">Quick Fill:</span>
+                    <button type="button" class="btn-mini accent" data-item-action="FILL_SERIALS">⚡ Fill Serials</button>
+                    <button type="button" class="btn-mini accent" data-item-action="COPY_DATE">📅 Copy Date</button>
+                    <button type="button" class="btn-mini accent" data-item-action="COPY_DESC">📝 Copy Desc</button>
+                  </div>
+                  <div id="dDynamicItemsWrap"></div>
+                  <div id="dPatternChips" class="chip-wrap"></div>
+                </div>
+                <div class="form-group">
+                  <label id="lblDAttachments">7. Attachments?</label>
+                  <div class="toggle-row" id="dAttachToggleGroup">
+                    <button type="button" class="toggle-btn" data-val="Yes">Yes</button>
+                    <button type="button" class="toggle-btn selected" data-val="No">No</button>
+                  </div>
+                </div>
+                <div id="dAttachmentsBox" class="dynamic-schema-box hidden">
+                  <div class="form-group" style="margin-top:0;">
+                    <label>No. of Attachments</label>
+                    <div class="stepper-row" style="max-width:160px;">
+                      <button type="button" class="step-btn" id="btnDAttachMinus">−</button>
+                      <input type="number" id="dAttachCount" value="1" min="1" max="20" />
+                      <button type="button" class="step-btn" id="btnDAttachPlus">+</button>
+                    </div>
+                  </div>
+                  <div class="form-group">
+                    <label>Attachment Details</label>
+                    <div id="dAttachRowsWrap"></div>
+                  </div>
+                </div>
+                <div class="form-group" id="dPlannedDTGroup">
+                  <label>8. Planned Delivery Time</label>
+                  <div class="dt-controls">
+                    <input type="datetime-local" id="dPlannedDT" data-allow-future="true" />
+                    <button type="button" class="btn-mini accent" id="btnDPlanToday3PM">3 PM</button>
+                    <button type="button" class="btn-mini accent" id="btnDPlanToday5PM">5 PM</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-group" id="dUrgencyFieldGroup">
+              <label id="lblDUrgency">Urgency Scale</label>
+              <div class="toggle-row" id="dUrgencyGroup">
+                <button type="button" class="toggle-btn selected" data-val="Normal">Normal</button>
+                <button type="button" class="toggle-btn" data-val="Urgent">Urgent</button>
+                <button type="button" class="toggle-btn" data-val="Very Urgent">Very Urgent</button>
+              </div>
+            </div>
+            <button type="button" id="btnSaveDStage1" class="btn btn-primary btn-block mt-12">Save Preparation</button>
+          </div>
+        </section>
+
+        <!-- STAGE 2 -->
+        <section class="accordion-card" id="dCard2">
+          <div class="accordion-header" data-dstage="2">
+            <div class="row-gap">
+              <span class="stage-num">2</span>
+              <div>
+                <h2 id="dTitle2">Delivery</h2>
+                <div class="small muted" id="dSummary2">Pending</div>
+              </div>
+            </div>
+            <span class="chevron" id="dChev2">▶</span>
+          </div>
+          <div class="accordion-body collapsed" id="dBody2">
+            <!-- SCHEDULED PICKUP STAGE 2 WRAP -->
+            <div id="dStage2ScheduledPickupWrap" class="hidden">
+              <div class="form-group">
+                <label>1. Pickup Outcome</label>
+                <div class="toggle-row" id="dPickupOutcomeGroup" style="flex-wrap:wrap;">
+                  <button type="button" class="toggle-btn selected" data-val="Collected">📥 Collected</button>
+                  <button type="button" class="toggle-btn" data-val="Nil">🚫 Nil Visit</button>
+                  <button type="button" class="toggle-btn" data-val="Not Collected">⏳ Not Collected</button>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <div class="auto-dt-strip">
+                  <span class="auto-dt-value" id="dPickupDTLabel">Visit Time: Now</span>
+                  <button type="button" class="btn-mini" data-toggle-edit="dPickupDTWrap">✎ Edit</button>
+                </div>
+                <div id="dPickupDTWrap" class="dt-controls hidden mt-6">
+                  <input type="datetime-local" id="dPickupDT" />
+                  <button type="button" class="btn-mini" data-step-dt="dPickupDT" data-days="-1">−1d</button>
+                  <button type="button" class="btn-mini" data-step-dt="dPickupDT" data-days="1">+1d</button>
+                  <button type="button" class="btn-mini accent" data-now-dt="dPickupDT">Now</button>
+                </div>
+              </div>
+
+              <!-- Sub-panel A: Collected -->
+              <div id="dPickupCollectedFields">
+                <div class="form-group">
+                  <div class="row-between mb-6">
+                    <label style="margin:0;">2. Collected File / Document Details</label>
+                    <button type="button" id="btnAddPickupItemRow" class="btn-mini accent">+ Add Row</button>
+                  </div>
+                  <div id="dPickupItemsWrap"></div>
+                </div>
+                <div class="form-group">
+                  <label>3. Hand Over Now to Staff <span class="muted small">(Leave blank if still on trip)</span></label>
+                  <input type="text" id="dPickupReceiverName" placeholder="Our office staff name (optional now)..." />
+                  <div id="dPickupReceiverChips" class="chip-wrap"></div>
+                </div>
+                <div class="form-group">
+                  <label>4. Comments <span class="muted small">(Optional)</span></label>
+                  <input type="text" id="dPickupComments" placeholder="Pickup notes..." />
+                </div>
+                <div class="row-gap mt-12" style="flex-wrap:wrap;">
+                  <button type="button" id="btnSavePickupCollectedLater" class="btn btn-primary" style="flex:1;">Save Collected (Hand Over Later)</button>
+                  <button type="button" id="btnSavePickupContinueTrip" class="btn btn-success hidden" style="flex:1;">Save & Continue Trip →</button>
+                  <button type="button" id="btnSavePickupHandoverNow" class="btn btn-success" style="flex:1;">Save & Hand Over Now ✓</button>
+                </div>
+              </div>
+
+              <!-- Sub-panel B: Nil Visit -->
+              <div id="dPickupNilFields" class="hidden">
+                <div class="form-group">
+                  <label>2. Visit Remarks / Official Contacted <span class="muted small">(Optional)</span></label>
+                  <input type="text" id="dPickupNilRemarks" placeholder="e.g. Checked with Tapal clerk; no pending letters..." />
+                </div>
+                <div class="row-gap mt-12" style="flex-wrap:wrap;">
+                  <button type="button" id="btnSavePickupNil" class="btn btn-success" style="flex:1;">Save Nil Visit ✓</button>
+                  <button type="button" id="btnSavePickupNilContinueTrip" class="btn btn-primary hidden" style="flex:1;">Save Nil & Continue Trip →</button>
+                </div>
+              </div>
+
+              <!-- Sub-panel C: Not Collected -->
+              <div id="dPickupNotColFields" class="hidden">
+                <div class="no-reason-box">
+                  <label class="danger-text">2. Reason Not Collected (Required)</label>
+                  <input type="text" id="dPickupNotColReason" placeholder="e.g. Signature pending, officer on leave..." />
+                  <div id="dPickupNotColChips" class="chip-wrap"></div>
+                </div>
+                <button type="button" id="btnSavePickupNotCol" class="btn btn-primary btn-block mt-12">Keep in Scheduled</button>
+              </div>
+            </div>
+
+            <div id="dStage2StandardWrap">
+              <div class="form-group">
+                <label id="lblDStage2Status">1. Delivery Status</label>
+                <div class="toggle-row" id="dStatusGroup" style="flex-wrap:wrap;">
+                  <button type="button" class="toggle-btn" data-val="Delivered">Delivered</button>
+                  <button type="button" class="toggle-btn" data-val="Not Delivered">Not Delivered</button>
+                  <button type="button" class="toggle-btn" data-val="Returned">↩ Returned / Rejected</button>
+                </div>
+              </div>
+              <div id="dNotDeliveredBox" class="no-reason-box hidden">
+                <label class="danger-text" id="lblDNotDelivReason">2. Not Delivered Reason (Required)</label>
+                <input type="text" id="dNotDelivReason" placeholder="Why was it not delivered?" />
+                <div id="dNotDelivChips" class="chip-wrap"></div>
+              </div>
+              <div class="form-group">
+                <div class="auto-dt-strip">
+                  <span class="auto-dt-value" id="dCompletedDTLabel">Date & Time: Now</span>
+                  <button type="button" class="btn-mini" data-toggle-edit="dCompletedDTWrap">✎ Edit</button>
+                </div>
+                <div id="dCompletedDTWrap" class="dt-controls hidden mt-6">
+                  <input type="datetime-local" id="dCompletedDT" />
+                  <button type="button" class="btn-mini" data-step-dt="dCompletedDT" data-days="-1">−1d</button>
+                  <button type="button" class="btn-mini" data-step-dt="dCompletedDT" data-days="1">+1d</button>
+                  <button type="button" class="btn-mini accent" data-now-dt="dCompletedDT">Now</button>
+                </div>
+              </div>
+              <div class="form-group">
+                <label id="lblDStage2Receiver">3. Receiver's Name</label>
+                <input type="text" id="dStage2ReceiverName" placeholder="Name of person who received the file/document..." />
+                <div id="dStage2ReceiverChips" class="chip-wrap"></div>
+              </div>
+
+              <!-- RETURN COLLECTION NEXT-ACTION BOX -->
+              <div id="dInwardReturnNextBox" class="no-reason-box hidden mt-12">
+                <div class="small" style="font-weight:800; color:var(--danger);">↩ Post-Delivery Return Collection</div>
+                <div class="small mt-6" id="dInwardReturnDefectBanner"></div>
+                <div class="form-group" style="margin-top:8px;">
+                  <label>Next Action After Handover to Section *</label>
+                  <div class="call-outcome-grid" id="dInwardReturnNextGroup">
+                    <button type="button" class="call-outcome-btn selected" data-irnext="HOLD">
+                      <span>⏸ Hold with Section for Correction (Send Later)</span>
+                    </button>
+                    <button type="button" class="call-outcome-btn" data-irnext="REDELIVER_NOW">
+                      <span>🔄 Queue Re-Delivery Now (Move to Scheduled)</span>
+                    </button>
+                    <button type="button" class="call-outcome-btn" data-irnext="CLOSE">
+                      <span>🛑 Close / End Process (Do Not Re-Send)</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label>4. Comments</label>
+                <input type="text" id="dStage2Comments" placeholder="Delivery / handover notes..." />
+              </div>
+            </div>
+
+            <div id="dStage2EnquiryWrap" class="hidden">
+              <div class="form-group">
+                <label>1. Reply</label>
+                <textarea id="dReplyText" rows="3" placeholder="Enter the reply obtained..."></textarea>
+              </div>
+              <div class="form-group">
+                <label>2. Respondent</label>
+                <input type="text" id="dRespondentName" placeholder="Name / designation of person who gave the reply..." />
+                <div id="dRespondentChips" class="chip-wrap"></div>
+              </div>
+              <div class="form-group">
+                <div class="auto-dt-strip">
+                  <span class="auto-dt-value" id="dReplyDTLabel">Reply Time: Now</span>
+                  <button type="button" class="btn-mini" data-toggle-edit="dReplyDTWrap">✎ Edit</button>
+                </div>
+                <div id="dReplyDTWrap" class="dt-controls hidden mt-6">
+                  <input type="datetime-local" id="dReplyDT" />
+                  <button type="button" class="btn-mini" data-step-dt="dReplyDT" data-days="-1">−1d</button>
+                  <button type="button" class="btn-mini" data-step-dt="dReplyDT" data-days="1">+1d</button>
+                  <button type="button" class="btn-mini accent" data-now-dt="dReplyDT">Now</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="dStage2RoundTripWrap" class="hidden">
+              <div id="dRoundTripStopsList"></div>
+            </div>
+
+            <div class="row-gap mt-12" id="dStage2ActionsRow" style="flex-wrap:wrap;">
+              <button type="button" id="btnSaveDStage2" class="btn btn-primary" style="flex:1;">Save Delivery</button>
+              <button type="button" id="btnSaveDStage2ContinueTrip" class="btn btn-success hidden" style="flex:1.2;">Save & Continue Trip →</button>
+              <button type="button" id="btnSaveInwardAndNextLeg" class="btn btn-success hidden" style="flex:1;">Save & Queue Delivery →</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- STAGE 3 -->
+        <section class="accordion-card" id="dCard3">
+          <div class="accordion-header" data-dstage="3">
+            <div class="row-gap">
+              <span class="stage-num">3</span>
+              <div>
+                <h2 id="dTitle3">Reporting</h2>
+                <div class="small muted" id="dSummary3">Pending</div>
+              </div>
+            </div>
+            <span class="chevron" id="dChev3">▶</span>
+          </div>
+          <div class="accordion-body collapsed" id="dBody3">
+            <!-- RETURN / REJECTION HANDOVER WRAP -->
+            <div id="dStage3ReturnWrap" class="hidden">
+              <div class="no-reason-box" style="margin-top:0; margin-bottom:10px;">
+                <div class="small" style="font-weight:800; color:var(--danger);">↩ File Returned / Rejected for Correction</div>
+                <div class="small mt-6" id="dReturnDefectBanner"></div>
+              </div>
+              <div class="form-group">
+                <label>1. File Returned To (Section / Staff Name) *</label>
+                <input type="text" id="dReturnSectionReceiver" placeholder="Staff or section clerk who took back the file..." />
+                <div id="dReturnSectionChips" class="chip-wrap"></div>
+              </div>
+              <div class="form-group">
+                <div class="auto-dt-strip">
+                  <span class="auto-dt-value" id="dReturnHandoverDTLabel">Return Handover Time: Now</span>
+                  <button type="button" class="btn-mini" data-toggle-edit="dReturnHandoverDTWrap">✎ Edit</button>
+                </div>
+                <div id="dReturnHandoverDTWrap" class="dt-controls hidden mt-6">
+                  <input type="datetime-local" id="dReturnHandoverDT" />
+                  <button type="button" class="btn-mini" data-step-dt="dReturnHandoverDT" data-days="-1">−1d</button>
+                  <button type="button" class="btn-mini" data-step-dt="dReturnHandoverDT" data-days="1">+1d</button>
+                  <button type="button" class="btn-mini accent" data-now-dt="dReturnHandoverDT">Now</button>
+                </div>
+              </div>
+              <div class="form-group">
+                <label>2. Next Action for This File *</label>
+                <div class="call-outcome-grid" id="dReturnNextActionGroup">
+                  <button type="button" class="call-outcome-btn selected" data-rnext="HOLD">
+                    <span>⏸ Hold with Section for Correction (Send Later)</span>
+                  </button>
+                  <button type="button" class="call-outcome-btn" data-rnext="REDELIVER_NOW">
+                    <span>🔄 Queue Re-Delivery Now (Move to Scheduled)</span>
+                  </button>
+                  <button type="button" class="call-outcome-btn" data-rnext="CLOSE">
+                    <span>🛑 Close / End Process (Do Not Re-Send)</span>
+                  </button>
+                </div>
+              </div>
+              <div class="form-group">
+                <label>3. Remarks / Correction Notes <span class="muted small">(Optional)</span></label>
+                <input type="text" id="dReturnHandoverComments" placeholder="Notes on correction required..." />
+              </div>
+            </div>
+
+            <div id="dStage3OutwardWrap">
+              <div id="dBatchReportBanner" class="som-strip hidden">
+                <span class="som-strip-title" id="dBatchReportText">Batch Reporting</span>
+                <button type="button" id="btnCancelBatchReport" class="btn-mini">Single Mode</button>
+              </div>
+              <div class="form-group">
+                <label>1. Given the Receipt?</label>
+                <div class="toggle-row" id="dReceiptGivenGroup" style="flex-wrap:wrap;">
+                  <button type="button" class="toggle-btn" data-val="Yes">Yes (Given)</button>
+                  <button type="button" class="toggle-btn" data-val="Not Required">Verbal (No Receipt Req.)</button>
+                  <button type="button" class="toggle-btn" data-val="No">No (Not Given)</button>
+                </div>
+              </div>
+              <div id="dReceiptNoBox" class="no-reason-box hidden">
+                <label class="danger-text">2. Reason Why Receipt Was Not Given (Required)</label>
+                <input type="text" id="dReceiptNoReason" placeholder="Enter reason..." />
+                <div id="dReceiptNoChips" class="chip-wrap"></div>
+              </div>
+              <div id="dReceiptYesFields" class="hidden">
+                <div class="form-group">
+                  <label id="lblDReceiptReceiver">2. Receipt Receiver's Name</label>
+                  <input type="text" id="dReceiverName" placeholder="Staff who received the signed receipt" />
+                  <div id="dReceiverChips" class="chip-wrap"></div>
+                </div>
+                <div class="form-group">
+                  <div class="auto-dt-strip">
+                    <span class="auto-dt-value" id="dReportedDTLabel">Receipt Time: Now</span>
+                    <button type="button" class="btn-mini" data-toggle-edit="dReportedDTWrap">✎ Edit</button>
+                  </div>
+                  <div id="dReportedDTWrap" class="dt-controls hidden mt-6">
+                    <input type="datetime-local" id="dReportedDT" />
+                    <button type="button" class="btn-mini" data-step-dt="dReportedDT" data-days="-1">−1d</button>
+                    <button type="button" class="btn-mini" data-step-dt="dReportedDT" data-days="1">+1d</button>
+                    <button type="button" class="btn-mini accent" data-now-dt="dReportedDT">Now</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div id="dStage3EnquiryWrap" class="hidden">
+              <div class="form-group">
+                <label>1. Report Status</label>
+                <div class="toggle-row" id="dEnquiryReportStatusGroup">
+                  <button type="button" class="toggle-btn" data-val="Reported">Reported</button>
+                  <button type="button" class="toggle-btn" data-val="Not Reported">Not Reported</button>
+                </div>
+              </div>
+              <div id="dEnquiryReportedDetails" class="hidden">
+                <div class="form-group">
+                  <div class="auto-dt-strip">
+                    <span class="auto-dt-value" id="dEnquiryReportedDTLabel">Reporting Time: Now</span>
+                    <button type="button" class="btn-mini" data-toggle-edit="dEnquiryReportedDTWrap">✎ Edit</button>
+                  </div>
+                  <div id="dEnquiryReportedDTWrap" class="dt-controls hidden mt-6">
+                    <input type="datetime-local" id="dEnquiryReportedDT" />
+                    <button type="button" class="btn-mini" data-step-dt="dEnquiryReportedDT" data-days="-1">−1d</button>
+                    <button type="button" class="btn-mini" data-step-dt="dEnquiryReportedDT" data-days="1">+1d</button>
+                    <button type="button" class="btn-mini accent" data-now-dt="dEnquiryReportedDT">Now</button>
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label>2. Method of Reporting</label>
+                  <input type="text" id="dReportMethodInput" placeholder="Direct, Phone Call, SMS, WhatsApp..." />
+                  <div class="chip-wrap" id="dReportMethodGroup">
+                    <button type="button" class="smart-chip" data-rmethod="Direct">Direct</button>
+                    <button type="button" class="smart-chip" data-rmethod="Phone Call">Phone Call</button>
+                    <button type="button" class="smart-chip" data-rmethod="SMS">SMS</button>
+                    <button type="button" class="smart-chip" data-rmethod="WhatsApp">WhatsApp</button>
+                    <button type="button" class="smart-chip" data-rmethod="Voice Message">Voice Message</button>
+                  </div>
+                </div>
+              </div>
+              <div class="form-group">
+                <label>3. Comments</label>
+                <input type="text" id="dEnquiryComments" placeholder="Reporting notes..." />
+              </div>
+            </div>
+
+            <div id="dStage3RoundTripWrap" class="hidden">
+              <div class="form-group">
+                <label>1. File / Doc Received By</label>
+                <input type="text" id="dRtDocReceiverName" placeholder="Staff who received the returned file/doc..." />
+                <div id="dRtDocReceiverChips" class="chip-wrap"></div>
+              </div>
+              <div class="form-group">
+                <div class="auto-dt-strip">
+                  <span class="auto-dt-value" id="dRtReturnDTLabel">Return Time: Now</span>
+                  <button type="button" class="btn-mini" data-toggle-edit="dRtReturnDTWrap">✎ Edit</button>
+                </div>
+                <div id="dRtReturnDTWrap" class="dt-controls hidden mt-6">
+                  <input type="datetime-local" id="dRtReturnDT" />
+                  <button type="button" class="btn-mini" data-step-dt="dRtReturnDT" data-days="-1">−1d</button>
+                  <button type="button" class="btn-mini" data-step-dt="dRtReturnDT" data-days="1">+1d</button>
+                  <button type="button" class="btn-mini accent" data-now-dt="dRtReturnDT">Now</button>
+                </div>
+              </div>
+              <div class="form-group">
+                <label>2. Receipt Received?</label>
+                <div class="toggle-row" id="dRtReceiptGivenGroup" style="flex-wrap:wrap;">
+                  <button type="button" class="toggle-btn" data-val="Yes">Yes (Given)</button>
+                  <button type="button" class="toggle-btn" data-val="Not Required">Verbal (No Receipt Req.)</button>
+                  <button type="button" class="toggle-btn" data-val="No">No (Not Given)</button>
+                </div>
+              </div>
+              <div id="dRtReceiptNoBox" class="no-reason-box hidden">
+                <label class="danger-text">Reason Why Receipt Was Not Received (Required)</label>
+                <input type="text" id="dRtReceiptNoReason" placeholder="Enter reason..." />
+                <div id="dRtReceiptNoChips" class="chip-wrap"></div>
+              </div>
+              <div id="dRtReceiptYesFields" class="hidden">
+                <div class="form-group">
+                  <label id="lblDRtReceiptReceiver">Receipt Received By (Staff Name)</label>
+                  <input type="text" id="dRtReceiptReceiverName" placeholder="Staff who received the receipt..." />
+                  <div id="dRtReceiptReceiverChips" class="chip-wrap"></div>
+                </div>
+              </div>
+              <div class="form-group">
+                <label>3. Comments</label>
+                <input type="text" id="dRtComments" placeholder="Final return notes..." />
+              </div>
+            </div>
+
+            <button type="button" id="btnSaveDStage3" class="btn btn-success btn-block mt-12">Save Reporting</button>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- SCHEDULED TAB -->
+    <div id="dsub-tasks" class="dsub-panel hidden">
+      <div class="frozen-top-zone">
+        <div class="row-between mb-8">
+          <span class="micro-label" style="margin:0;">Scheduled Tasks</span>
+          <div class="row-gap">
+            <button type="button" id="btnOpenTripPlanner" class="btn-mini accent">🗺️ Plan Trip</button>
+            <button type="button" id="btnSortTasksAuto" class="btn-mini">⇅ Sort</button>
+          </div>
+        </div>
+      </div>
+      <div class="scroll-list-zone">
+        <section id="dTripPlannerCard" class="card hidden" style="border:2px solid #0f4c81; background:#f8fafc;"></section>
+        <section id="dActiveTripCard" class="card hidden" style="border:2px solid #15803d; background:#f0fdf4;"></section>
+        <div id="dActiveTasksList"></div>
+      </div>
+    </div>
+
+    <!-- COMPLETED TAB -->
+    <div id="dsub-unreported" class="dsub-panel hidden">
+      <div class="frozen-top-zone">
+        <section class="card">
+          <div class="row-between">
+            <label class="row-gap" style="margin:0; cursor:pointer;">
+              <input type="checkbox" id="chkSelectAllUnrep" style="width:17px; height:17px;" />
+              <span class="micro-label" style="margin:0;">All (<span id="dSelectedUnrepCount">0</span>)</span>
+            </label>
+            <button type="button" id="btnBatchReportUnrep" class="btn btn-success btn-sm">Report Selected →</button>
+          </div>
+        </section>
+      </div>
+      <div class="scroll-list-zone" id="dUnreportedTasksList"></div>
+    </div>
+
+    <!-- REPORTED TAB -->
+    <div id="dsub-history" class="dsub-panel hidden">
+      <div class="frozen-top-zone">
+        <section class="card">
+          <div class="row-gap">
+            <input type="text" id="dHistorySearch" placeholder="Search file no, office, person..." />
+            <button type="button" id="btnToggleHistoryFilters" class="btn-mini">Filters ▾</button>
+          </div>
+
+          <div id="dHistoryAdvancedFilters" class="hidden mt-8" style="padding-top:8px; border-top:1px dashed #cbd5e1;">
+            <div class="row-gap" style="flex-wrap:wrap;">
+              <select id="dHistoryFilterDirection" style="flex:1; min-width:120px;">
+                <option value="ALL">Type: All</option>
+                <option value="Outward">Delivery</option>
+                <option value="Inward">Collection (All)</option>
+                <option value="Inward_Docs">Collection (Docs)</option>
+                <option value="Inward_Nil">Collection (Nil Visit)</option>
+                <option value="Enquiry">Enquiry</option>
+                <option value="Round-Trip">Round-Trip</option>
+              </select>
+              <select id="dHistoryFilterStatus" style="flex:1; min-width:120px;">
+                <option value="ALL">Status: All</option>
+                <option value="GIVEN">Receipt Given</option>
+                <option value="NOT_REQUIRED">Verbal (No Receipt Req.)</option>
+                <option value="NOT_GIVEN">No Receipt</option>
+                <option value="HELD">⏸ Held for Correction</option>
+                <option value="RETURNED_CLOSED">↩ Returned & Closed</option>
+                <option value="CANCELLED">✕ Cancelled</option>
+              </select>
+              <select id="dHistorySort" style="flex:1; min-width:120px;">
+                <option value="NEWEST">Sort: Newest</option>
+                <option value="OLDEST">Sort: Oldest</option>
+                <option value="OFFICE">Sort: Office A–Z</option>
+                <option value="NATURE">Sort: Nature A–Z</option>
+              </select>
+            </div>
+            <div class="row-gap mt-8" style="flex-wrap:wrap;">
+              <select id="dHistoryFilterOffice" style="flex:1; min-width:120px;">
+                <option value="ALL">Office: All</option>
+              </select>
+              <select id="dHistoryFilterNature" style="flex:1; min-width:120px;">
+                <option value="ALL">Nature: All</option>
+              </select>
+            </div>
+            <div class="row-gap mt-8" style="flex-wrap:wrap;">
+              <select id="dHistoryFilterDesig" style="flex:1; min-width:120px;">
+                <option value="ALL">Designation: All</option>
+              </select>
+              <select id="dHistoryFilterReceiver" style="flex:1; min-width:120px;">
+                <option value="ALL">Staff / Person: All</option>
+              </select>
+            </div>
+            <div class="row-gap mt-8" style="align-items:flex-end;">
+              <div style="flex:1;">
+                <label class="small muted" style="display:block; margin-bottom:2px;">From Date</label>
+                <input type="date" id="dHistoryDateFrom" />
+              </div>
+              <div style="flex:1;">
+                <label class="small muted" style="display:block; margin-bottom:2px;">To Date</label>
+                <input type="date" id="dHistoryDateTo" />
+              </div>
+              <button type="button" id="btnResetDHistoryFilters" class="btn btn-secondary btn-sm">Reset</button>
+            </div>
+          </div>
+        </section>
+        <div class="micro-label" id="dHistoryCountLabel">0 records</div>
+      </div>
+      <div class="scroll-list-zone" id="dHistoryList"></div>
+    </div>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- MODULE 3: CONTACTS (Directory | Print (N) | Call List (N) | Add)      -->
+  <!-- ===================================================================== -->
+  <main id="view-address" class="container module-view hidden no-print">
+    <div class="sub-nav-bar" style="grid-template-columns: repeat(4, 1fr);">
+      <button type="button" class="sub-nav-btn active" data-asub="search"><span>Directory</span></button>
+      <button type="button" class="sub-nav-btn" data-asub="queue"><span>Print (<span id="queueTabCount">0</span>)</span></button>
+      <button type="button" class="sub-nav-btn" data-asub="calls"><span>Call List (<span id="callsTabCount">0</span>)</span></button>
+      <button type="button" class="sub-nav-btn" data-asub="add"><span>Add Contact</span></button>
+    </div>
+
+    <!-- DIRECTORY TAB -->
+    <div id="asub-search" class="asub-panel">
+      <div class="frozen-top-zone">
+        <section class="card" style="padding:8px 10px; margin-bottom:8px;">
+          <div class="row-gap" style="gap:6px;">
+            <input type="text" id="addrSearchInput" placeholder="Search..." autocomplete="off" style="flex:1.7; min-width:0;" />
+            <select id="addrDistrictSelect" style="flex:1; min-width:0;">
+              <option value="ALL">District</option>
+            </select>
+            <select id="addrCategorySelect" style="flex:1; min-width:0;">
+              <option value="ALL">Category</option>
+              <option value="Government">Government</option>
+              <option value="Aided">Aided</option>
+              <option value="Office">Office</option>
+              <option value="Personal">Personal</option>
+            </select>
+            <button type="button" id="btnClearAddrSearch" class="btn btn-secondary btn-sm" style="padding:6px 8px;">×</button>
+          </div>
+        </section>
+
+        <div class="row-between" style="flex-wrap:wrap; gap:6px; padding-bottom:8px; border-bottom:1px solid #cbd5e1; margin-bottom:8px;">
+          <label class="row-gap" style="margin:0; cursor:pointer;">
+            <input type="checkbox" id="chkSelectAllDir" style="width:16px; height:16px;" />
+            <span class="micro-label" style="margin:0;" id="addrResultCountLabel">All (0)</span>
+          </label>
+          <div class="row-gap" style="gap:5px;">
+            <button type="button" id="btnAddSelectedToCalls" class="btn-mini accent">📞 + Call List (<span id="dirSelectedCallsCount">0</span>)</button>
+            <button type="button" id="btnAddSelectedToPrint" class="btn-mini accent">🖨️ + Print (<span id="dirSelectedPrintCount">0</span>)</button>
+            <button type="button" id="btnQuickLargeView" class="btn-mini">👁️ Large</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="scroll-list-zone" id="addressDirectoryList"></div>
+    </div>
+
+    <!-- PRINT TAB -->
+    <div id="asub-queue" class="asub-panel hidden">
+      <div class="frozen-top-zone">
+        <section class="card" style="padding:8px 10px; margin-bottom:8px;">
+          <div class="row-gap" style="gap:5px;">
+            <select id="printBatchSelector" style="flex:1; min-width:0; font-weight:700;"></select>
+            <button type="button" id="btnNewPrintBatch" class="btn-mini accent" title="Start a new print batch">+ New</button>
+            <button type="button" id="btnRenamePrintBatch" class="btn-mini" title="Rename current batch">✎ Rename</button>
+            <button type="button" id="btnAddCustomToBatch" class="btn-mini accent" title="Add an address to this batch">+ New Address</button>
+          </div>
+        </section>
+
+        <section class="card" style="padding:8px 10px; margin-bottom:8px;">
+          <div class="form-group" style="margin-top:0;">
+            <div class="row-gap" style="gap:5px;">
+              <input type="text" id="bulkDesigInput" placeholder="Assign Designation to selected (0)..." style="flex:1.3; min-width:0;" />
+              <select id="bulkPostageTypeSelect" style="flex:1; min-width:0;">
+                <option value="KEEP">Postage: Keep</option>
+                <option value="">None</option>
+                <option value="SPEED POST">SPEED POST</option>
+                <option value="REGISTERED PARCEL">REGISTERED PARCEL</option>
+                <option value="ORDINARY">ORDINARY</option>
+                <option value="BOOK POST">BOOK POST</option>
+              </select>
+              <button type="button" id="btnApplyBulkDesig" class="btn btn-primary btn-sm">Apply</button>
+            </div>
+            <div id="bulkDesigPills" class="chip-wrap"></div>
+          </div>
+        </section>
+
+        <div class="row-between" style="padding-bottom:8px; border-bottom:1px solid #cbd5e1; margin-bottom:8px;">
+          <label class="row-gap" style="margin:0; cursor:pointer;">
+            <input type="checkbox" id="chkSelectAllPrint" style="width:16px; height:16px;" />
+            <span class="micro-label" style="margin:0;">All (<span id="checkedQueueCount2">0</span>)</span>
+          </label>
+          <div class="row-gap">
+            <button type="button" id="btnClearQueue" class="btn btn-secondary btn-sm">Clear Print</button>
+            <button type="button" id="btnQueuePrint" class="btn btn-success btn-sm">🖨️ Print Labels</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="scroll-list-zone" id="dispatchQueueList"></div>
+    </div>
+
+    <!-- CALL LIST TAB -->
+    <div id="asub-calls" class="asub-panel hidden">
+      <div class="frozen-top-zone">
+        <section class="card" style="padding:8px 10px; margin-bottom:8px;">
+          <div class="row-gap" style="gap:5px;">
+            <select id="callListSelector" style="flex:1; min-width:0; font-weight:700;"></select>
+            <button type="button" id="btnNewCallList" class="btn-mini accent" title="Create a new named call list">+ New</button>
+            <button type="button" id="btnRenameCallList" class="btn-mini" title="Rename current call list">✎ Rename</button>
+            <button type="button" id="btnRestartCallList" class="btn-mini" title="Reset all call attempts in this list">↻ Restart</button>
+          </div>
+          <div class="row-between mt-8" style="flex-wrap:wrap; gap:6px;">
+            <div id="callCampaignStatsBar" class="call-stats-bar"></div>
+            <div class="row-gap" style="gap:5px;">
+              <button type="button" id="btnToggleEventInfo" class="btn-mini" title="View or edit event/campaign details">📋 Event Info</button>
+              <button type="button" id="btnOpenMassMsgModal" class="btn-mini accent">📢 Mass Msg</button>
+              <button type="button" id="btnOpenCallReportModal" class="btn-mini accent">📊 Report</button>
+            </div>
+          </div>
+
+          <div id="callEventInfoPanel" class="hidden mt-8" style="padding-top:8px; border-top:1px dashed #cbd5e1;">
+            <div class="row-between mb-6">
+              <span class="micro-label" style="margin:0;">Event / Call Reference Info (Auto-saved)</span>
+              <button type="button" id="btnHideEventInfo" class="btn-mini" style="padding:2px 6px;">Hide</button>
+            </div>
+            <textarea id="callEventInfoInput" rows="2" placeholder="Note event date, time, venue, or key instructions to refer while calling..."></textarea>
+          </div>
+        </section>
+
+        <div class="row-between" style="padding-bottom:8px; border-bottom:1px solid #cbd5e1; margin-bottom:8px;">
+          <label class="row-gap" style="margin:0; cursor:pointer;">
+            <input type="checkbox" id="chkSelectAllCalls" style="width:16px; height:16px;" />
+            <span class="micro-label" style="margin:0;">All (<span id="checkedCallsCount">0</span>)</span>
+          </label>
+          <div class="row-gap">
+            <button type="button" id="btnGoAddContactsToList" class="btn-mini accent">+ Contacts</button>
+            <button type="button" id="btnRemoveSelectedCalls" class="btn-mini" style="color:var(--danger);">Remove</button>
+            <button type="button" id="btnClearCompletedCalls" class="btn-mini">Clear Done</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="scroll-list-zone" id="callQueueList"></div>
+    </div>
+
+    <!-- ADD CONTACT TAB -->
+    <div id="asub-add" class="asub-panel hidden">
+      <div class="scroll-form-zone">
+        <div class="dir-hint-banner">
+          <strong>Note:</strong> All schools are already listed in the Directory. To update a school's phone number, address, or Gate GPS pin, open <strong>Directory → ✎ Details</strong>. Use this form to permanently save external Offices or Personal contacts to the Directory.
+        </div>
+
+        <section class="card" style="padding:10px 12px;">
+          <div class="micro-label">Contact Type</div>
+          <div class="toggle-row" id="newContactTypeGroup">
+            <button type="button" class="toggle-btn selected" data-ctype="Office">🏢 Office / Institution</button>
+            <button type="button" class="toggle-btn" data-ctype="Personal">👤 Personal / Individual</button>
+          </div>
+        </section>
+
+        <!-- OFFICE / INSTITUTION FORM -->
+        <section class="card" id="addOfficeFormCard">
+          <div class="micro-label">Office / Institution Details</div>
+          <div class="form-group" style="margin-top:0;">
+            <label>Office / Institution Name *</label>
+            <input type="text" id="newOffName" placeholder="e.g. Commissioner for Entrance Examinations" />
+          </div>
+          <div class="form-group">
+            <label>Designation of Head of Office <span class="muted small">(Used on envelope 'To:' line)</span></label>
+            <input type="text" id="newOffHeadDesig" list="dDesigList" placeholder="e.g. The Commissioner, The Director, The Secretary..." />
+          </div>
+          <div class="form-group">
+            <label>Address Line 1 (Building / Complex / Street)</label>
+            <input type="text" id="newOffLine1" placeholder="e.g. 5th Floor, Housing Board Buildings" />
+          </div>
+          <div class="form-group">
+            <label>Address Line 2 (Locality / Post Office)</label>
+            <input type="text" id="newOffLine2" placeholder="e.g. Santhi Nagar" />
+          </div>
+          <div class="row-gap">
+            <div class="form-group" style="flex:1;">
+              <label>District / City</label>
+              <input type="text" id="newOffDistrict" placeholder="Thiruvananthapuram" />
+            </div>
+            <div class="form-group" style="flex:1;">
+              <label>State</label>
+              <input type="text" id="newOffState" value="Kerala" />
+            </div>
+          </div>
+          <div class="row-gap">
+            <div class="form-group" style="flex:1;">
+              <label>PIN / Postal Code</label>
+              <input type="text" id="newOffPin" maxlength="10" placeholder="695001" />
+            </div>
+            <div class="form-group" style="flex:1;">
+              <label>Country</label>
+              <input type="text" id="newOffCountry" value="India" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Office Phone Number</label>
+            <input type="text" id="newOffPhone" placeholder="e.g. 0471-2332120" />
+          </div>
+          <div class="form-group">
+            <label>Gate GPS Coordinates <span class="muted small">(Optional — Paste Maps link or capture GPS)</span></label>
+            <div class="row-gap">
+              <input type="text" id="newOffCoords" placeholder="e.g. 8.501200, 76.948500 or Maps link" style="flex:1;" />
+              <button type="button" class="btn-mini accent" data-capture-gps="newOffCoords" data-gps-status="newOffGpsStatus">📍 Capture GPS</button>
+            </div>
+            <div id="newOffGpsStatus" class="small muted mt-6"></div>
+          </div>
+          <button type="button" id="btnSaveOfficePerm" class="btn btn-primary btn-block mt-12">Save</button>
+        </section>
+
+        <!-- PERSONAL / INDIVIDUAL FORM -->
+        <section class="card hidden" id="addPersonalFormCard">
+          <div class="micro-label">Personal / Individual Details</div>
+          <div class="form-group" style="margin-top:0;">
+            <label>Full Name *</label>
+            <input type="text" id="newPerName" placeholder="e.g. Sri. Rajan K" />
+          </div>
+          <div class="form-group">
+            <label>Designation / Relation <span class="muted small">(Optional)</span></label>
+            <input type="text" id="newPerDesig" placeholder="e.g. Retired Principal / Parent / Applicant" />
+          </div>
+          <div class="form-group">
+            <label>Address Line 1 (House Name / Flat / Street)</label>
+            <input type="text" id="newPerLine1" placeholder="House name or number" />
+          </div>
+          <div class="form-group">
+            <label>Address Line 2 (Locality / Post Office)</label>
+            <input type="text" id="newPerLine2" placeholder="Place / PO" />
+          </div>
+          <div class="row-gap">
+            <div class="form-group" style="flex:1;">
+              <label>District / City</label>
+              <input type="text" id="newPerDistrict" placeholder="District or City" />
+            </div>
+            <div class="form-group" style="flex:1;">
+              <label>State</label>
+              <input type="text" id="newPerState" value="Kerala" />
+            </div>
+          </div>
+          <div class="row-gap">
+            <div class="form-group" style="flex:1;">
+              <label>PIN / Postal Code</label>
+              <input type="text" id="newPerPin" maxlength="10" placeholder="PIN / ZIP" />
+            </div>
+            <div class="form-group" style="flex:1;">
+              <label>Country</label>
+              <input type="text" id="newPerCountry" value="India" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Mobile / Phone Number</label>
+            <input type="text" id="newPerPhone" placeholder="Mobile number" />
+          </div>
+          <div class="form-group">
+            <label>Location GPS Coordinates <span class="muted small">(Optional — Paste Maps link or capture GPS)</span></label>
+            <div class="row-gap">
+              <input type="text" id="newPerCoords" placeholder="e.g. 8.501200, 76.948500 or Maps link" style="flex:1;" />
+              <button type="button" class="btn-mini accent" data-capture-gps="newPerCoords" data-gps-status="newPerGpsStatus">📍 Capture GPS</button>
+            </div>
+            <div id="newPerGpsStatus" class="small muted mt-6"></div>
+          </div>
+          <button type="button" id="btnSavePersonalPerm" class="btn btn-primary btn-block mt-12">Save</button>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- MODALS & PRINT OVERLAYS                                               -->
+  <!-- ===================================================================== -->
+
+  <!-- Add New Address to Current Print Batch Modal -->
+  <div id="batchNewAddrModal" class="modal hidden no-print">
+    <div class="modal-card" style="max-width:460px; max-height:90vh; overflow-y:auto;">
+      <div class="row-between">
+        <h3 style="margin:0;">Add Address to Print Batch</h3>
+        <button type="button" id="btnCloseBatchNewAddr" class="btn btn-secondary btn-sm">×</button>
+      </div>
+
+      <div class="toggle-row mt-8" id="batchAddrTypeGroup">
+        <button type="button" class="toggle-btn selected" data-bctype="Office">🏢 Office / Institution</button>
+        <button type="button" class="toggle-btn" data-bctype="Personal">👤 Personal / Individual</button>
+      </div>
+
+      <div class="form-group">
+        <label id="lblBatchAddrName">Office / Institution Name *</label>
+        <input type="text" id="bAddrName" placeholder="Enter name..." />
+      </div>
+      <div class="form-group">
+        <label id="lblBatchAddrDesig">Designation of Head of Office</label>
+        <input type="text" id="bAddrDesig" list="dDesigList" placeholder="e.g. The Director, The Secretary..." />
+      </div>
+      <div class="form-group">
+        <label>Address Line 1</label>
+        <input type="text" id="bAddrLine1" placeholder="Building / House / Street" />
+      </div>
+      <div class="form-group">
+        <label>Address Line 2</label>
+        <input type="text" id="bAddrLine2" placeholder="Locality / Post Office" />
+      </div>
+      <div class="row-gap">
+        <div class="form-group" style="flex:1;">
+          <label>District / City</label>
+          <input type="text" id="bAddrDistrict" placeholder="District or City" />
+        </div>
+        <div class="form-group" style="flex:1;">
+          <label>State</label>
+          <input type="text" id="bAddrState" value="Kerala" />
+        </div>
+      </div>
+      <div class="row-gap">
+        <div class="form-group" style="flex:1;">
+          <label>PIN / Postal Code</label>
+          <input type="text" id="bAddrPin" maxlength="10" placeholder="PIN" />
+        </div>
+        <div class="form-group" style="flex:1;">
+          <label>Country</label>
+          <input type="text" id="bAddrCountry" value="India" />
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Phone Number <span class="muted small">(Optional)</span></label>
+        <input type="text" id="bAddrPhone" placeholder="Phone number" />
+      </div>
+
+      <label class="row-gap mt-12" style="cursor:pointer;">
+        <input type="checkbox" id="chkAlsoSaveToDir" style="width:16px; height:16px;" />
+        <span>Also save permanently to Directory</span>
+      </label>
+
+      <button type="button" id="btnConfirmAddToBatch" class="btn btn-primary btn-block mt-12">Add to Current Batch</button>
+    </div>
+  </div>
+
+  <!-- Mass Messaging Modal -->
+  <div id="massMessageModal" class="modal hidden no-print">
+    <div class="modal-card" style="max-width:460px; max-height:90vh; overflow-y:auto;">
+      <div class="row-between">
+        <h3 style="margin:0;">Mass Messaging</h3>
+        <button type="button" id="btnCloseMassMsgModal" class="btn btn-secondary btn-sm">×</button>
+      </div>
+
+      <div class="row-gap mt-8">
+        <div class="form-group" style="flex:1; margin-top:0;">
+          <label>Recipients</label>
+          <select id="massMsgRoleFilter">
+            <option value="PRINCIPAL">Principal / Primary Only</option>
+            <option value="CLERK">Clerk Only</option>
+            <option value="BOTH">Both Principal & Clerk</option>
+          </select>
+        </div>
+        <div class="form-group" style="flex:1; margin-top:0;">
+          <label>Target Group</label>
+          <select id="massMsgScopeFilter">
+            <option value="CHECKED">Checked Contacts</option>
+            <option value="UNANSWERED">Pending / Unanswered</option>
+            <option value="ALL">Entire Call List</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="massMsgTargetSummary" class="som-strip mt-8" style="margin-bottom:8px; font-weight:700; font-size:12.5px;"></div>
+
+      <div class="form-group">
+        <label>Message Text <span class="muted small">(Use {Name} for WhatsApp personalization)</span></label>
+        <textarea id="massMsgBody" rows="4" placeholder="Type your message..."></textarea>
+      </div>
+
+      <div id="massWaRunnerBox" class="no-reason-box hidden mt-8" style="background:#f0fdf4; border-color:#bbf7d0;">
+        <div class="row-between">
+          <strong style="color:#166534; font-size:12.5px;">WhatsApp Queue Runner</strong>
+          <span class="badge online" id="massWaStepLabel">1 of 1</span>
+        </div>
+        <div id="massWaRecipientDetail" class="small mt-6"></div>
+        <div class="row-gap mt-8">
+          <button type="button" id="btnSendCurrentMassWa" class="btn btn-success btn-sm" style="flex:1;">Send & Next →</button>
+          <button type="button" id="btnSkipCurrentMassWa" class="btn btn-secondary btn-sm">Skip</button>
+          <button type="button" id="btnStopMassWa" class="btn btn-secondary btn-sm">Stop</button>
+        </div>
+      </div>
+
+      <div class="row-gap mt-12">
+        <button type="button" id="btnLaunchMassSMS" class="btn btn-primary" style="flex:1;">📱 Group SMS (All)</button>
+        <button type="button" id="btnStartMassWhatsApp" class="btn btn-success" style="flex:1;">💬 WhatsApp Queue</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Log Call Attempt Modal -->
+  <div id="logCallModal" class="modal hidden no-print">
+    <div class="modal-card" style="max-width:440px; max-height:90vh; overflow-y:auto;">
+      <div class="row-between">
+        <h3 style="margin:0;">Log Call Attempt</h3>
+        <button type="button" id="btnCloseLogCallModal" class="btn btn-secondary btn-sm">×</button>
+      </div>
+      <div id="logCallTargetInfo" class="som-strip mt-8" style="margin-bottom:8px;"></div>
+
+      <div class="form-group">
+        <label>Select Call Outcome</label>
+        <div class="call-outcome-grid" id="callOutcomeGroup">
+          <button type="button" class="call-outcome-btn selected" data-outcome="Completed">
+            <span>🟢 Connected — Conversation Completed</span>
+          </button>
+          <button type="button" class="call-outcome-btn" data-outcome="Incomplete">
+            <span>🟠 Connected — Conversation Incomplete</span>
+          </button>
+          <button type="button" class="call-outcome-btn" data-outcome="No Response">
+            <span>🟡 Bell Rings — No Response</span>
+          </button>
+          <button type="button" class="call-outcome-btn" data-outcome="Not Connected">
+            <span>🔴 Not Connected (Switched Off / Wrong No.)</span>
+          </button>
+          <button type="button" class="call-outcome-btn" data-outcome="Other">
+            <span>⚪ Other Reason</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Conversation Notes / Remarks <span class="muted small">(Optional)</span></label>
+        <textarea id="callAttemptNotes" rows="2" placeholder="Enter summary of conversation or reason..."></textarea>
+      </div>
+
+      <div class="row-gap mt-12">
+        <button type="button" id="btnSaveCallAttempt" class="btn btn-primary" style="flex:1;">Save Attempt</button>
+        <button type="button" id="btnSaveAndDraftMsg" class="btn btn-secondary" style="flex:1;">💬 Save & Message</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Personalized Follow-Up Message Modal -->
+  <div id="callMessageModal" class="modal hidden no-print">
+    <div class="modal-card" style="max-width:460px; max-height:90vh; overflow-y:auto;">
+      <div class="row-between">
+        <h3 style="margin:0;">Send Follow-Up Message</h3>
+        <button type="button" id="btnCloseCallMsgModal" class="btn btn-secondary btn-sm">×</button>
+      </div>
+      <div id="msgRecipientBanner" class="small muted mt-6"></div>
+
+      <div class="form-group">
+        <label>Select Recipient Number</label>
+        <div id="msgRecipientSelector" class="pill-wrap mb-6"></div>
+        <input type="text" id="msgTargetPhone" placeholder="Phone / WhatsApp number..." />
+      </div>
+
+      <div class="row-gap">
+        <div class="form-group" style="flex:1; margin-top:0;">
+          <label>Recipient Name</label>
+          <input type="text" id="msgVarName" placeholder="Principal / Clerk Name" />
+        </div>
+        <div class="form-group" style="flex:1; margin-top:0;">
+          <label>Purpose</label>
+          <select id="msgVarAction">
+            <option value="inform">inform</option>
+            <option value="talk">talk</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Department & Section (Saved for batch)</label>
+        <input type="text" id="msgVarDept" placeholder="e.g. Directorate of General Education (VHSE Wing)" />
+      </div>
+
+      <div class="form-group">
+        <label>Matter / Subject (Saved for batch)</label>
+        <input type="text" id="msgVarMatter" placeholder="e.g. urgent submission of examination details" />
+      </div>
+
+      <div class="form-group">
+        <label>Callback Timing</label>
+        <select id="msgVarTimingPreset">
+          <option value="as soon as you see this message">as soon as you see this message</option>
+          <option value="at">at {Date/Time}</option>
+          <option value="after">after {Date/Time}</option>
+          <option value="between">between {Date/Time}</option>
+        </select>
+        <input type="text" id="msgVarDateTime" class="hidden mt-6" placeholder="e.g. 2:30 PM today / 10:30 AM and 5:00 PM" />
+      </div>
+
+      <div class="form-group">
+        <div class="row-between mb-6">
+          <label style="margin:0;">Message Preview (Editable)</label>
+          <button type="button" id="btnResetMsgTemplate" class="btn-mini">Reset Template</button>
+        </div>
+        <textarea id="msgFinalPreview" rows="4"></textarea>
+      </div>
+
+      <div id="msgConfirmSentBox" class="no-reason-box hidden mt-8">
+        <div class="small" style="font-weight:700; color:#0f4c81;" id="msgConfirmSentText">Did you send the message?</div>
+        <div class="row-gap mt-8">
+          <button type="button" id="btnConfirmMsgSentYes" class="btn btn-success btn-sm" style="flex:1;">✓ Yes, Log as Sent</button>
+          <button type="button" id="btnConfirmMsgSentNo" class="btn btn-secondary btn-sm">Not Sent</button>
+        </div>
+      </div>
+
+      <div id="msgSendButtonsRow" class="row-gap mt-12">
+        <button type="button" id="btnSendCallWhatsApp" class="btn btn-success" style="flex:1;">WhatsApp</button>
+        <button type="button" id="btnSendCallSMS" class="btn btn-primary" style="flex:1;">SMS</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Call List Report Modal -->
+  <div id="callReportModal" class="modal hidden no-print">
+    <div class="modal-card" style="max-width:480px; max-height:90vh; overflow-y:auto;">
+      <div class="row-between">
+        <h3 style="margin:0;">Call List Report</h3>
+        <button type="button" id="btnCloseCallReportModal" class="btn btn-secondary btn-sm">×</button>
+      </div>
+      <div id="callReportBody" class="mt-8"></div>
+
+      <div id="callExportMenuBox" class="som-strip hidden mt-12" style="margin-bottom:0;">
+        <span class="small" style="font-weight:700; color:#0f4c81;">Choose Export Format:</span>
+        <div class="row-gap">
+          <button type="button" id="btnExportCallExcel" class="btn btn-success btn-sm">📊 Excel (.xlsx)</button>
+          <button type="button" id="btnExportCallPDF" class="btn btn-primary btn-sm">📄 PDF</button>
+        </div>
+      </div>
+
+      <div class="row-gap mt-12">
+        <button type="button" id="btnToggleCallExportMenu" class="btn btn-secondary btn-sm" style="flex:1;">📤 Export Report ▾</button>
+        <button type="button" id="btnCloseCallReportModal2" class="btn btn-primary btn-sm">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Contact Details Edit Modal (With Editable Gate GPS Coordinates & Accuracy Meter) -->
+  <div id="editAddressModal" class="modal hidden no-print">
+    <div class="modal-card" style="max-width:460px; max-height:90vh; overflow-y:auto;">
+      <div class="row-between">
+        <div>
+          <h3 style="margin:0;">Contact Details</h3>
+          <div class="small muted" id="edLastUpdatedLabel" style="margin-top:2px;">Last updated: —</div>
+        </div>
+        <button type="button" id="btnCloseEditAddrModal" class="btn btn-secondary btn-sm">×</button>
+      </div>
+      <div id="addrLockBanner" class="no-reason-box mt-8">
+        <div class="small" style="font-weight:700; color:#0f4c81;">Help Keep Our Directory Accurate</div>
+        <div class="dos-donts-grid">
+          <div class="do-box">
+            <strong>✓ DO:</strong><br/>
+            • Add/update Principal & Clerk names & phone numbers<br/>
+            • Correct street, PO, PIN code, or Gate GPS pin
+          </div>
+          <div class="dont-box">
+            <strong>✕ DON'T:</strong><br/>
+            • Alter School Code, Name, or Category (locked)<br/>
+            • Type temporary notes in address fields
+          </div>
+        </div>
+        <button type="button" id="btnUnlockAddrEdit" class="btn btn-primary btn-sm mt-8">Unlock Contact & Address Fields</button>
+      </div>
+      <div id="editAddrFieldsWrap" class="mt-8">
+        <div class="row-gap">
+          <div class="form-group" style="flex:1;"><label>Code (Locked)</label><input type="text" id="edCode" disabled /></div>
+          <div class="form-group" style="flex:1;"><label>Category (Locked)</label><input type="text" id="edCategory" disabled /></div>
+        </div>
+        <div class="form-group"><label id="lblEdSchool">School / Office / Name</label><input type="text" id="edSchool" disabled /></div>
+        <div class="form-group" id="edHeadDesigGroup"><label>Designation / Head of Office</label><input type="text" id="edHeadDesig" disabled /></div>
+        <div class="form-group"><label>Address Line 1</label><input type="text" id="edLine1" disabled /></div>
+        <div class="form-group"><label>Address Line 2</label><input type="text" id="edLine2" disabled /></div>
+        <div class="row-gap">
+          <div class="form-group" style="flex:2;"><label>District / City</label><input type="text" id="edDistrict" disabled /></div>
+          <div class="form-group" style="flex:1;"><label>PIN</label><input type="text" id="edPin" disabled /></div>
+        </div>
+        <div class="row-gap">
+          <div class="form-group" style="flex:1;"><label>State</label><input type="text" id="edState" disabled /></div>
+          <div class="form-group" style="flex:1;"><label>Country</label><input type="text" id="edCountry" disabled /></div>
+        </div>
+        <hr style="border:none; border-top:1px solid #e2e8f0; margin:12px 0;" />
+        <div class="row-gap">
+          <div class="form-group" style="flex:1;"><label id="lblEdPrinName">Principal Name</label><input type="text" id="edPrinName" disabled /></div>
+          <div class="form-group" style="flex:1;"><label id="lblEdPrinPhone">Principal Phone</label><input type="text" id="edPrinPhone" disabled /></div>
+        </div>
+        <div class="row-gap" id="edClerkRow">
+          <div class="form-group" style="flex:1;"><label>Clerk Name</label><input type="text" id="edClerkName" disabled /></div>
+          <div class="form-group" style="flex:1;"><label>Clerk Phone</label><input type="text" id="edClerkPhone" disabled /></div>
+        </div>
+        <hr style="border:none; border-top:1px solid #e2e8f0; margin:12px 0;" />
+        <div class="form-group">
+          <label>Gate / Entrance GPS Coordinates <span class="muted small">(Editable — Paste Maps link or capture GPS)</span></label>
+          <div class="row-gap">
+            <input type="text" id="edCoords" placeholder="e.g. 8.501200, 76.948500 or Maps link" disabled style="flex:1;" />
+            <button type="button" id="btnEdCaptureGps" class="btn-mini accent" disabled>📍 Capture GPS</button>
+            <button type="button" id="btnEdTestPin" class="btn-mini">🗺️ Test Pin</button>
+          </div>
+          <div id="edGpsStatus" class="small muted mt-6"></div>
+        </div>
+      </div>
+      <div id="addrDiffConfirmBox" class="no-reason-box hidden mt-12">
+        <div class="small" style="font-weight:800; color:var(--danger);">⚠️ Warning: Verify Changes Before Saving</div>
+        <div id="addrDiffSummary" class="small mt-6"></div>
+        <div class="row-gap mt-8">
+          <button type="button" id="btnConfirmAddrUpdateFinal" class="btn btn-danger btn-sm" style="flex:1;">Confirm & Overwrite</button>
+          <button type="button" id="btnCancelAddrDiff" class="btn btn-secondary btn-sm">Back</button>
+        </div>
+      </div>
+      <div id="editAddrFooterBtns" class="row-gap mt-12 hidden">
+        <button type="button" id="btnReviewAddrChanges" class="btn btn-primary btn-block">Review Changes</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="largeReaderModal" class="modal hidden no-print">
+    <div class="modal-card" style="max-width:540px;">
+      <div class="row-between">
+        <span class="badge primary" id="largeReaderIndex">1 of 1</span>
+        <div class="row-gap">
+          <button type="button" id="btnFontMinus" class="btn-mini">A−</button>
+          <button type="button" id="btnFontPlus" class="btn-mini">A+</button>
+          <button type="button" id="btnCloseLargeReader" class="btn btn-secondary btn-sm">Close</button>
+        </div>
+      </div>
+      <div id="largeReaderBody" class="large-reader-box mt-12" style="font-size:24px;"></div>
+      <div class="row-between mt-12">
+        <button type="button" id="btnLargePrev" class="btn btn-secondary">◀ Previous</button>
+        <button type="button" id="btnLargeNext" class="btn btn-primary">Next ▶</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Print Preview Overlay -->
+  <div id="printPreviewModal" class="print-overlay hidden">
+    <div class="print-controls no-print">
+      <div>
+        <strong>Print Preview</strong>
+        <span class="muted small" id="printSummaryLabel">0 labels</span>
+        <div id="sheetResumeBanner" class="small hidden" style="color:#0f4c81; font-weight:600; margin-top:2px;"></div>
+      </div>
+      <div class="row-gap" style="flex-wrap:wrap;">
+        <label class="row-gap small" style="margin:0;">
+          <span>Sticker Format:</span>
+          <select id="labelGridSelect" style="width:auto; padding:5px 8px;">
+            <option value="grid-2x5">10 Stickers (2 × 5)</option>
+            <option value="grid-2x4">8 Stickers (2 × 4 Large)</option>
+            <option value="grid-3x7">21 Stickers (3 × 7)</option>
+          </select>
+        </label>
+        <label class="row-gap small" style="margin:0;">
+          <span>Print From:</span>
+          <select id="labelStartSlot" style="width:auto; padding:5px 8px;">
+            <option value="1">Label 1</option>
+            <option value="2">Label 2</option>
+            <option value="3">Label 3</option>
+            <option value="4">Label 4</option>
+            <option value="5">Label 5</option>
+            <option value="6">Label 6</option>
+            <option value="7">Label 7</option>
+            <option value="8">Label 8</option>
+            <option value="9">Label 9</option>
+            <option value="10">Label 10</option>
+            <option value="11">Label 11</option>
+            <option value="12">Label 12</option>
+            <option value="13">Label 13</option>
+            <option value="14">Label 14</option>
+            <option value="15">Label 15</option>
+            <option value="16">Label 16</option>
+            <option value="17">Label 17</option>
+            <option value="18">Label 18</option>
+            <option value="19">Label 19</option>
+            <option value="20">Label 20</option>
+            <option value="21">Label 21</option>
+          </select>
+        </label>
+        <label class="row-gap small" style="margin:0;">
+          <span>Postage Type:</span>
+          <select id="labelTagSelect" style="width:auto; padding:5px 8px;">
+            <option value="PER_LABEL">Per Label (Assigned)</option>
+            <option value="">None</option>
+            <option value="SPEED POST">SPEED POST</option>
+            <option value="REGISTERED PARCEL">REGISTERED PARCEL</option>
+            <option value="ORDINARY">ORDINARY</option>
+            <option value="BOOK POST">BOOK POST</option>
+          </select>
+        </label>
+        <label class="row-gap small" style="margin:0; cursor:pointer;">
+          <input type="checkbox" id="chkShowCodeOnLabel" checked /> Code
+        </label>
+        <label class="row-gap small" style="margin:0; cursor:pointer;">
+          <input type="checkbox" id="chkShowCutMarks" checked /> Cut Marks
+        </label>
+        <button type="button" id="btnTriggerBrowserPrint" class="btn btn-success btn-sm">Print</button>
+        <button type="button" id="btnClosePrintPreview" class="btn btn-secondary btn-sm">Close</button>
+      </div>
+    </div>
+    <div id="printableSheet" class="a4-sheet grid-2x5 cut-marks-on"></div>
+  </div>
+
+  <!-- Dedicated Printable Area for Call List PDF Export -->
+  <div id="callReportPrintOverlay" class="print-overlay hidden">
+    <div id="callReportPrintableDoc" style="max-width:210mm; margin:0 auto; background:#fff; padding:12mm;"></div>
+  </div>
+
+  <div id="groupReportModal" class="modal hidden no-print">
+    <div class="modal-card" style="max-width:440px; max-height:90vh; overflow-y:auto;">
+      <div class="row-between">
+        <h3 style="margin:0;">Group Reporting</h3>
+        <button type="button" id="btnCloseGroupReport" class="btn btn-secondary btn-sm">×</button>
+      </div>
+      <div id="groupReportSummary" class="som-strip mt-8" style="margin-bottom:8px;"></div>
+      <div class="form-group">
+        <label>1. Given the Receipt?</label>
+        <div class="toggle-row" id="grpReceiptGivenGroup" style="flex-wrap:wrap;">
+          <button type="button" class="toggle-btn" data-val="Yes">Yes (Given)</button>
+          <button type="button" class="toggle-btn" data-val="Not Required">Verbal (No Receipt Req.)</button>
+          <button type="button" class="toggle-btn" data-val="No">No (Not Given)</button>
+        </div>
+      </div>
+      <div id="grpReceiptNoBox" class="no-reason-box hidden">
+        <label class="danger-text">2. Reason Why Receipt Was Not Given (Required)</label>
+        <input type="text" id="grpReceiptNoReason" placeholder="Enter reason..." />
+        <div id="grpReceiptNoChips" class="chip-wrap"></div>
+      </div>
+      <div id="grpReceiptYesFields" class="hidden">
+        <div class="form-group">
+          <label id="lblGrpReceiver">3. Receiver's Name</label>
+          <input type="text" id="grpReceiverName" placeholder="Name of person who received receipt" />
+          <div id="grpReceiverChips" class="chip-wrap"></div>
+        </div>
+        <div class="form-group">
+          <label>4. Date & Time of Receiving</label>
+          <div class="dt-controls">
+            <input type="datetime-local" id="grpReportedDT" />
+            <button type="button" class="btn-mini" data-step-dt="grpReportedDT" data-days="-1">−1d</button>
+            <button type="button" class="btn-mini" data-step-dt="grpReportedDT" data-days="1">+1d</button>
+            <button type="button" class="btn-mini accent" data-now-dt="grpReportedDT">Now</button>
+          </div>
+        </div>
+      </div>
+      <button type="button" id="btnSaveGroupReport" class="btn btn-success btn-block mt-12">Save Group Report</button>
+    </div>
+  </div>
+
+  <!-- Cancel Scheduled Task Confirmation Modal -->
+  <div id="cancelTaskModal" class="modal hidden no-print">
+    <div class="modal-card" style="max-width:420px;">
+      <div class="row-between">
+        <h3 style="margin:0; color:var(--danger);">Cancel Scheduled Task?</h3>
+        <button type="button" id="btnCloseCancelTaskModal" class="btn btn-secondary btn-sm">×</button>
+      </div>
+      <div class="small mt-8" id="cancelTaskSummary"></div>
+      <div class="form-group">
+        <label>Reason for Cancellation <span class="muted small">(Optional)</span></label>
+        <input type="text" id="cancelTaskReason" placeholder="e.g. File recalled, duplicate entry, postponed..." />
+      </div>
+      <div class="row-gap mt-12">
+        <button type="button" id="btnConfirmCancelTask" class="btn btn-danger btn-sm" style="flex:1;">Yes, Cancel Task</button>
+        <button type="button" id="btnAbortCancelTask" class="btn btn-secondary btn-sm">Keep Task</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Gate Pin & Contact Link Modal for Guided Trip Stops -->
+  <div id="tripPinModal" class="modal hidden no-print">
+    <div class="modal-card" style="max-width:440px; max-height:90vh; overflow-y:auto;">
+      <div class="row-between">
+        <h3 style="margin:0;">Gate Pin & Contact Link</h3>
+        <button type="button" id="btnCloseTripPinModal" class="btn btn-secondary btn-sm">×</button>
+      </div>
+      <div id="tripPinStopBanner" class="som-strip mt-8" style="margin-bottom:8px;"></div>
+
+      <div class="form-group">
+        <label>1. Gate GPS Coordinates <span class="muted small">(Capture at entrance or paste Maps link)</span></label>
+        <div class="row-gap">
+          <input type="text" id="tripPinCoordsInput" placeholder="e.g. 8.501200, 76.948500 or Maps link" style="flex:1;" />
+          <button type="button" id="btnTripPinCaptureGps" class="btn-mini accent">📍 Capture GPS</button>
+        </div>
+        <div id="tripPinGpsStatus" class="small muted mt-6"></div>
+        <div class="row-gap mt-8">
+          <button type="button" id="btnTripPinSaveCoords" class="btn btn-primary btn-sm" style="flex:1;">Save Gate Pin</button>
+          <button type="button" id="btnTripPinTestMap" class="btn btn-secondary btn-sm">🗺️ Test Pin</button>
+          <button type="button" id="btnTripPinClearCoords" class="btn btn-secondary btn-sm" style="color:var(--danger);">Clear</button>
+        </div>
+      </div>
+
+      <hr style="border:none; border-top:1px solid #e2e8f0; margin:12px 0;" />
+
+      <div class="form-group">
+        <label>2. Link to Directory Contact <span class="muted small">(Remembered for future trips)</span></label>
+        <input type="text" id="tripPinContactSearch" placeholder="Search contact name (e.g. Accountant General)..." autocomplete="off" />
+        <div id="tripPinContactResults" class="mt-8" style="max-height:180px; overflow-y:auto;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Structured 3-Section SOM Detailed Report Modal -->
+  <div id="postageReportModal" class="modal hidden no-print">
+    <div class="modal-card" style="max-width:460px; max-height:90vh; overflow-y:auto;">
+      <div class="row-between">
+        <h3 style="margin:0;">SOM Detailed Report</h3>
+        <button type="button" id="btnClosePostageReport" class="btn btn-secondary btn-sm">×</button>
+      </div>
+      <div id="postageReportBody" class="mt-8"></div>
+      <div id="postageEditWarningBox" class="no-reason-box hidden mt-12">
+        <div class="small" style="font-weight:800; color:var(--danger);">⚠️ Warning: Edit SOM Record</div>
+        <div class="small mt-6">Unlock this SOM entry only if correcting an error. Original dates and times will be preserved.</div>
+        <div class="row-gap mt-8">
+          <button type="button" id="btnConfirmUnlockPostageEdit" class="btn btn-primary btn-sm" style="flex:1;">Yes, Unlock & Edit</button>
+          <button type="button" id="btnCancelPostageEditWarn" class="btn btn-secondary btn-sm">Cancel</button>
+        </div>
+      </div>
+      <div id="postageDeleteWarningBox" class="no-reason-box hidden mt-12">
+        <div class="small" style="font-weight:800; color:var(--danger);">🗑️ Warning: Permanently Delete This SOM?</div>
+        <div class="small mt-6">This will permanently delete this SOM record and its barcodes from Google Sheets. This cannot be undone.</div>
+        <div class="row-gap mt-8">
+          <button type="button" id="btnConfirmDeletePostage" class="btn btn-danger btn-sm" style="flex:1;">Yes, Delete Record</button>
+          <button type="button" id="btnCancelPostageDeleteWarn" class="btn btn-secondary btn-sm">Cancel</button>
+        </div>
+      </div>
+      <div id="postageReportFooter" class="row-between mt-12">
+        <div class="row-gap">
+          <button type="button" id="btnRequestEditPostage" class="btn btn-secondary btn-sm">✎ Edit</button>
+          <button type="button" id="btnRequestDeletePostage" class="btn btn-danger btn-sm">🗑 Delete</button>
+        </div>
+        <button type="button" id="btnClosePostageReport2" class="btn btn-primary btn-sm">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Structured Task Detailed Report Modal -->
+  <div id="deliveryReportModal" class="modal hidden no-print">
+    <div class="modal-card" style="max-width:460px; max-height:90vh; overflow-y:auto;">
+      <div class="row-between">
+        <h3 style="margin:0;">Task Detailed Report</h3>
+        <button type="button" id="btnCloseDeliveryReport" class="btn btn-secondary btn-sm">×</button>
+      </div>
+      <div id="deliveryReportBody" class="mt-8"></div>
+
+      <div id="deliveryLifecycleActionBox" class="som-strip hidden mt-12" style="flex-direction:column; align-items:stretch; gap:8px;"></div>
+
+      <div id="resumeHeldFileBox" class="no-reason-box hidden mt-12" style="background:#eff6ff; border-color:#93c5fd;">
+        <div class="small" style="font-weight:800; color:#0f4c81;">🔄 Resume / Send File</div>
+        <div class="form-group" style="margin-top:6px;">
+          <label>Document / Bill Status</label>
+          <div class="toggle-row" id="resumeDocModeGroup">
+            <button type="button" class="toggle-btn selected" data-rmode="SAME">Same File Edited</button>
+            <button type="button" class="toggle-btn" data-rmode="REPLACEMENT">New Replacement No.</button>
+          </div>
+        </div>
+        <div id="resumeReplacementFields" class="hidden">
+          <div class="form-group" style="margin-top:6px;">
+            <label>New Replacement File / Bill Number *</label>
+            <input type="text" id="resumeNewNumberInput" placeholder="e.g. Bill #489" />
+          </div>
+          <div class="form-group" style="margin-top:6px;">
+            <label>Updated Description <span class="muted small">(Optional)</span></label>
+            <input type="text" id="resumeNewDescInput" placeholder="Brief note on replacement..." />
+          </div>
+        </div>
+        <div class="row-gap mt-8">
+          <button type="button" id="btnConfirmResumeHeldFile" class="btn btn-primary btn-sm" style="flex:1;">Queue in Scheduled →</button>
+          <button type="button" id="btnCancelResumeHeldFile" class="btn btn-secondary btn-sm">Cancel</button>
+        </div>
+      </div>
+
+      <div id="continueRelayBox" class="no-reason-box hidden mt-12" style="background:#f0fdf4; border-color:#bbf7d0;">
+        <div class="small" style="font-weight:800; color:#166534;">➕ Continue Relay (Add Next Leg)</div>
+        <div class="form-group" style="margin-top:6px;">
+          <label>Next Leg Direction</label>
+          <div class="toggle-row" id="relayNextDirGroup">
+            <button type="button" class="toggle-btn selected" data-rdir="Outward">📤 Delivery</button>
+            <button type="button" class="toggle-btn" data-rdir="Inward">📥 Collection</button>
+          </div>
+        </div>
+        <div class="form-group" style="margin-top:6px;">
+          <label>Office Name</label>
+          <input type="text" id="relayNextOfficeInput" list="dOfficeList" placeholder="Office name..." />
+        </div>
+        <div class="form-group" style="margin-top:6px;">
+          <label>File / Bill Number <span class="muted small">(Keep or update if changed)</span></label>
+          <input type="text" id="relayNextNumberInput" placeholder="File / Bill number..." />
+        </div>
+        <div class="form-group" style="margin-top:6px;">
+          <label>When?</label>
+          <div class="toggle-row" id="relayTimingGroup">
+            <button type="button" class="toggle-btn selected" data-rtiming="NOW">Schedule Now</button>
+            <button type="button" class="toggle-btn" data-rtiming="HOLD">Hold Until Ready</button>
+          </div>
+        </div>
+        <div class="row-gap mt-8">
+          <button type="button" id="btnConfirmContinueRelay" class="btn btn-success btn-sm" style="flex:1;">Create Next Leg</button>
+          <button type="button" id="btnCancelContinueRelay" class="btn btn-secondary btn-sm">Cancel</button>
+        </div>
+      </div>
+
+      <div id="postDeliveryReturnBox" class="no-reason-box hidden mt-12">
+        <div class="small" style="font-weight:800; color:var(--danger);">↩ Record Post-Delivery Return for Correction</div>
+        <div class="form-group" style="margin-top:6px;">
+          <label class="danger-text">Mistake / Objection Reported by Receiving Office *</label>
+          <input type="text" id="postReturnReasonInput" placeholder="e.g. Treasury objection / head of account mismatch..." />
+        </div>
+        <div class="form-group" style="margin-top:6px;">
+          <label>File Collection Status</label>
+          <div class="toggle-row" id="postReturnModeGroup">
+            <button type="button" class="toggle-btn selected" data-prmode="PICKUP">Schedule Pickup</button>
+            <button type="button" class="toggle-btn" data-prmode="COLLECTED">Already Collected Back</button>
+          </div>
+        </div>
+        <div class="row-gap mt-8">
+          <button type="button" id="btnConfirmPostDeliveryReturn" class="btn btn-danger btn-sm" style="flex:1;">Confirm Return</button>
+          <button type="button" id="btnCancelPostDeliveryReturn" class="btn btn-secondary btn-sm">Cancel</button>
+        </div>
+      </div>
+
+      <div id="deliveryEditWarningBox" class="no-reason-box hidden mt-12">
+        <div class="small" style="font-weight:800; color:var(--danger);">⚠️ Warning: Completed Record</div>
+        <div class="small mt-6">This task has already completed its lifecycle. Edit only if correcting a genuine mistake.</div>
+        <div class="row-gap mt-8">
+          <button type="button" id="btnConfirmUnlockHistoryEdit" class="btn btn-primary btn-sm" style="flex:1;">Yes, Unlock & Edit</button>
+          <button type="button" id="btnCancelHistoryEditWarn" class="btn btn-secondary btn-sm">Cancel</button>
+        </div>
+      </div>
+      <div id="deliveryDeleteWarningBox" class="no-reason-box hidden mt-12">
+        <div class="small" style="font-weight:800; color:var(--danger);">🗑️ Warning: Permanently Delete This Record?</div>
+        <div class="small mt-6">This will permanently remove this record from Reported history and Google Sheets. This cannot be undone.</div>
+        <div class="row-gap mt-8">
+          <button type="button" id="btnConfirmDeleteHistory" class="btn btn-danger btn-sm" style="flex:1;">Yes, Delete Record</button>
+          <button type="button" id="btnCancelHistoryDeleteWarn" class="btn btn-secondary btn-sm">Cancel</button>
+        </div>
+      </div>
+      <div id="deliveryReportFooter" class="row-between mt-12">
+        <div class="row-gap">
+          <button type="button" id="btnRequestEditHistory" class="btn btn-secondary btn-sm">✎ Edit</button>
+          <button type="button" id="btnRequestDeleteHistory" class="btn btn-danger btn-sm">🗑 Delete</button>
+        </div>
+        <button type="button" id="btnCloseDeliveryReport2" class="btn btn-primary btn-sm">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="editBarcodeModal" class="modal hidden no-print">
+    <div class="modal-card">
+      <h3 style="margin-top:0;">Edit or Delete Barcode</h3>
+      <div class="form-group">
+        <label>Barcode</label>
+        <input type="text" id="editBarcodeInput" maxlength="13" />
+      </div>
+      <div class="row-gap mt-12">
+        <button type="button" id="btnReplaceBarcodeSave" class="btn btn-primary" style="flex:1;">Replace</button>
+        <button type="button" id="btnDeleteBarcodeConfirm" class="btn btn-danger" style="flex:1;">Delete</button>
+        <button type="button" id="btnCancelBarcodeEdit" class="btn btn-secondary">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="settingsModal" class="modal hidden no-print">
+    <div class="modal-card">
+      <h3>Google Sheets Connection</h3>
+      <input type="url" id="settingsApiUrl" placeholder="https://script.google.com/macros/s/.../exec" />
+      <div class="row-gap mt-12">
+        <button type="button" id="btnSaveSettings" class="btn btn-primary" style="flex:1;">Save & Sync</button>
+        <button type="button" id="btnCloseSettings" class="btn btn-secondary">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden no-print"></div>
+
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/postage.js"></script>
+  <script src="js/delivery.js"></script>
+  <script src="js/delivery-trip.js"></script>
+  <script src="js/delivery-report.js"></script>
+  <script src="js/delivery-lists.js"></script>
+  <script src="js/delivery-relay.js"></script>
+  <script src="js/delivery-save.js"></script>
+  <script src="js/address.js"></script>
+
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("./sw.js").catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>
