@@ -62,10 +62,40 @@ const AppStore = {
   },
 
   getUnsyncedRegistry() {
+    const empty = {
+      batches: {},
+      deliveries: {},
+      addresses: {},
+      deletedBatches: [],
+      deletedDeliveries: [],
+      sent: {
+        batches: {},
+        deliveries: {},
+        addresses: {},
+        deletedBatches: {},
+        deletedDeliveries: {}
+      }
+    };
     try {
-      return JSON.parse(localStorage.getItem(this.UNSYNCED_KEYS_STORAGE) || '{"batches":{},"deliveries":{},"deletedBatches":[],"deletedDeliveries":[]}');
+      const parsed = JSON.parse(localStorage.getItem(this.UNSYNCED_KEYS_STORAGE) || "null");
+      if (!parsed || typeof parsed !== "object") return empty;
+      const sent = parsed.sent && typeof parsed.sent === "object" ? parsed.sent : {};
+      return {
+        batches: parsed.batches && typeof parsed.batches === "object" ? parsed.batches : {},
+        deliveries: parsed.deliveries && typeof parsed.deliveries === "object" ? parsed.deliveries : {},
+        addresses: parsed.addresses && typeof parsed.addresses === "object" ? parsed.addresses : {},
+        deletedBatches: Array.isArray(parsed.deletedBatches) ? parsed.deletedBatches : [],
+        deletedDeliveries: Array.isArray(parsed.deletedDeliveries) ? parsed.deletedDeliveries : [],
+        sent: {
+          batches: sent.batches && typeof sent.batches === "object" ? sent.batches : {},
+          deliveries: sent.deliveries && typeof sent.deliveries === "object" ? sent.deliveries : {},
+          addresses: sent.addresses && typeof sent.addresses === "object" ? sent.addresses : {},
+          deletedBatches: sent.deletedBatches && typeof sent.deletedBatches === "object" ? sent.deletedBatches : {},
+          deletedDeliveries: sent.deletedDeliveries && typeof sent.deletedDeliveries === "object" ? sent.deletedDeliveries : {}
+        }
+      };
     } catch (e) {
-      return { batches: {}, deliveries: {}, deletedBatches: [], deletedDeliveries: [] };
+      return empty;
     }
   },
 
@@ -76,28 +106,71 @@ const AppStore = {
   recordLocalMutation(action, dataObj) {
     const reg = this.getUnsyncedRegistry();
     if (action === "saveBatch" && dataObj && dataObj.Batch_ID) {
-      reg.batches[String(dataObj.Batch_ID)] = { ...dataObj };
-      reg.deletedBatches = reg.deletedBatches.filter(id => id !== String(dataObj.Batch_ID));
+      const id = String(dataObj.Batch_ID);
+      reg.batches[id] = { ...dataObj };
+      reg.sent.batches[id] = 0;
+      reg.deletedBatches = reg.deletedBatches.filter(x => x !== id);
+      delete reg.sent.deletedBatches[id];
     } else if (action === "deleteBatch" && dataObj && dataObj.Batch_ID) {
-      delete reg.batches[String(dataObj.Batch_ID)];
-      if (!reg.deletedBatches.includes(String(dataObj.Batch_ID))) {
-        reg.deletedBatches.push(String(dataObj.Batch_ID));
+      const id = String(dataObj.Batch_ID);
+      delete reg.batches[id];
+      delete reg.sent.batches[id];
+      if (!reg.deletedBatches.includes(id)) {
+        reg.deletedBatches.push(id);
       }
+      reg.sent.deletedBatches[id] = 0;
     } else if (action === "saveDelivery" && dataObj && dataObj.Task_ID) {
-      reg.deliveries[String(dataObj.Task_ID)] = { ...dataObj };
-      reg.deletedDeliveries = reg.deletedDeliveries.filter(id => id !== String(dataObj.Task_ID));
+      const id = String(dataObj.Task_ID);
+      reg.deliveries[id] = { ...dataObj };
+      reg.sent.deliveries[id] = 0;
+      reg.deletedDeliveries = reg.deletedDeliveries.filter(x => x !== id);
+      delete reg.sent.deletedDeliveries[id];
     } else if (action === "saveDeliveryBatch" && Array.isArray(dataObj)) {
       dataObj.forEach(item => {
         if (item && item.Task_ID) {
-          reg.deliveries[String(item.Task_ID)] = { ...item };
-          reg.deletedDeliveries = reg.deletedDeliveries.filter(id => id !== String(item.Task_ID));
+          const id = String(item.Task_ID);
+          reg.deliveries[id] = { ...item };
+          reg.sent.deliveries[id] = 0;
+          reg.deletedDeliveries = reg.deletedDeliveries.filter(x => x !== id);
+          delete reg.sent.deletedDeliveries[id];
         }
       });
     } else if (action === "deleteDelivery" && dataObj && dataObj.Task_ID) {
-      delete reg.deliveries[String(dataObj.Task_ID)];
-      if (!reg.deletedDeliveries.includes(String(dataObj.Task_ID))) {
-        reg.deletedDeliveries.push(String(dataObj.Task_ID));
+      const id = String(dataObj.Task_ID);
+      delete reg.deliveries[id];
+      delete reg.sent.deliveries[id];
+      if (!reg.deletedDeliveries.includes(id)) {
+        reg.deletedDeliveries.push(id);
       }
+      reg.sent.deletedDeliveries[id] = 0;
+    } else if (action === "saveAddress" && dataObj && dataObj.Code) {
+      const code = String(dataObj.Code).trim();
+      if (code) {
+        reg.addresses[code] = { ...dataObj };
+        reg.sent.addresses[code] = 0;
+      }
+    }
+    this.saveUnsyncedRegistry(reg);
+  },
+
+  markMutationSent(action, dataObj) {
+    const reg = this.getUnsyncedRegistry();
+    const now = Date.now();
+    if (action === "saveBatch" && dataObj && dataObj.Batch_ID) {
+      reg.sent.batches[String(dataObj.Batch_ID)] = now;
+    } else if (action === "deleteBatch" && dataObj && dataObj.Batch_ID) {
+      reg.sent.deletedBatches[String(dataObj.Batch_ID)] = now;
+    } else if (action === "saveDelivery" && dataObj && dataObj.Task_ID) {
+      reg.sent.deliveries[String(dataObj.Task_ID)] = now;
+    } else if (action === "saveDeliveryBatch" && Array.isArray(dataObj)) {
+      dataObj.forEach(item => {
+        if (item && item.Task_ID) reg.sent.deliveries[String(item.Task_ID)] = now;
+      });
+    } else if (action === "deleteDelivery" && dataObj && dataObj.Task_ID) {
+      reg.sent.deletedDeliveries[String(dataObj.Task_ID)] = now;
+    } else if (action === "saveAddress" && dataObj && dataObj.Code) {
+      const code = String(dataObj.Code).trim();
+      if (code) reg.sent.addresses[code] = now;
     }
     this.saveUnsyncedRegistry(reg);
   },
@@ -155,6 +228,28 @@ const AppStore = {
     };
   },
 
+  normalizeAddressRow(a, idx = 0) {
+    return {
+      District_Sl: String(a.District_Sl || ""),
+      Code: String(a.Code || a.Address_ID || `ROW-${idx + 1}`),
+      Category: String(a.Category || ""),
+      School: String(a.School || a.Office_Name || ""),
+      Address_Line_1: String(a.Address_Line_1 || ""),
+      Address_Line_2: String(a.Address_Line_2 || ""),
+      District: String(a.District || a.District_Place || ""),
+      State: String(a.State || ""),
+      PIN: String(a.PIN || a.PIN_Code || ""),
+      Country: String(a.Country || ""),
+      Designation: String(a.Designation || ""),
+      Principal_Name: String(a.Principal_Name || ""),
+      Principal_Phone: String(a.Principal_Phone || ""),
+      Clerk_Name: String(a.Clerk_Name || ""),
+      Clerk_Phone: String(a.Clerk_Phone || ""),
+      Location_Coords: String(a.Location_Coords || ""),
+      Updated_At: String(a.Updated_At || "")
+    };
+  },
+
   async syncAll(silent = false) {
     const badge = document.getElementById("syncStatus");
     if (!this.apiUrl || this.apiUrl.includes("PASTE_YOUR")) {
@@ -173,18 +268,52 @@ const AppStore = {
       await this.flushQueue();
 
       const reg = this.getUnsyncedRegistry();
+      const nowMs = Date.now();
+      const RETRY_GRACE_MS = 35000;
+      const SETTLE_WINDOW_MS = 10000;
+      let resentAny = false;
+
       for (const bId of Object.keys(reg.batches)) {
-        await this.sendPostRaw("saveBatch", reg.batches[bId]);
+        const sentAt = Number(reg.sent.batches[bId] || 0);
+        if (!sentAt || (nowMs - sentAt) > RETRY_GRACE_MS) {
+          await this.sendPostRaw("saveBatch", reg.batches[bId]);
+          reg.sent.batches[bId] = Date.now();
+          resentAny = true;
+        }
       }
       for (const delBId of reg.deletedBatches) {
-        await this.sendPostRaw("deleteBatch", { Batch_ID: delBId });
+        const sentAt = Number(reg.sent.deletedBatches[delBId] || 0);
+        if (!sentAt || (nowMs - sentAt) > RETRY_GRACE_MS) {
+          await this.sendPostRaw("deleteBatch", { Batch_ID: delBId });
+          reg.sent.deletedBatches[delBId] = Date.now();
+          resentAny = true;
+        }
       }
       for (const tId of Object.keys(reg.deliveries)) {
-        await this.sendPostRaw("saveDelivery", reg.deliveries[tId]);
+        const sentAt = Number(reg.sent.deliveries[tId] || 0);
+        if (!sentAt || (nowMs - sentAt) > RETRY_GRACE_MS) {
+          await this.sendPostRaw("saveDelivery", reg.deliveries[tId]);
+          reg.sent.deliveries[tId] = Date.now();
+          resentAny = true;
+        }
       }
       for (const delTId of reg.deletedDeliveries) {
-        await this.sendPostRaw("deleteDelivery", { Task_ID: delTId });
+        const sentAt = Number(reg.sent.deletedDeliveries[delTId] || 0);
+        if (!sentAt || (nowMs - sentAt) > RETRY_GRACE_MS) {
+          await this.sendPostRaw("deleteDelivery", { Task_ID: delTId });
+          reg.sent.deletedDeliveries[delTId] = Date.now();
+          resentAny = true;
+        }
       }
+      for (const code of Object.keys(reg.addresses)) {
+        const sentAt = Number(reg.sent.addresses[code] || 0);
+        if (!sentAt || (nowMs - sentAt) > RETRY_GRACE_MS) {
+          await this.sendPostRaw("saveAddress", reg.addresses[code]);
+          reg.sent.addresses[code] = Date.now();
+          resentAny = true;
+        }
+      }
+      if (resentAny) this.saveUnsyncedRegistry(reg);
 
       const sep = this.apiUrl.includes("?") ? "&" : "?";
       const res = await fetch(`${this.apiUrl}${sep}action=getAllData&_t=${Date.now()}`, {
@@ -193,19 +322,32 @@ const AppStore = {
       const data = await res.json();
 
       if (data.status === "ok") {
+        const settleNow = Date.now();
+
         const remoteBatchMap = new Map();
         (data.batches || []).forEach(b => {
           const id = String(b.Batch_ID || "").trim();
           if (id && !reg.deletedBatches.includes(id)) {
-            remoteBatchMap.set(id, b);
-            if (reg.batches[id]) delete reg.batches[id];
+            const localPending = reg.batches[id];
+            const sentAt = Number(reg.sent.batches[id] || 0);
+            if (localPending && (!sentAt || (settleNow - sentAt) < SETTLE_WINDOW_MS)) {
+              remoteBatchMap.set(id, localPending);
+            } else {
+              remoteBatchMap.set(id, b);
+              if (localPending) delete reg.batches[id];
+              delete reg.sent.batches[id];
+            }
           }
         });
-        reg.deletedBatches = reg.deletedBatches.filter(id =>
-          (data.batches || []).some(b => String(b.Batch_ID || "").trim() === id)
-        );
+        reg.deletedBatches = reg.deletedBatches.filter(id => {
+          const stillRemote = (data.batches || []).some(b => String(b.Batch_ID || "").trim() === id);
+          if (!stillRemote) delete reg.sent.deletedBatches[id];
+          return stillRemote;
+        });
         Object.keys(reg.batches).forEach(id => {
-          remoteBatchMap.set(id, reg.batches[id]);
+          if (!remoteBatchMap.has(id)) {
+            remoteBatchMap.set(id, reg.batches[id]);
+          }
         });
         this.batches = this.dedupeByKey(Array.from(remoteBatchMap.values()), "Batch_ID");
 
@@ -216,39 +358,58 @@ const AppStore = {
           const norm = this.normalizeDeliveryRow(t, idx);
           const id = norm.Task_ID.trim();
           if (id && !reg.deletedDeliveries.includes(id)) {
-            remoteDelivMap.set(id, norm);
-            if (reg.deliveries[id]) delete reg.deliveries[id];
+            const localPending = reg.deliveries[id];
+            const sentAt = Number(reg.sent.deliveries[id] || 0);
+            if (localPending && (!sentAt || (settleNow - sentAt) < SETTLE_WINDOW_MS)) {
+              remoteDelivMap.set(id, this.normalizeDeliveryRow(localPending, idx));
+            } else {
+              remoteDelivMap.set(id, norm);
+              if (localPending) delete reg.deliveries[id];
+              delete reg.sent.deliveries[id];
+            }
           }
         });
-        reg.deletedDeliveries = reg.deletedDeliveries.filter(id =>
-          (data.deliveries || []).some(t => String(t.Task_ID || "").trim() === id)
-        );
+        reg.deletedDeliveries = reg.deletedDeliveries.filter(id => {
+          const stillRemote = (data.deliveries || []).some(t => String(t.Task_ID || "").trim() === id);
+          if (!stillRemote) delete reg.sent.deletedDeliveries[id];
+          return stillRemote;
+        });
         Object.keys(reg.deliveries).forEach(id => {
-          remoteDelivMap.set(id, this.normalizeDeliveryRow(reg.deliveries[id]));
+          if (!remoteDelivMap.has(id)) {
+            remoteDelivMap.set(id, this.normalizeDeliveryRow(reg.deliveries[id]));
+          }
         });
         this.deliveries = this.dedupeByKey(Array.from(remoteDelivMap.values()), "Task_ID");
 
-        this.saveUnsyncedRegistry(reg);
-
         if (data.addresses && data.addresses.length > 0) {
-          this.addresses = data.addresses.map((a, idx) => ({
-            District_Sl: String(a.District_Sl || ""),
-            Code: String(a.Code || a.Address_ID || `ROW-${idx + 1}`),
-            School: String(a.School || a.Office_Name || ""),
-            Address_Line_1: String(a.Address_Line_1 || ""),
-            Address_Line_2: String(a.Address_Line_2 || ""),
-            District: String(a.District || a.District_Place || ""),
-            PIN: String(a.PIN || a.PIN_Code || ""),
-            Designation: String(a.Designation || ""),
-            Principal_Name: String(a.Principal_Name || ""),
-            Principal_Phone: String(a.Principal_Phone || ""),
-            Clerk_Name: String(a.Clerk_Name || ""),
-            Clerk_Phone: String(a.Clerk_Phone || "")
-          }));
+          const remoteAddrMap = new Map();
+          data.addresses.forEach((a, idx) => {
+            const norm = this.normalizeAddressRow(a, idx);
+            const code = norm.Code.trim();
+            if (!code) return;
+            const localPending = reg.addresses[code];
+            const sentAt = Number(reg.sent.addresses[code] || 0);
+            const isConfirmed = localPending && localPending.Updated_At && norm.Updated_At === localPending.Updated_At;
+            if (localPending && !isConfirmed && (!sentAt || (settleNow - sentAt) < SETTLE_WINDOW_MS)) {
+              remoteAddrMap.set(code, this.normalizeAddressRow(localPending, idx));
+            } else {
+              remoteAddrMap.set(code, norm);
+              if (localPending) delete reg.addresses[code];
+              delete reg.sent.addresses[code];
+            }
+          });
+          const unsyncedNewAddrs = [];
+          Object.keys(reg.addresses).forEach(code => {
+            if (!remoteAddrMap.has(code)) {
+              unsyncedNewAddrs.push(this.normalizeAddressRow(reg.addresses[code]));
+            }
+          });
+          this.addresses = this.dedupeByKey([...unsyncedNewAddrs, ...Array.from(remoteAddrMap.values())], "Code");
         } else if (!this.addresses.length) {
           this.addresses = [...SAMPLE_ADDRESSES];
         }
 
+        this.saveUnsyncedRegistry(reg);
         this.saveCache();
         this.notify();
         if (badge) {
@@ -286,6 +447,7 @@ const AppStore = {
     try {
       if (badge) badge.textContent = "Saving...";
       await this.sendPostRaw(action, dataObj);
+      this.markMutationSent(action, dataObj);
       if (badge) {
         badge.textContent = "Saved ✓";
         badge.className = "badge online";
@@ -305,8 +467,16 @@ const AppStore = {
   async flushQueue() {
     const q = JSON.parse(localStorage.getItem(CONFIG.QUEUE_KEY) || "[]");
     if (!q.length) return;
-    for (const item of q) {
-      await this.sendPostRaw(item.action, item.data);
+    const remaining = [];
+    for (let i = 0; i < q.length; i++) {
+      try {
+        await this.sendPostRaw(q[i].action, q[i].data);
+        this.markMutationSent(q[i].action, q[i].data);
+      } catch (err) {
+        remaining.push(...q.slice(i));
+        localStorage.setItem(CONFIG.QUEUE_KEY, JSON.stringify(remaining));
+        throw err;
+      }
     }
     localStorage.removeItem(CONFIG.QUEUE_KEY);
   },
@@ -408,6 +578,15 @@ const DateTimeHelper = {
     return d.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
   }
 };
+
+function escapeHtml(str) {
+  return String(str === undefined || str === null ? "" : str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
 
 function showToast(msg) {
   const el = document.getElementById("toast");
