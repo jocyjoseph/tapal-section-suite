@@ -463,11 +463,16 @@
                 <div class="form-group">
                   <label id="lblDItemNumbers">6. File Number & Description</label>
                   <!-- Dedicated Quick Fill Action Toolbar -->
-                  <div id="dQuickFillToolbar" class="row-gap mb-6 hidden" style="flex-wrap:wrap; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:6px 8px;">
-                    <span class="small muted" style="font-weight:700;">Quick Fill:</span>
-                    <button type="button" class="btn-mini accent" data-item-action="FILL_SERIALS">⚡ Fill Serials</button>
-                    <button type="button" class="btn-mini accent" data-item-action="COPY_DATE">📅 Copy Date</button>
-                    <button type="button" class="btn-mini accent" data-item-action="COPY_DESC">📝 Copy Desc</button>
+                  <div id="dQuickFillToolbar" class="mb-6 hidden" style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:6px 8px;">
+                    <div class="row-gap" style="flex-wrap:wrap;">
+                      <span class="small muted" style="font-weight:700;">Quick Fill:</span>
+                      <button type="button" class="btn-mini accent" data-item-action="FILL_SERIALS">⚡ Fill Serials</button>
+                      <button type="button" class="btn-mini accent" data-item-action="COPY_DATE">📅 Copy Date</button>
+                      <button type="button" class="btn-mini accent" data-item-action="COPY_DESC">📝 Copy Desc</button>
+                      <button type="button" class="btn-mini" data-item-action="INSERT_TOP">+ Top Row</button>
+                      <button type="button" id="btnOverwriteBelow" class="btn-mini hidden" style="color:#b45309; border-color:#f59e0b; background:#fffbeb;" data-item-action="OVERWRITE_BELOW">↻ Overwrite Below</button>
+                    </div>
+                    <div id="dSerialSegmentBar" class="row-gap hidden mt-6" style="flex-wrap:wrap; padding-top:6px; border-top:1px dashed #cbd5e1;"></div>
                   </div>
                   <div id="dDynamicItemsWrap"></div>
                   <div id="dPatternChips" class="chip-wrap"></div>
