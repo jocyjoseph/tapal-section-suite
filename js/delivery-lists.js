@@ -1,6 +1,6 @@
 Object.assign(DeliveryModule, {
 
-    // =========================================================
+  // =========================================================
   // UNIFIED SCHEDULED, COMPLETED & REPORTED LISTS
   // =========================================================
   urgencyWeight(u) { return u === "Very Urgent" ? 3 : u === "Urgent" ? 2 : 1; },
@@ -173,10 +173,21 @@ Object.assign(DeliveryModule, {
 
   renderHistory() {
     const completed = AppStore.deliveries.filter(t => this.isCompletedLifecycle(t));
-    this.populateSelectFilter("dHistoryFilterOffice", completed.map(t => t.Office_Name), "Office: All");
-    this.populateSelectFilter("dHistoryFilterNature", completed.map(t => t.Nature).filter(n => n !== "Nil Visit"), "Nature: All");
+    const reportedPostage = (AppStore.batches || []).filter(b => b.Given_To_Tapal === "Yes");
+
+    this.populateSelectFilter("dHistoryFilterOffice", [
+      ...completed.map(t => t.Office_Name),
+      ...(reportedPostage.length ? ["Post Office"] : [])
+    ], "Office: All");
+    this.populateSelectFilter("dHistoryFilterNature", [
+      ...completed.map(t => t.Nature).filter(n => n !== "Nil Visit"),
+      ...(reportedPostage.length ? ["Postage"] : [])
+    ], "Nature: All");
     this.populateSelectFilter("dHistoryFilterDesig", completed.map(t => t.Designation), "Designation: All");
-    const allPeople = completed.flatMap(t => [t.Stage2_Receiver_Name, t.Receiver_Name, t.Enquirer_Name, t.Respondent_Name, t.File_Given_By]).filter(p => p && p !== "Nil (No Docs)");
+    const allPeople = [
+      ...completed.flatMap(t => [t.Stage2_Receiver_Name, t.Receiver_Name, t.Enquirer_Name, t.Respondent_Name, t.File_Given_By]),
+      ...reportedPostage.map(b => b.Received_By_Name || b.Received_By)
+    ].filter(p => p && p !== "Nil (No Docs)");
     this.populateSelectFilter("dHistoryFilterReceiver", allPeople, "Staff / Person: All");
 
     const q = document.getElementById("dHistorySearch").value.trim().toLowerCase();
@@ -225,14 +236,50 @@ Object.assign(DeliveryModule, {
       ].filter(Boolean).join(" ").toLowerCase().includes(q));
     }
 
-    if (sortBy === "OLDEST") list.sort((a, b) => this.historyTimestamp(a) - this.historyTimestamp(b));
-    else if (sortBy === "OFFICE") list.sort((a, b) => String(a.Office_Name).localeCompare(String(b.Office_Name)));
-    else if (sortBy === "NATURE") list.sort((a, b) => String(a.Nature).localeCompare(String(b.Nature)));
-    else list.sort((a, b) => this.historyTimestamp(b) - this.historyTimestamp(a));
+    let postageList = [];
+    if (fDir === "ALL" && (fStatus === "ALL" || fStatus === "GIVEN") && (fOffice === "ALL" || fOffice === "Post Office") && (fNature === "ALL" || fNature === "Postage") && fDesig === "ALL") {
+      postageList = reportedPostage.filter(b => {
+        const recName = b.Received_By_Name || b.Received_By || "";
+        if (fReceiver !== "ALL" && recName !== fReceiver) return false;
+        const bDate = (b.Given_DateTime || b.Delivered_DateTime || b.Received_DateTime || "").slice(0, 10);
+        if (dFrom && bDate < dFrom) return false;
+        if (dTo && bDate > dTo) return false;
+        if (q) {
+          const hay = [
+            "Post Office", "Postage", b.SOM_Number, recName, b.Counter_Number,
+            b.Speed_Barcodes, b.Registered_Barcodes, b.PO_Comments, b.Comments
+          ].filter(Boolean).join(" ").toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
 
-    document.getElementById("dHistoryCountLabel").textContent = `${list.length} record(s)`;
+    const merged = [
+      ...list.map(t => ({
+        kind: "delivery",
+        item: t,
+        ts: this.historyTimestamp(t),
+        office: String(t.Office_Name || ""),
+        nature: String(t.Nature || "")
+      })),
+      ...postageList.map(b => ({
+        kind: "postage",
+        item: b,
+        ts: DateTimeHelper.timestampMs(b.Given_DateTime || b.Delivered_DateTime || b.Received_DateTime, b.Batch_ID),
+        office: "Post Office",
+        nature: "Postage"
+      }))
+    ];
+
+    if (sortBy === "OLDEST") merged.sort((a, b) => a.ts - b.ts);
+    else if (sortBy === "OFFICE") merged.sort((a, b) => a.office.localeCompare(b.office));
+    else if (sortBy === "NATURE") merged.sort((a, b) => a.nature.localeCompare(b.nature));
+    else merged.sort((a, b) => b.ts - a.ts);
+
+    document.getElementById("dHistoryCountLabel").textContent = `${merged.length} record(s)`;
     const wrap = document.getElementById("dHistoryList");
-    if (!list.length) { wrap.innerHTML = `<div class="card muted small">No matching reported records.</div>`; return; }
+    if (!merged.length) { wrap.innerHTML = `<div class="card muted small">No matching reported records.</div>`; return; }
 
     const formatReceiptLine = (t) => {
       if (t.Receipt_Given === "Yes") return `${DateTimeHelper.formatShort(t.Reported_DateTime) || "—"} - ${t.Receiver_Name || "—"}`;
@@ -240,7 +287,26 @@ Object.assign(DeliveryModule, {
       return `No Receipt${t.Receipt_No_Reason ? " - " + t.Receipt_No_Reason : ""}`;
     };
 
-    wrap.innerHTML = list.map(t => {
+    wrap.innerHTML = merged.map(entry => {
+      if (entry.kind === "postage") {
+        const b = entry.item;
+        const recName = b.Received_By_Name || b.Received_By || "Tapal";
+        return `
+          <div class="history-item">
+            <div class="card-line">
+              <div class="card-line-text">
+                <span class="badge online">✉️ Postage</span>
+                <strong style="margin-left:4px;">Post Office</strong> <span class="muted small">• SOM #${b.SOM_Number}</span>
+              </div>
+              <div class="card-line-actions"><button type="button" class="btn-mini accent" data-inspect-pbatch="${b.Batch_ID}">View</button></div>
+            </div>
+            <div class="card-line small"><span class="card-line-text">1. ${b.Total_Articles || 0} Postage (Speed: ${b.Speed_Posts || 0}, R Parcel: ${b.Registered_Parcels || 0}, Ordinary: ${b.Ordinary_Posts || 0})</span></div>
+            <div class="card-line small muted"><span class="card-line-text">${DateTimeHelper.formatShort(b.Delivered_DateTime || b.Received_DateTime) || "—"} - Counter ${b.Counter_Number || "—"}</span></div>
+            <div class="card-line small muted"><span class="card-line-text">${DateTimeHelper.formatShort(b.Given_DateTime) || "—"} - ${recName}</span></div>
+          </div>`;
+      }
+
+      const t = entry.item;
       const dir = t.Direction || "Outward";
       const isNil = this.isNilCollection(t);
       const isCancelled = this.isCancelledTask(t);
