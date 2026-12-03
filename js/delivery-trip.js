@@ -8,6 +8,36 @@ Object.assign(DeliveryModule, {
     else localStorage.removeItem("tapal_active_trip_v1");
   },
 
+  getRejectedMatchMap() {
+    try {
+      const raw = JSON.parse(localStorage.getItem("tapal_trip_rejected_matches_v1") || "null");
+      if (raw && typeof raw === "object") return raw;
+    } catch (e) {}
+    return {};
+  },
+
+  saveRejectedMatchMap(map) {
+    localStorage.setItem("tapal_trip_rejected_matches_v1", JSON.stringify(map));
+  },
+
+  isMatchRejected(officeName, contactCode) {
+    const key = String(officeName || "").trim().toLowerCase();
+    const code = String(contactCode || "").trim();
+    if (!key || !code) return false;
+    const map = this.getRejectedMatchMap();
+    return Array.isArray(map[key]) && map[key].includes(code);
+  },
+
+  recordRejectedMatch(officeName, contactCode) {
+    const key = String(officeName || "").trim().toLowerCase();
+    const code = String(contactCode || "").trim();
+    if (!key || !code) return;
+    const map = this.getRejectedMatchMap();
+    if (!Array.isArray(map[key])) map[key] = [];
+    if (!map[key].includes(code)) map[key].push(code);
+    this.saveRejectedMatchMap(map);
+  },
+
   tokenizeOfficeName(str) {
     const stopWords = new Set(["the", "of", "and", "office", "dept", "department", "directorate", "govt", "government", "kerala", "section", "wing", "to"]);
     return String(str || "")
@@ -15,20 +45,21 @@ Object.assign(DeliveryModule, {
       .replace(/[^a-z0-9\s]/g, " ")
       .split(/\s+/)
       .filter(w => w.length >= 2 && !stopWords.has(w))
-      .map(w => w.replace(/(ant|ing|al|s)$/, "")); // e.g., "accountant" -> "account"
+      .map(w => w.replace(/(ant|ing|al|s)$/, ""));
   },
 
   resolveOfficeMatch(officeName) {
     const raw = String(officeName || "").trim();
-    if (!raw) return { addressQuery: "", phone: "", coords: "", matchedContact: null };
+    if (!raw) return { addressQuery: "", phone: "", coords: "", matchedContact: null, suggestedContact: null };
 
     const lower = raw.toLowerCase();
     const list = (typeof AppStore !== "undefined" && Array.isArray(AppStore.addresses)) ? AppStore.addresses : [];
     const pinStore = typeof AddressModule !== "undefined" ? AddressModule.getGatePinStore() : { byCode: {}, byName: {}, aliases: {} };
 
     let matched = null;
+    let suggested = null;
 
-    // 1. Check remembered alias link first (e.g. "accountant general office" -> "CUSTOM-OFF-12345")
+    // 1. Check remembered alias link first (explicitly approved by user)
     const aliasCode = pinStore.aliases ? pinStore.aliases[lower] : "";
     if (aliasCode) {
       matched = list.find(a => String(a.Code) === String(aliasCode)) || null;
@@ -39,36 +70,39 @@ Object.assign(DeliveryModule, {
       matched = list.find(a => String(a.School || "").trim().toLowerCase() === lower) || null;
     }
 
-    // 3. Substring match
+    // 3. Fuzzy suggestion only (NEVER auto-links without user consent)
     if (!matched) {
-      matched = list.find(a => {
+      // 3a. Substring suggestion
+      suggested = list.find(a => {
+        if (this.isMatchRejected(raw, a.Code)) return false;
         const s = String(a.School || "").trim().toLowerCase();
         return s && (s.includes(lower) || lower.includes(s));
       }) || null;
-    }
 
-    // 4. Smart root-word overlap match (matches "Accountant General Office" -> "The Account General (A & E)")
-    if (!matched) {
-      const qRoots = this.tokenizeOfficeName(raw);
-      if (qRoots.length) {
-        let bestScore = 0;
-        list.forEach(a => {
-          const cRoots = this.tokenizeOfficeName(a.School);
-          if (!cRoots.length) return;
-          let hits = 0;
-          qRoots.forEach(qr => {
-            if (cRoots.some(cr => cr === qr || cr.startsWith(qr) || qr.startsWith(cr))) hits++;
+      // 3b. Root-word overlap suggestion
+      if (!suggested) {
+        const qRoots = this.tokenizeOfficeName(raw);
+        if (qRoots.length) {
+          let bestScore = 0;
+          list.forEach(a => {
+            if (this.isMatchRejected(raw, a.Code)) return;
+            const cRoots = this.tokenizeOfficeName(a.School);
+            if (!cRoots.length) return;
+            let hits = 0;
+            qRoots.forEach(qr => {
+              if (cRoots.some(cr => cr === qr || cr.startsWith(qr) || qr.startsWith(cr))) hits++;
+            });
+            const score = hits / Math.max(qRoots.length, Math.min(cRoots.length, qRoots.length));
+            if (hits >= Math.min(2, qRoots.length) && score > bestScore && score >= 0.65) {
+              bestScore = score;
+              suggested = a;
+            }
           });
-          const score = hits / Math.max(qRoots.length, Math.min(cRoots.length, qRoots.length));
-          if (hits >= Math.min(2, qRoots.length) && score > bestScore && score >= 0.65) {
-            bestScore = score;
-            matched = a;
-          }
-        });
+        }
       }
     }
 
-    // Resolve Gate GPS Coordinates (from matched contact OR direct office name pin)
+    // Resolve Gate GPS Coordinates (from confirmed contact OR standalone office name pin)
     let coords = "";
     if (matched && typeof AddressModule !== "undefined") {
       coords = AddressModule.getContactCoords(matched);
@@ -78,7 +112,7 @@ Object.assign(DeliveryModule, {
     }
 
     if (!matched) {
-      return { addressQuery: raw, phone: "", coords, matchedContact: null };
+      return { addressQuery: raw, phone: "", coords, matchedContact: null, suggestedContact: suggested };
     }
 
     const addressQuery = [
@@ -94,7 +128,8 @@ Object.assign(DeliveryModule, {
       addressQuery: addressQuery || raw,
       phone: matched.Principal_Phone || matched.Clerk_Phone || "",
       coords,
-      matchedContact: matched
+      matchedContact: matched,
+      suggestedContact: null
     };
   },
 
@@ -143,6 +178,8 @@ Object.assign(DeliveryModule, {
           phone: info.phone || "",
           matchedContactCode: info.matchedContact ? String(info.matchedContact.Code) : "",
           matchedContactName: info.matchedContact ? String(info.matchedContact.School) : "",
+          suggestedContactCode: info.suggestedContact ? String(info.suggestedContact.Code) : "",
+          suggestedContactName: info.suggestedContact ? String(info.suggestedContact.School) : "",
           included: true,
           items: [itemObj]
         };
@@ -174,6 +211,37 @@ Object.assign(DeliveryModule, {
     return stops;
   },
 
+  approveFuzzyDraftStop(idx) {
+    const st = this.tripDraftStops[idx];
+    if (!st || !st.suggestedContactCode) return;
+    if (typeof AddressModule !== "undefined") {
+      const store = AddressModule.getGatePinStore();
+      store.aliases[st.office.trim().toLowerCase()] = String(st.suggestedContactCode);
+      AddressModule.saveGatePinStore(store);
+    }
+    const resolved = this.resolveOfficeMatch(st.office);
+    st.matchedContactCode = resolved.matchedContact ? String(resolved.matchedContact.Code) : st.suggestedContactCode;
+    st.matchedContactName = resolved.matchedContact ? String(resolved.matchedContact.School) : st.suggestedContactName;
+    st.addressQuery = resolved.addressQuery || st.addressQuery;
+    st.phone = resolved.phone || st.phone;
+    st.coords = resolved.coords || st.coords;
+    st.suggestedContactCode = "";
+    st.suggestedContactName = "";
+    this.renderTripPlannerCard();
+    showToast(`Linked "${st.office}" → "${st.matchedContactName}" ✓`);
+  },
+
+  rejectFuzzyDraftStop(idx) {
+    const st = this.tripDraftStops[idx];
+    if (!st || !st.suggestedContactCode) return;
+    this.recordRejectedMatch(st.office, st.suggestedContactCode);
+    const resolved = this.resolveOfficeMatch(st.office);
+    st.suggestedContactCode = resolved.suggestedContact ? String(resolved.suggestedContact.Code) : "";
+    st.suggestedContactName = resolved.suggestedContact ? String(resolved.suggestedContact.School) : "";
+    this.renderTripPlannerCard();
+    showToast(`Ignored wrong match — will search Maps for "${st.office}"`);
+  },
+
   openTripPlanner() {
     const stops = this.buildTripDraftStops(true);
     if (!stops.length) { showToast("No scheduled tasks available to plan a trip."); return; }
@@ -185,6 +253,17 @@ Object.assign(DeliveryModule, {
   renderTripPlannerCard() {
     const card = document.getElementById("dTripPlannerCard");
     if (!card) return;
+    if (!card._fuzzyConsentBound) {
+      card.addEventListener("click", (e) => {
+        if (e.target.dataset.approveFuzzy !== undefined) {
+          this.approveFuzzyDraftStop(parseInt(e.target.dataset.approveFuzzy, 10));
+        }
+        if (e.target.dataset.rejectFuzzy !== undefined) {
+          this.rejectFuzzyDraftStop(parseInt(e.target.dataset.rejectFuzzy, 10));
+        }
+      });
+      card._fuzzyConsentBound = true;
+    }
     if (!this.tripPlannerOpen) { card.classList.add("hidden"); return; }
 
     const includedCount = this.tripDraftStops.filter(s => s.included).length;
@@ -197,24 +276,46 @@ Object.assign(DeliveryModule, {
         <button type="button" class="btn-mini" id="btnCloseTripPlanner">×</button>
       </div>
       <div style="margin:8px 0;">
-        ${this.tripDraftStops.map((st, idx) => `
-          <div class="history-item ${st.included ? "checked" : ""}" style="padding:8px 10px; margin-bottom:6px;">
-            <div class="row-between">
-              <label class="row-gap" style="margin:0; cursor:pointer; flex:1; min-width:0;">
-                <input type="checkbox" data-trip-chk="${idx}" ${st.included ? "checked" : ""} style="width:16px; height:16px; flex-shrink:0;" />
-                <span class="badge primary" style="min-width:22px; text-align:center;">${idx + 1}</span>
-                <div style="min-width:0;">
-                  <strong style="display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${st.office} ${st.coords ? "📍" : ""}</strong>
-                  <div class="small muted">${st.items.map(i => i.label).join(" • ")}</div>
+        ${this.tripDraftStops.map((st, idx) => {
+          let matchLineHTML = "";
+          if (st.matchedContactName) {
+            matchLineHTML = `<div class="small" style="color:#15803d; margin-top:4px;">✓ Linked: <strong>${st.matchedContactName}</strong>${st.coords ? " • 📍 Gate Pinned" : ""}</div>`;
+          } else if (st.coords) {
+            matchLineHTML = `<div class="small" style="color:#15803d; margin-top:4px;">📍 Saved Gate Pin (${st.coords})</div>`;
+          } else if (st.suggestedContactCode) {
+            matchLineHTML = `
+              <div class="no-reason-box mt-6" style="background:#fffbeb; border-color:#f59e0b; padding:6px 8px;">
+                <div class="small" style="color:#92400e;">Did you mean <strong>${st.suggestedContactName}</strong>?</div>
+                <div class="row-gap mt-6">
+                  <button type="button" class="btn-mini accent" data-approve-fuzzy="${idx}" style="padding:2px 8px;">✓ Yes, Link</button>
+                  <button type="button" class="btn-mini" data-reject-fuzzy="${idx}" style="padding:2px 8px;">✕ No, Not This</button>
                 </div>
-              </label>
-              <div class="row-gap" style="flex-shrink:0;">
-                <button type="button" class="btn-mini" data-trip-up="${idx}" ${idx === 0 ? "disabled" : ""} style="padding:3px 7px;">▲</button>
-                <button type="button" class="btn-mini" data-trip-down="${idx}" ${idx === this.tripDraftStops.length - 1 ? "disabled" : ""} style="padding:3px 7px;">▼</button>
               </div>
+            `;
+          } else {
+            matchLineHTML = `<div class="small muted" style="margin-top:4px;">🔍 Maps search: "${st.office}"</div>`;
+          }
+
+          return `
+            <div class="history-item ${st.included ? "checked" : ""}" style="padding:8px 10px; margin-bottom:6px;">
+              <div class="row-between">
+                <label class="row-gap" style="margin:0; cursor:pointer; flex:1; min-width:0;">
+                  <input type="checkbox" data-trip-chk="${idx}" ${st.included ? "checked" : ""} style="width:16px; height:16px; flex-shrink:0;" />
+                  <span class="badge primary" style="min-width:22px; text-align:center;">${idx + 1}</span>
+                  <div style="min-width:0;">
+                    <strong style="display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${st.office} ${st.coords ? "📍" : ""}</strong>
+                    <div class="small muted">${st.items.map(i => i.label).join(" • ")}</div>
+                  </div>
+                </label>
+                <div class="row-gap" style="flex-shrink:0;">
+                  <button type="button" class="btn-mini" data-trip-up="${idx}" ${idx === 0 ? "disabled" : ""} style="padding:3px 7px;">▲</button>
+                  <button type="button" class="btn-mini" data-trip-down="${idx}" ${idx === this.tripDraftStops.length - 1 ? "disabled" : ""} style="padding:3px 7px;">▼</button>
+                </div>
+              </div>
+              ${matchLineHTML}
             </div>
-          </div>
-        `).join("")}
+          `;
+        }).join("")}
       </div>
       <div class="row-gap mt-8" style="flex-wrap:wrap;">
         <button type="button" id="btnPreviewTripRouteMap" class="btn btn-secondary btn-sm" style="flex:1;">🗺️ Preview Route</button>
