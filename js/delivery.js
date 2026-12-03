@@ -895,9 +895,27 @@ const DeliveryModule = {
         const targetStart = fyMatch[1].length;
         const found = segments.findIndex(s => s.start === targetStart && s.text === fyMatch[2]);
         if (found !== -1) bestIdx = found;
+      } else {
+        const last = segments[segments.length - 1];
+        const prevChar = last.start > 0 ? raw[last.start - 1] : "";
+        if (/^20\d{2}$/.test(last.text) && (prevChar === "/" || prevChar === "-")) {
+          bestIdx = segments.length - 2;
+        }
       }
     }
     return { raw, segments, bestIdx };
+  },
+
+  buildIncrementedString(raw, segments, activeSegIdxs, stepOffset) {
+    if (!activeSegIdxs || !activeSegIdxs.size) return raw;
+    let out = raw;
+    for (let k = segments.length - 1; k >= 0; k--) {
+      if (!activeSegIdxs.has(k)) continue;
+      const seg = segments[k];
+      const nextNum = String(seg.num + stepOffset).padStart(seg.text.length, "0");
+      out = out.slice(0, seg.start) + nextNum + out.slice(seg.end);
+    }
+    return out;
   },
 
   matchesSerialPrefix(val, prefix) {
@@ -912,19 +930,22 @@ const DeliveryModule = {
     const bar = document.getElementById("dSerialSegmentBar");
     if (!bar) return;
     const st = this.serialFillState;
-    if (!st || !st.segments || st.segments.length <= 1) {
+    if (!st || !st.segments || !st.segments.length) {
       bar.classList.add("hidden");
       bar.innerHTML = "";
       return;
     }
+    const noneActive = st.activeSegIdxs.size === 0;
     bar.innerHTML = `<span class="small muted" style="font-weight:700;">Incrementing:</span>` +
-      st.segments.map((seg, i) => `
-        <button type="button" class="btn-mini ${i === st.activeSegIdx ? "active-filter" : ""}" data-serial-seg="${i}" style="padding:2px 8px;">${seg.text}</button>
-      `).join("");
+      `<button type="button" class="btn-mini ${noneActive ? "active-filter" : ""}" data-serial-seg="NONE" style="padding:2px 8px;">None</button>` +
+      st.segments.map((seg, i) => {
+        const isOn = st.activeSegIdxs.has(i);
+        return `<button type="button" class="btn-mini ${isOn ? "active-filter" : ""}" data-serial-seg="${i}" style="padding:2px 8px;">${seg.text}${isOn ? " ✓" : ""}</button>`;
+      }).join("");
     bar.classList.remove("hidden");
   },
 
-  fillSerialNumbersFromFirst(overwrite = false, forcedSegIdx = null) {
+  fillSerialNumbersFromFirst(overwrite = false, forcedSegIdxs = null) {
     const numInputs = [...document.querySelectorAll("#dDynamicItemsWrap .d-item-number")];
     if (numInputs.length < 2) return;
 
@@ -944,10 +965,12 @@ const DeliveryModule = {
       return;
     }
 
-    const segIdx = (forcedSegIdx !== null && parsed.segments[forcedSegIdx]) ? forcedSegIdx : parsed.bestIdx;
-    const seg = parsed.segments[segIdx];
-    const prefix = parsed.raw.slice(0, seg.start);
-    const suffix = parsed.raw.slice(seg.end);
+    const activeSegIdxs = (forcedSegIdxs instanceof Set)
+      ? new Set([...forcedSegIdxs].filter(i => parsed.segments[i]))
+      : new Set([parsed.bestIdx]);
+
+    const firstActiveIdx = activeSegIdxs.size ? Math.min(...activeSegIdxs) : parsed.bestIdx;
+    const prefix = parsed.raw.slice(0, parsed.segments[firstActiveIdx].start);
 
     let filled = 0;
     let stoppedAtNonEmpty = false;
@@ -963,8 +986,7 @@ const DeliveryModule = {
       } else if (existing && !this.matchesSerialPrefix(existing, prefix)) {
         break;
       }
-      const nextNum = String(seg.num + (i - startIdx)).padStart(seg.text.length, "0");
-      numInputs[i].value = `${prefix}${nextNum}${suffix}`;
+      numInputs[i].value = this.buildIncrementedString(parsed.raw, parsed.segments, activeSegIdxs, i - startIdx);
       filled++;
       endIdx = i;
     }
@@ -973,7 +995,7 @@ const DeliveryModule = {
       startIdx,
       raw: parsed.raw,
       segments: parsed.segments,
-      activeSegIdx: segIdx,
+      activeSegIdxs,
       endIdx
     };
     this.lastFillContext = { type: "SERIAL", startIdx };
@@ -991,23 +1013,82 @@ const DeliveryModule = {
     }
   },
 
-  switchSerialSegment(newSegIdx) {
+  toggleSerialSegment(segKey) {
     const st = this.serialFillState;
-    if (!st || !st.segments[newSegIdx]) return;
-    const numInputs = [...document.querySelectorAll("#dDynamicItemsWrap .d-item-number")];
-    const seg = st.segments[newSegIdx];
-    const prefix = st.raw.slice(0, seg.start);
-    const suffix = st.raw.slice(seg.end);
+    if (!st) return;
 
-    st.activeSegIdx = newSegIdx;
+    if (segKey === "NONE") {
+      st.activeSegIdxs.clear();
+    } else {
+      const idx = parseInt(segKey, 10);
+      if (isNaN(idx) || !st.segments[idx]) return;
+      if (st.activeSegIdxs.has(idx)) st.activeSegIdxs.delete(idx);
+      else st.activeSegIdxs.add(idx);
+    }
+
+    const numInputs = [...document.querySelectorAll("#dDynamicItemsWrap .d-item-number")];
     for (let i = st.startIdx + 1; i <= st.endIdx && i < numInputs.length; i++) {
-      const nextNum = String(seg.num + (i - st.startIdx)).padStart(seg.text.length, "0");
-      numInputs[i].value = `${prefix}${nextNum}${suffix}`;
+      numInputs[i].value = this.buildIncrementedString(st.raw, st.segments, st.activeSegIdxs, i - st.startIdx);
     }
     this.renderSerialSegmentSwitcher();
+
     if (st.endIdx > st.startIdx) {
-      showToast(`Recalculated using [${seg.text}] ✓`);
+      if (!st.activeSegIdxs.size) showToast("Copied exact text without serializing ✓");
+      else {
+        const labels = [...st.activeSegIdxs].sort((a, b) => a - b).map(i => st.segments[i].text).join(" + ");
+        showToast(`Incrementing [${labels}] ✓`);
+      }
     }
+  },
+
+  copyFirstNumberToAll(overwrite = false) {
+    const numInputs = [...document.querySelectorAll("#dDynamicItemsWrap .d-item-number")];
+    if (numInputs.length < 2) return;
+
+    const startIdx = (overwrite && this.lastFillContext && this.lastFillContext.type === "COPY_NUM")
+      ? this.lastFillContext.startIdx
+      : this.getActiveRowIndex(numInputs.length);
+
+    if (startIdx >= numInputs.length - 1) {
+      showToast("Cursor is on the last row — nothing below to copy.");
+      return;
+    }
+
+    const baseVal = numInputs[startIdx].value.trim();
+    if (!baseVal) {
+      showToast(`Enter a file/doc number in Row #${startIdx + 1} first.`);
+      numInputs[startIdx].focus();
+      return;
+    }
+
+    const parsedNum = this.parseSerialSegments(baseVal);
+    const basePrefix = parsedNum ? parsedNum.raw.slice(0, parsedNum.segments[parsedNum.bestIdx].start) : null;
+
+    let filled = 0;
+    let stoppedAtNonEmpty = false;
+
+    for (let i = startIdx + 1; i < numInputs.length; i++) {
+      const existing = numInputs[i].value.trim();
+      if (!overwrite) {
+        if (existing) {
+          stoppedAtNonEmpty = true;
+          break;
+        }
+      } else if (basePrefix !== null && existing && !this.matchesSerialPrefix(existing, basePrefix)) {
+        break;
+      }
+      numInputs[i].value = baseVal;
+      filled++;
+    }
+
+    this.serialFillState = null;
+    this.renderSerialSegmentSwitcher();
+    this.lastFillContext = { type: "COPY_NUM", startIdx };
+    const ovBtn = document.getElementById("btnOverwriteBelow");
+    if (ovBtn) ovBtn.classList.toggle("hidden", !stoppedAtNonEmpty);
+
+    if (filled > 0) showToast(`Copied exact number to ${filled} row(s)${stoppedAtNonEmpty ? " (stopped at next entry)" : ""} ✓`);
+    else if (stoppedAtNonEmpty) showToast(`Row #${startIdx + 2} already has text — tap "↻ Overwrite Below" to replace.`);
   },
 
   copyFirstDateToAll(overwrite = false) {
@@ -1113,8 +1194,10 @@ const DeliveryModule = {
   runOverwriteBelow() {
     if (!this.lastFillContext) return;
     if (this.lastFillContext.type === "SERIAL") {
-      const segIdx = this.serialFillState ? this.serialFillState.activeSegIdx : null;
-      this.fillSerialNumbersFromFirst(true, segIdx);
+      const segSet = this.serialFillState ? this.serialFillState.activeSegIdxs : null;
+      this.fillSerialNumbersFromFirst(true, segSet);
+    } else if (this.lastFillContext.type === "COPY_NUM") {
+      this.copyFirstNumberToAll(true);
     } else if (this.lastFillContext.type === "DATE") {
       this.copyFirstDateToAll(true);
     } else if (this.lastFillContext.type === "DESC") {
@@ -1619,6 +1702,7 @@ const DeliveryModule = {
       if (e.target.dataset.itemAction) {
         e.preventDefault();
         if (e.target.dataset.itemAction === "FILL_SERIALS") this.fillSerialNumbersFromFirst(false);
+        if (e.target.dataset.itemAction === "COPY_NUM") this.copyFirstNumberToAll(false);
         if (e.target.dataset.itemAction === "COPY_DATE") this.copyFirstDateToAll(false);
         if (e.target.dataset.itemAction === "COPY_DESC") this.copyFirstDescToAll(false);
         if (e.target.dataset.itemAction === "INSERT_TOP") this.insertDynamicItemAt(0);
@@ -1626,7 +1710,7 @@ const DeliveryModule = {
       }
       if (e.target.dataset.serialSeg !== undefined) {
         e.preventDefault();
-        this.switchSerialSegment(parseInt(e.target.dataset.serialSeg, 10));
+        this.toggleSerialSegment(e.target.dataset.serialSeg);
       }
       if (e.target.dataset.dpattern) {
         e.preventDefault();
