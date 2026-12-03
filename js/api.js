@@ -234,16 +234,21 @@ const AppStore = {
           this.addresses = data.addresses.map((a, idx) => ({
             District_Sl: String(a.District_Sl || ""),
             Code: String(a.Code || a.Address_ID || `ROW-${idx + 1}`),
+            Category: String(a.Category || ""),
             School: String(a.School || a.Office_Name || ""),
             Address_Line_1: String(a.Address_Line_1 || ""),
             Address_Line_2: String(a.Address_Line_2 || ""),
             District: String(a.District || a.District_Place || ""),
+            State: String(a.State || ""),
             PIN: String(a.PIN || a.PIN_Code || ""),
+            Country: String(a.Country || ""),
             Designation: String(a.Designation || ""),
             Principal_Name: String(a.Principal_Name || ""),
             Principal_Phone: String(a.Principal_Phone || ""),
             Clerk_Name: String(a.Clerk_Name || ""),
-            Clerk_Phone: String(a.Clerk_Phone || "")
+            Clerk_Phone: String(a.Clerk_Phone || ""),
+            Location_Coords: String(a.Location_Coords || ""),
+            Updated_At: String(a.Updated_At || "")
           }));
         } else if (!this.addresses.length) {
           this.addresses = [...SAMPLE_ADDRESSES];
