@@ -1,6 +1,6 @@
 Object.assign(DeliveryModule, {
 
-    // =========================================================
+  // =========================================================
   // RELAY CHAIN SPAWNER, RESUME HELD & RETURN COLLECTION
   // =========================================================
   async createRelayLegFromTask(sourceTask, opts = {}) {
@@ -232,7 +232,7 @@ Object.assign(DeliveryModule, {
 
     const receivers = AppStore.rankByFrequency([
       ...AppStore.deliveries.map(t => t.Receiver_Name),
-      ...(AppStore.batches || []).map(b => b.Received_By || b.Tapal_Received_By)
+      ...(AppStore.batches || []).map(b => b.Received_By_Name || b.Received_By || b.Tapal_Received_By)
     ]).slice(0, 6);
     document.getElementById("grpReceiverChips").innerHTML = receivers.map((n, i) => `<button type="button" class="smart-chip ${i === 0 ? "top-rank" : ""}" data-grpfill="grpReceiverName" data-grpval="${n}">${n}</button>`).join("");
 
@@ -276,8 +276,16 @@ Object.assign(DeliveryModule, {
     this.groupReportPostageIds.forEach(id => {
       const b = (AppStore.batches || []).find(x => String(x.Batch_ID) === String(id));
       if (b) {
-        if (given === "No") { b.Given_To_Tapal = "No"; b.Tapal_No_Reason = noReason; }
-        else { b.Given_To_Tapal = "Yes"; b.Received_By = receiver; b.Tapal_Received_By = receiver; b.Given_DateTime = repDT; b.Tapal_DateTime = repDT; }
+        if (given === "No") {
+          b.Given_To_Tapal = "No";
+          b.Tapal_No_Reason = noReason;
+          b.Given_DateTime = DateTimeHelper.nowLocalISO();
+        } else {
+          b.Given_To_Tapal = "Yes";
+          b.Tapal_No_Reason = "";
+          b.Received_By_Name = receiver;
+          b.Given_DateTime = repDT;
+        }
         updatedPostage.push({ ...b });
       }
     });
@@ -292,12 +300,13 @@ Object.assign(DeliveryModule, {
     for (const b of updatedPostage) await AppStore.pushAction("saveBatch", b);
     if (updatedPostage.length && typeof PostageModule !== "undefined") {
       if (typeof PostageModule.renderHistory === "function") PostageModule.renderHistory();
-      if (typeof PostageModule.renderSearch === "function") PostageModule.renderSearch();
+      if (typeof PostageModule.renderSearchResults === "function") PostageModule.renderSearchResults();
     }
 
     showToast(`Reported ${updatedTasks.length + updatedPostage.length} item(s) ✓`);
     this.renderUnreportedTasks();
-    if (updatedTasks.length) this.switchSubView("history");
+    this.renderHistory();
+    if (updatedTasks.length || updatedPostage.length) this.switchSubView("history");
   },
 
 });
