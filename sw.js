@@ -1,4 +1,4 @@
-const CACHE_NAME = "tapal-suite-v43";
+const CACHE_NAME = "tapal-suite-v44";
 const ASSETS = [
   "./",
   "./index.html",
@@ -8,6 +8,8 @@ const ASSETS = [
   "./js/api.js",
   "./js/postage.js",
   "./js/address.js",
+  "./js/address-calls.js",
+  "./js/address-print.js",
   "./js/delivery.js",
   "./js/delivery-trip.js",
   "./js/delivery-report.js",
