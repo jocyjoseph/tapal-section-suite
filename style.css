@@ -955,3 +955,21 @@ input[type="text"], input[type="number"], input[type="datetime-local"], input[ty
     padding: 15mm !important;
   }
 }
+/* =========================================================
+   CONTACT CARD TYPE ACCENTS & BADGES
+   ========================================================= */
+.contact-card-govt { border-left: 4px solid #1d4ed8; }
+.contact-card-aided { border-left: 4px solid #0f766e; }
+.contact-card-regional { border-left: 4px solid #4338ca; }
+.contact-card-treasury { border-left: 4px solid #d97706; }
+.contact-card-camp { border-left: 4px solid #7e22ce; }
+.contact-card-office { border-left: 4px solid #475569; }
+.contact-card-personal { border-left: 4px solid #15803d; }
+
+.badge.cat-govt { background: #dbeafe; color: #1e40af; }
+.badge.cat-aided { background: #ccfbf1; color: #115e59; }
+.badge.cat-regional { background: #e0e7ff; color: #3730a3; }
+.badge.cat-treasury { background: #fef3c7; color: #92400e; }
+.badge.cat-camp { background: #f3e8ff; color: #6b21a8; }
+.badge.cat-office { background: #e2e8f0; color: #334155; }
+.badge.cat-personal { background: #dcfce7; color: #166534; }
