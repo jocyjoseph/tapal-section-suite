@@ -1014,7 +1014,10 @@
               <option value="ALL">Category</option>
               <option value="Government">Government</option>
               <option value="Aided">Aided</option>
-              <option value="Office">Office</option>
+              <option value="Regional Office">Regional Office</option>
+              <option value="Treasury">Treasury</option>
+              <option value="Exam Camp">Exam Camp</option>
+              <option value="Offices">Offices</option>
               <option value="Personal">Personal</option>
             </select>
             <button type="button" id="btnClearAddrSearch" class="btn btn-secondary btn-sm" style="padding:6px 8px;">×</button>
@@ -1145,6 +1148,15 @@
         <section class="card" id="addOfficeFormCard">
           <div class="micro-label">Office / Institution Details</div>
           <div class="form-group" style="margin-top:0;">
+            <label for="newOffCategory">Office Category</label>
+            <select id="newOffCategory">
+              <option value="Offices">Offices (Other)</option>
+              <option value="Regional Office">Regional Office (VHSE)</option>
+              <option value="Treasury">Treasury</option>
+              <option value="Exam Camp">Exam Camp</option>
+            </select>
+          </div>
+          <div class="form-group">
             <label>Office / Institution Name *</label>
             <input type="text" id="newOffName" placeholder="e.g. Commissioner for Entrance Examinations" />
           </div>
@@ -1183,6 +1195,16 @@
           <div class="form-group">
             <label>Office Phone Number</label>
             <input type="text" id="newOffPhone" placeholder="e.g. 0471-2332120" />
+          </div>
+          <div id="newOffAdRow" class="row-gap hidden">
+            <div class="form-group" style="flex:1;">
+              <label for="newOffAdName">AD Name (Optional)</label>
+              <input type="text" id="newOffAdName" placeholder="Assistant Director Name" />
+            </div>
+            <div class="form-group" style="flex:1;">
+              <label for="newOffAdPhone">AD Phone</label>
+              <input type="tel" id="newOffAdPhone" placeholder="AD Phone Number" />
+            </div>
           </div>
           <div class="form-group">
             <label>Gate GPS Coordinates <span class="muted small">(Optional — Paste Maps link or capture GPS)</span></label>
@@ -1556,6 +1578,10 @@
           <div class="form-group" style="flex:1;"><label>Country</label><input type="text" id="edCountry" disabled /></div>
         </div>
         <hr style="border:none; border-top:1px solid #e2e8f0; margin:12px 0;" />
+        <div id="edOfficePhoneGroup" class="form-group">
+          <label id="lblEdOfficePhone" for="edOfficePhone">Office Phone</label>
+          <input type="tel" id="edOfficePhone" placeholder="Landline / Office Phone" disabled />
+        </div>
         <div class="row-gap">
           <div class="form-group" style="flex:1;"><label id="lblEdPrinName">Principal Name</label><input type="text" id="edPrinName" disabled /></div>
           <div class="form-group" style="flex:1;"><label id="lblEdPrinPhone">Principal Phone</label><input type="text" id="edPrinPhone" disabled /></div>
@@ -1954,6 +1980,8 @@
   <script src="js/delivery-relay.js"></script>
   <script src="js/delivery-save.js"></script>
   <script src="js/address.js"></script>
+  <script src="js/address-calls.js"></script>
+  <script src="js/address-print.js"></script>
 
   <script>
     if ("serviceWorker" in navigator) {
