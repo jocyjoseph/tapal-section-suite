@@ -247,6 +247,7 @@ const AppStore = {
             Principal_Phone: String(a.Principal_Phone || ""),
             Clerk_Name: String(a.Clerk_Name || ""),
             Clerk_Phone: String(a.Clerk_Phone || ""),
+            Office_Phone: String(a.Office_Phone || ""),
             Location_Coords: String(a.Location_Coords || ""),
             Updated_At: String(a.Updated_At || "")
           }));
