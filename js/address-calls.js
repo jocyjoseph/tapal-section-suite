@@ -6,9 +6,11 @@ Object.assign(AddressModule, {
   createNewCallList() {
     const name = prompt("Enter a name for the new Call List:", `Call List ${this.callLists.length + 1}`);
     if (!name || !name.trim()) return;
+    const chk = this.validateTextField(name, { label: "Call List Name", required: true, minLen: 1, maxLen: 60 });
+    if (!chk.ok) { showToast(chk.error); return; }
     const newList = {
       id: "CL-" + Date.now(),
-      name: name.trim(),
+      name: chk.value,
       eventInfo: "",
       createdAt: DateTimeHelper.nowLocalISO(),
       items: []
@@ -27,7 +29,9 @@ Object.assign(AddressModule, {
     if (!activeList) return;
     const newName = prompt("Rename Call List:", activeList.name);
     if (!newName || !newName.trim()) return;
-    activeList.name = newName.trim();
+    const chk = this.validateTextField(newName, { label: "Call List Name", required: true, minLen: 1, maxLen: 60 });
+    if (!chk.ok) { showToast(chk.error); return; }
+    activeList.name = chk.value;
     this.saveCallListsState();
     this.renderCallQueue();
     showToast(`Renamed to "${activeList.name}" ✓`);
@@ -101,7 +105,7 @@ Object.assign(AddressModule, {
     const listSel = document.getElementById("callListSelector");
     if (listSel) {
       listSel.innerHTML = this.callLists.map(l =>
-        `<option value="${l.id}" ${l.id === this.activeCallListId ? "selected" : ""}>${l.name} (${l.items.length})</option>`
+        `<option value="${this.escapeHTML(l.id)}" ${l.id === this.activeCallListId ? "selected" : ""}>${this.escapeHTML(l.name)} (${l.items.length})</option>`
       ).join("");
     }
 
@@ -141,7 +145,7 @@ Object.assign(AddressModule, {
     if (!total) {
       wrap.innerHTML = `
         <div class="card" style="text-align:center; padding:18px;">
-          <div class="small muted mb-8"><strong>${activeList ? activeList.name : "This Call List"}</strong> has no contacts yet.</div>
+          <div class="small muted mb-8"><strong>${this.escapeHTML(activeList ? activeList.name : "This Call List")}</strong> has no contacts yet.</div>
           <button type="button" class="btn btn-primary btn-sm" id="btnEmptyListPickContacts">+ Select Contacts from Directory</button>
         </div>`;
       return;
@@ -178,15 +182,17 @@ Object.assign(AddressModule, {
       const statusBadge = statusBadgeMap[item.status] || statusBadgeMap["Pending"];
       const attemptPill = `<span class="badge offline" style="font-size:0.68rem;">${attempts.length} Att.</span>`;
 
+      const safeCKey = this.escapeHTML(item._cKey);
+      const safeCode = this.escapeHTML(item.Code);
       const slots = this.getContactPhoneSlots(item);
       const phoneRowsHTML = slots.map(slot => {
         if (slot.phone) {
-          const namePart = slot.personName ? ` (${slot.personName})` : "";
-          const dialName = slot.personName || slot.role || item.School;
-          return `<div class="contact-line-row"><span><strong>${slot.role}:</strong> ${slot.phone}${namePart}</span><button type="button" class="btn-call-pill" data-dial-ckey="${item._cKey}" data-dial-role="${slot.role}" data-dial-num="${slot.phone}" data-dial-name="${dialName}">📞 Call</button></div>`;
+          const namePart = slot.personName ? ` (${this.escapeHTML(slot.personName)})` : "";
+          const dialName = this.escapeHTML(slot.personName || slot.role || item.School);
+          return `<div class="contact-line-row"><span><strong>${this.escapeHTML(slot.role)}:</strong> ${this.escapeHTML(slot.phone)}${namePart}</span><button type="button" class="btn-call-pill" data-dial-ckey="${safeCKey}" data-dial-role="${this.escapeHTML(slot.role)}" data-dial-num="${this.escapeHTML(slot.phone)}" data-dial-name="${dialName}">📞 Call</button></div>`;
         }
         if (slot.alwaysShow) {
-          return `<div class="contact-line-row"><span class="muted"><strong>${slot.role}:</strong> Not added</span><button type="button" class="btn-add-phone-pill" data-edit-addr="${item.Code}">+ Add</button></div>`;
+          return `<div class="contact-line-row"><span class="muted"><strong>${this.escapeHTML(slot.role)}:</strong> Not added</span><button type="button" class="btn-add-phone-pill" data-edit-addr="${safeCode}">+ Add</button></div>`;
         }
         return "";
       }).join("");
@@ -195,13 +201,13 @@ Object.assign(AddressModule, {
         <div class="history-item call-card ${cardStatusClass} ${checked ? "checked" : ""}">
           <div class="row-between">
             <label class="row-gap" style="margin:0; cursor:pointer; flex:1; min-width:0;">
-              <input type="checkbox" data-cchk="${item._cKey}" ${checked ? "checked" : ""} style="width:16px; height:16px; flex-shrink:0;" />
-              <strong style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${item.School}</strong>
+              <input type="checkbox" data-cchk="${safeCKey}" ${checked ? "checked" : ""} style="width:16px; height:16px; flex-shrink:0;" />
+              <strong style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${this.escapeHTML(item.School)}</strong>
               ${attemptPill}
             </label>
             <div class="row-gap" style="flex-shrink:0;">
               ${statusBadge}
-              <button type="button" class="btn-mini" data-rm-call="${item._cKey}" title="Remove from Call List">×</button>
+              <button type="button" class="btn-mini" data-rm-call="${safeCKey}" title="Remove from Call List">×</button>
             </div>
           </div>
 
@@ -211,7 +217,7 @@ Object.assign(AddressModule, {
 
           ${lastAttempt ? `
             <div class="small mt-6" style="color:#1e293b;">
-              Last (#${attempts.length} ${lastAttempt.role}): <strong>${lastAttempt.outcome}</strong> (${DateTimeHelper.formatShort(lastAttempt.dt)})${lastAttempt.notes ? ` — <em>${lastAttempt.notes}</em>` : ""}
+              Last (#${attempts.length} ${this.escapeHTML(lastAttempt.role)}): <strong>${this.escapeHTML(lastAttempt.outcome)}</strong> (${this.escapeHTML(DateTimeHelper.formatShort(lastAttempt.dt))})${lastAttempt.notes ? ` — <em>${this.escapeHTML(lastAttempt.notes)}</em>` : ""}
             </div>` : ""}
 
           <div class="row-between mt-8">
@@ -281,11 +287,14 @@ Object.assign(AddressModule, {
       showToast("No phone numbers matched.");
       return;
     }
-    const rawBody = document.getElementById("massMsgBody").value.trim();
-    if (!rawBody) {
-      showToast("Enter a message first.");
+    const massBodyEl = document.getElementById("massMsgBody");
+    const rawBody = massBodyEl.value.trim();
+    if (rawBody.length < 5 || rawBody.length > 1000) {
+      this.showFieldError(massBodyEl, "Message must be between 5 and 1000 characters.");
+      massBodyEl.focus();
       return;
     }
+    this.clearFieldError(massBodyEl);
     localStorage.setItem("tapal_mass_msg_body", rawBody);
 
     const nums = [...new Set(recipients.map(r => String(r.phone).replace(/\D/g, "")).filter(Boolean))];
@@ -299,11 +308,14 @@ Object.assign(AddressModule, {
       showToast("No phone numbers matched.");
       return;
     }
-    const rawBody = document.getElementById("massMsgBody").value.trim();
-    if (!rawBody) {
-      showToast("Enter a message first.");
+    const massBodyEl = document.getElementById("massMsgBody");
+    const rawBody = massBodyEl.value.trim();
+    if (rawBody.length < 5 || rawBody.length > 1000) {
+      this.showFieldError(massBodyEl, "Message must be between 5 and 1000 characters.");
+      massBodyEl.focus();
       return;
     }
+    this.clearFieldError(massBodyEl);
     localStorage.setItem("tapal_mass_msg_body", rawBody);
 
     this.massWaQueue = recipients;
@@ -321,7 +333,7 @@ Object.assign(AddressModule, {
     const cur = this.massWaQueue[this.massWaIdx];
     document.getElementById("massWaStepLabel").textContent = `${this.massWaIdx + 1} of ${this.massWaQueue.length}`;
     document.getElementById("massWaRecipientDetail").innerHTML =
-      `<strong>${cur.school}</strong> — ${cur.role}: ${cur.phone} (${cur.name})`;
+      `<strong>${this.escapeHTML(cur.school)}</strong> — ${this.escapeHTML(cur.role)}: ${this.escapeHTML(cur.phone)} (${this.escapeHTML(cur.name)})`;
   },
 
   sendCurrentMassWaStep() {
@@ -368,10 +380,11 @@ Object.assign(AddressModule, {
 
     document.getElementById("logCallTargetInfo").innerHTML = `
       <div>
-        <strong>${item.School}</strong>
-        <div class="small muted">${role}${personName && personName !== role ? ` (${personName})` : ""}${phoneNum ? ` • ${phoneNum}` : ""} • Next: Attempt #${(item.attempts || []).length + 1}</div>
+        <strong>${this.escapeHTML(item.School)}</strong>
+        <div class="small muted">${this.escapeHTML(role)}${personName && personName !== role ? ` (${this.escapeHTML(personName)})` : ""}${phoneNum ? ` • ${this.escapeHTML(phoneNum)}` : ""} • Next: Attempt #${(item.attempts || []).length + 1}</div>
       </div>
     `;
+    this.clearFormErrors(document.getElementById("logCallModal"));
     document.querySelectorAll("#callOutcomeGroup .call-outcome-btn").forEach(b => {
       b.classList.toggle("selected", b.dataset.outcome === "Completed");
     });
@@ -389,7 +402,14 @@ Object.assign(AddressModule, {
 
     const selBtn = document.querySelector("#callOutcomeGroup .call-outcome-btn.selected");
     const outcome = selBtn ? selBtn.dataset.outcome : "Completed";
-    const notes = document.getElementById("callAttemptNotes").value.trim();
+    const notesEl = document.getElementById("callAttemptNotes");
+    const notes = notesEl.value.trim();
+    if (notes.length > 300) {
+      this.showFieldError(notesEl, "Conversation notes must be under 300 characters.");
+      notesEl.focus();
+      return;
+    }
+    this.clearFieldError(notesEl);
 
     if (!item.attempts) item.attempts = [];
     item.attempts.push({
@@ -432,7 +452,7 @@ Object.assign(AddressModule, {
     const selectorWrap = document.getElementById("msgRecipientSelector");
     if (options.length) {
       selectorWrap.innerHTML = options.map((opt, idx) =>
-        `<button type="button" class="pill-btn ${idx === 0 ? "selected" : ""}" data-msg-opt-idx="${idx}">${opt.role}: ${opt.phone}${opt.name && opt.name !== opt.role && opt.name !== "Sir/Madam" ? ` (${opt.name})` : ""}</button>`
+        `<button type="button" class="pill-btn ${idx === 0 ? "selected" : ""}" data-msg-opt-idx="${idx}">${this.escapeHTML(opt.role)}: ${this.escapeHTML(opt.phone)}${opt.name && opt.name !== opt.role && opt.name !== "Sir/Madam" ? ` (${this.escapeHTML(opt.name)})` : ""}</button>`
       ).join("");
     } else {
       selectorWrap.innerHTML = `<span class="small muted">No saved phone numbers — enter number below:</span>`;
@@ -481,19 +501,45 @@ Object.assign(AddressModule, {
 
   launchFollowUpMessage(channel) {
     if (!this.activeMsgCtx) return;
-    const phone = document.getElementById("msgTargetPhone").value.trim();
-    const text = document.getElementById("msgFinalPreview").value.trim();
-    if (!text) {
-      showToast("Message cannot be empty.");
+    const msgModal = document.getElementById("callMessageModal");
+    this.clearFormErrors(msgModal);
+
+    const phoneEl = document.getElementById("msgTargetPhone");
+    const phoneCheck = this.validatePhone(phoneEl.value, { required: true, label: "Recipient Phone Number" });
+    if (!phoneCheck.ok) {
+      this.showFieldError(phoneEl, phoneCheck.error);
+      phoneEl.focus();
       return;
     }
 
-    const digits = String(phone || "").replace(/\D/g, "");
-    if (!digits) {
-      showToast("Enter or select a valid phone number.");
-      document.getElementById("msgTargetPhone").focus();
+    const varChecks = [
+      ["msgVarName", "Recipient Name"],
+      ["msgVarDept", "Department & Section"],
+      ["msgVarMatter", "Matter / Subject"],
+      ["msgVarDateTime", "Callback Timing"]
+    ];
+    for (const [id, lbl] of varChecks) {
+      const el = document.getElementById(id);
+      if (el && !el.classList.contains("hidden")) {
+        const c = this.validateTextField(el.value, { label: lbl, maxLen: 120, rejectFormula: false });
+        if (!c.ok) {
+          this.showFieldError(el, c.error);
+          el.focus();
+          return;
+        }
+      }
+    }
+
+    const previewEl = document.getElementById("msgFinalPreview");
+    const text = previewEl.value.trim();
+    if (text.length < 5 || text.length > 1000) {
+      this.showFieldError(previewEl, "Message must be between 5 and 1000 characters.");
+      previewEl.focus();
       return;
     }
+
+    const phone = phoneCheck.value;
+    const digits = String(phone || "").replace(/\D/g, "");
 
     this.pendingMsgChannel = channel;
     document.getElementById("msgConfirmSentText").textContent = `Did you send the ${channel} message to ${phone}?`;
@@ -552,13 +598,13 @@ Object.assign(AddressModule, {
     const breakdownLines = items.map((c, i) => {
       const cnt = (c.attempts || []).length;
       const last = cnt ? c.attempts[cnt - 1] : null;
-      return `<div class="report-item-line"><strong>${i + 1}. ${c.School}</strong> — ${c.status} (${cnt} attempt${cnt === 1 ? "" : "s"})${last && last.notes ? ` • <em>${last.notes}</em>` : ""}</div>`;
+      return `<div class="report-item-line"><strong>${i + 1}. ${this.escapeHTML(c.School)}</strong> — ${this.escapeHTML(c.status)} (${cnt} attempt${cnt === 1 ? "" : "s"})${last && last.notes ? ` • <em>${this.escapeHTML(last.notes)}</em>` : ""}</div>`;
     }).join("");
 
     document.getElementById("callExportMenuBox").classList.add("hidden");
     document.getElementById("callReportBody").innerHTML = `
       <div class="report-section">
-        <div class="report-section-title">List: ${activeList ? activeList.name : "Call List"}</div>
+        <div class="report-section-title">List: ${this.escapeHTML(activeList ? activeList.name : "Call List")}</div>
         <div class="report-kv"><span class="report-kv-lbl">Total Contacts</span><span class="report-kv-val">${total}</span></div>
         <div class="report-kv"><span class="report-kv-lbl">Called / Uncalled</span><span class="report-kv-val">${called} / ${uncalled}</span></div>
         <div class="report-kv"><span class="report-kv-lbl">Completed</span><span class="report-kv-val">${completed}</span></div>
