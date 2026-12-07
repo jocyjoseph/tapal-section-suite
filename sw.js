@@ -1,9 +1,11 @@
-const CACHE_NAME = "tapal-suite-v45";
+const CACHE_NAME = "tapal-suite-v46";
 const ASSETS = [
   "./",
   "./index.html",
   "./style.css",
   "./manifest.json",
+  "./icon_192.png",
+  "./icon_512.png",
   "./js/config.js",
   "./js/api.js",
   "./js/postage.js",
