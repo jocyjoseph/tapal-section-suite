@@ -790,8 +790,8 @@ const AddressModule = {
       const catBadge = `<span class="badge ${profile.badgeClass}">${profile.label}</span>`;
       const savedCoords = this.getContactCoords(a);
       const pinBadge = savedCoords
-        ? `<span class="badge online">📍 Gate Pinned</span>`
-        : `<span class="badge" style="background:#f1f5f9; color:#64748b; border:1px solid #cbd5e1;">No Pin</span>`;
+        ? `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(savedCoords)}" target="_blank" rel="noopener" class="badge online" style="text-decoration:none;" onclick="event.stopPropagation()">🗺️ View on Map</a>`
+        : `<span class="badge" style="background:#f1f5f9; color:#64748b; border:1px solid #cbd5e1;">No Location</span>`;
 
       const queuedCount = batchItems.filter(q => String(q.Code) === codeStr).length;
       const inCalls = activeCallItems.some(c => String(c.Code) === codeStr);
@@ -835,7 +835,6 @@ const AddressModule = {
           ${profile.hasDesignation && a.Designation ? `<div class="small muted mt-6">Designation: <strong>${a.Designation}</strong></div>` : ""}
           <div class="small muted mt-6">
             ${addrSummary || "No street line entered"}
-            ${savedCoords ? ` • <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(savedCoords)}" target="_blank" rel="noopener" style="color:#15803d; font-weight:700; text-decoration:none;">🗺️ View Pin (${savedCoords})</a>` : ""}
           </div>
 
           <div class="contact-strip">
