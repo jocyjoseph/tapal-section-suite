@@ -1006,12 +1006,13 @@
       <div class="frozen-top-zone">
         <section class="card" style="padding:8px 10px; margin-bottom:8px;">
           <div class="row-gap" style="gap:6px;">
-            <input type="text" id="addrSearchInput" placeholder="Search..." autocomplete="off" style="flex:1.7; min-width:0;" />
+            <input type="text" id="addrSearchInput" placeholder="Search..." autocomplete="off" maxlength="100" style="flex:1.7; min-width:0;" />
             <select id="addrDistrictSelect" style="flex:1; min-width:0;">
               <option value="ALL">District</option>
             </select>
             <select id="addrCategorySelect" style="flex:1; min-width:0;">
               <option value="ALL">Category</option>
+              <option value="Schools">Schools</option>
               <option value="Government">Government</option>
               <option value="Aided">Aided</option>
               <option value="Regional Office">Regional Office</option>
@@ -1025,10 +1026,13 @@
         </section>
 
         <div class="row-between" style="flex-wrap:wrap; gap:6px; padding-bottom:8px; border-bottom:1px solid #cbd5e1; margin-bottom:8px;">
-          <label class="row-gap" style="margin:0; cursor:pointer;">
-            <input type="checkbox" id="chkSelectAllDir" style="width:16px; height:16px;" />
-            <span class="micro-label" style="margin:0;" id="addrResultCountLabel">All (0)</span>
-          </label>
+          <div class="row-gap" style="gap:6px;">
+            <label class="row-gap" style="margin:0; cursor:pointer;">
+              <input type="checkbox" id="chkSelectAllDir" style="width:16px; height:16px;" />
+              <span class="micro-label" style="margin:0;" id="addrResultCountLabel">All (0)</span>
+            </label>
+            <button type="button" id="btnDirShowAllTop" class="btn-mini hidden" title="Display all matching contacts">Show All</button>
+          </div>
           <div class="row-gap" style="gap:5px;">
             <button type="button" id="btnAddSelectedToCalls" class="btn-mini accent">📞 + Call List (<span id="dirSelectedCallsCount">0</span>)</button>
             <button type="button" id="btnAddSelectedToPrint" class="btn-mini accent">🖨️ + Print (<span id="dirSelectedPrintCount">0</span>)</button>
