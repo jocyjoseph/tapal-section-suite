@@ -2,6 +2,8 @@ const AddressModule = {
   selectedDistrict: "ALL",
   selectedCategory: "ALL",
   selectedDirCodes: new Set(),
+  dirVisibleLimit: 100,
+  EXCLUDED_DISTRICTS: ["trivandrum service centre"],
 
   // Multiple Named Print Batches
   printBatches: [],
@@ -178,6 +180,214 @@ const AddressModule = {
       this.renderQueue();
       this.renderCallQueue();
     });
+  },
+
+  // =========================================================
+  // SECURITY, HTML ESCAPING & DATA VALIDATION ENGINE
+  // =========================================================
+  escapeHTML(str) {
+    return String(str === null || str === undefined ? "" : str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  },
+
+  sanitizeTel(phone) {
+    return String(phone || "").replace(/[^0-9+]/g, "");
+  },
+
+  cleanSingleLine(str) {
+    return String(str || "").replace(/[\u0000-\u001F\u007F]/g, "").replace(/\s+/g, " ").trim();
+  },
+
+  hasAngleBrackets(str) {
+    return /[<>]/.test(String(str || ""));
+  },
+
+  hasFormulaPrefix(str) {
+    return /^[=@+\-]/.test(String(str || "").trim());
+  },
+
+  isRepeatedDummy(str) {
+    const letters = String(str || "").replace(/\s+/g, "").toLowerCase();
+    return letters.length >= 4 && /^(.)\1+$/.test(letters);
+  },
+
+  showFieldError(inputEl, message) {
+    if (!inputEl) return;
+    inputEl.classList.add("input-invalid");
+    const anchor = inputEl.closest(".row-gap") && inputEl.closest(".row-gap").querySelector("button")
+      ? inputEl.closest(".row-gap")
+      : inputEl;
+    const errId = `${inputEl.id || "field"}_errMsg`;
+    let errEl = anchor.parentElement ? anchor.parentElement.querySelector(`#${errId}`) : null;
+    if (!errEl) {
+      errEl = document.createElement("div");
+      errEl.id = errId;
+      errEl.className = "field-error-msg";
+      anchor.insertAdjacentElement("afterend", errEl);
+    }
+    errEl.textContent = message;
+  },
+
+  clearFieldError(inputEl) {
+    if (!inputEl) return;
+    inputEl.classList.remove("input-invalid");
+    const container = inputEl.closest(".form-group") || inputEl.parentElement;
+    if (!container) return;
+    const errId = `${inputEl.id || "field"}_errMsg`;
+    const errEl = container.querySelector(`#${errId}`);
+    if (errEl) errEl.remove();
+  },
+
+  clearFormErrors(containerEl) {
+    if (!containerEl) return;
+    containerEl.querySelectorAll(".input-invalid").forEach(el => el.classList.remove("input-invalid"));
+    containerEl.querySelectorAll(".field-error-msg").forEach(el => el.remove());
+  },
+
+  validateTextField(val, opts = {}) {
+    const {
+      label = "Field",
+      required = false,
+      minLen = 0,
+      maxLen = 120,
+      pattern = null,
+      patternMsg = "",
+      rejectFormula = true,
+      rejectDummy = false,
+      rejectValues = []
+    } = opts;
+    const clean = this.cleanSingleLine(val);
+    if (!clean) {
+      return required ? { ok: false, error: `${label} is required.` } : { ok: true, value: "" };
+    }
+    if (this.hasAngleBrackets(clean)) {
+      return { ok: false, error: `${label} cannot contain < or > characters.` };
+    }
+    if (rejectFormula && this.hasFormulaPrefix(clean)) {
+      return { ok: false, error: `${label} cannot start with =, @, +, or -.` };
+    }
+    if (minLen && clean.length < minLen) {
+      return { ok: false, error: `${label} must be at least ${minLen} characters.` };
+    }
+    if (maxLen && clean.length > maxLen) {
+      return { ok: false, error: `${label} must be under ${maxLen} characters.` };
+    }
+    if (rejectDummy && this.isRepeatedDummy(clean)) {
+      return { ok: false, error: `Enter a valid ${label.toLowerCase()}.` };
+    }
+    if (rejectValues.length && rejectValues.includes(clean.toLowerCase())) {
+      return { ok: false, error: `"${clean}" is not a valid ${label.toLowerCase()}.` };
+    }
+    if (pattern && !pattern.test(clean)) {
+      return { ok: false, error: patternMsg || `${label} contains invalid characters.` };
+    }
+    return { ok: true, value: clean };
+  },
+
+  validatePhone(raw, { required = false, label = "Phone number" } = {}) {
+    const trimmed = String(raw || "").trim();
+    if (!trimmed) {
+      return required ? { ok: false, error: `${label} is required.` } : { ok: true, value: "" };
+    }
+    if (this.hasAngleBrackets(trimmed) || /^[=@]/.test(trimmed)) {
+      return { ok: false, error: `Invalid characters in ${label.toLowerCase()}.` };
+    }
+    if (/[,/;|\n]/.test(trimmed)) {
+      return { ok: false, error: `Enter only one ${label.toLowerCase()} per field.` };
+    }
+    if (!/^[0-9+\-\s()]+$/.test(trimmed)) {
+      return { ok: false, error: `${label} can only contain digits, spaces, +, or -.` };
+    }
+
+    let digits = trimmed.replace(/\D/g, "");
+    if (digits.length === 12 && digits.startsWith("91")) {
+      digits = digits.slice(2);
+    } else if (digits.length === 11 && digits.startsWith("0") && /^[6-9]/.test(digits.slice(1))) {
+      // Allow 0-prefixed mobile only if not STD; normalize to 10 digits
+      digits = digits.slice(1);
+    }
+
+    const dummySet = new Set([
+      "0000000000", "1111111111", "2222222222", "3333333333", "4444444444",
+      "5555555555", "6666666666", "7777777777", "8888888888", "9999999999",
+      "1234567890", "0123456789", "9876543210", "00000000000"
+    ]);
+    if (dummySet.has(digits) || /^(\d)\1{9,10}$/.test(digits)) {
+      return { ok: false, error: `Enter a real ${label.toLowerCase()}.` };
+    }
+
+    const isMobile = /^[6-9]\d{9}$/.test(digits);
+    const isLandline = /^0[1-9]\d{8,9}$/.test(digits);
+    if (!isMobile && !isLandline) {
+      return { ok: false, error: `Enter a valid 10-digit mobile or STD landline (e.g. 0471-2332120).` };
+    }
+    return { ok: true, value: trimmed.replace(/\s+/g, " ") };
+  },
+
+  validatePin(raw, country = "India") {
+    const clean = this.cleanSingleLine(raw);
+    if (!clean) return { ok: true, value: "" };
+    const isIndia = !country || country.trim().toLowerCase() === "india";
+    if (isIndia) {
+      if (!/^[1-9]\d{5}$/.test(clean)) {
+        return { ok: false, error: "Indian PIN code must be 6 digits (cannot start with 0)." };
+      }
+      return { ok: true, value: clean };
+    }
+    if (!/^[A-Za-z0-9 -]{4,10}$/.test(clean)) {
+      return { ok: false, error: "Postal code must be 4–10 letters/digits." };
+    }
+    return { ok: true, value: clean };
+  },
+
+  validateCoords(raw, state = "Kerala") {
+    const trimmed = String(raw || "").trim();
+    if (!trimmed) return { ok: true, value: "" };
+    const parsed = this.parseCoordsFromText(trimmed);
+    if (parsed && parsed.isShortLink) {
+      return { ok: false, error: "Short Maps link detected — open it in Google Maps and paste the coordinates (lat, lng)." };
+    }
+    if (!parsed || !parsed.formatted) {
+      return { ok: false, error: "Enter valid GPS coordinates (e.g. 8.501200, 76.948500) or a Google Maps link." };
+    }
+    const isKerala = !state || state.trim().toLowerCase() === "kerala";
+    if (isKerala && (parsed.lat < 8.0 || parsed.lat > 12.9 || parsed.lng < 74.8 || parsed.lng > 77.5)) {
+      return { ok: false, error: "Coordinates are outside Kerala (Lat 8.0–12.9, Lng 74.8–77.5). Change State if outside Kerala." };
+    }
+    return { ok: true, value: parsed.formatted };
+  },
+
+  validateContactFields(containerEl, fieldChecks) {
+    this.clearFormErrors(containerEl);
+    let firstInvalidEl = null;
+    const values = {};
+
+    for (const check of fieldChecks) {
+      const el = document.getElementById(check.id);
+      if (!el || check.skip) {
+        values[check.key] = "";
+        continue;
+      }
+      const res = check.fn(el.value);
+      if (!res.ok) {
+        this.showFieldError(el, res.error);
+        if (!firstInvalidEl) firstInvalidEl = el;
+      } else {
+        values[check.key] = res.value;
+      }
+    }
+
+    if (firstInvalidEl) {
+      firstInvalidEl.focus();
+      firstInvalidEl.scrollIntoView({ behavior: "smooth", block: "center" });
+      showToast("Please fix the highlighted field(s).");
+      return { ok: false, values };
+    }
+    return { ok: true, values };
   },
 
   // =========================================================
@@ -683,10 +893,10 @@ const AddressModule = {
         return `
           <div class="row-between mt-6" style="padding:5px 6px; background:#fff; border:1px solid #fde68a; border-radius:6px;">
             <div style="min-width:0; flex:1;">
-              <div class="small" style="font-weight:700; color:#0f172a; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${m.School} <span class="badge offline" style="font-size:0.65rem;">${cat}</span></div>
-              ${sub ? `<div class="small muted" style="font-size:0.7rem;">${sub}</div>` : ""}
+              <div class="small" style="font-weight:700; color:#0f172a; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${this.escapeHTML(m.School)} <span class="badge offline" style="font-size:0.65rem;">${this.escapeHTML(cat)}</span></div>
+              ${sub ? `<div class="small muted" style="font-size:0.7rem;">${this.escapeHTML(sub)}</div>` : ""}
             </div>
-            <button type="button" class="btn-mini accent" data-dup-edit="${m.Code}" data-dup-input="${inputId}">Yes, Edit →</button>
+            <button type="button" class="btn-mini accent" data-dup-edit="${this.escapeHTML(m.Code)}" data-dup-input="${this.escapeHTML(inputId)}">Yes, Edit →</button>
           </div>
         `;
       }).join("")}
@@ -707,7 +917,7 @@ const AddressModule = {
   // DIRECTORY SEARCH, FILTERS & CATEGORY-STYLED CARDS
   // =========================================================
   getFilteredAddresses() {
-    const rawQuery = document.getElementById("addrSearchInput").value.trim().toLowerCase();
+    const rawQuery = this.cleanSingleLine(document.getElementById("addrSearchInput").value).slice(0, 100).toLowerCase();
     const phoneticQuery = this.normalizePhonetic(rawQuery);
     const list = AppStore.addresses || [];
 
@@ -715,7 +925,10 @@ const AddressModule = {
       if (this.selectedDistrict !== "ALL" && String(a.District || "").trim() !== this.selectedDistrict) {
         return false;
       }
-      if (this.selectedCategory !== "ALL" && this.getCategory(a) !== this.selectedCategory) {
+      if (this.selectedCategory === "Schools") {
+        const cat = this.getCategory(a);
+        if (cat !== "Government" && cat !== "Aided") return false;
+      } else if (this.selectedCategory !== "ALL" && this.getCategory(a) !== this.selectedCategory) {
         return false;
       }
       if (!rawQuery) return true;
@@ -735,11 +948,14 @@ const AddressModule = {
   renderDistrictFilters() {
     const sel = document.getElementById("addrDistrictSelect");
     if (!sel) return;
-    const districts = [...new Set((AppStore.addresses || []).map(a => String(a.District || "").trim()).filter(Boolean))]
-      .sort((a, b) => a.localeCompare(b));
+    const districts = [...new Set(
+      (AppStore.addresses || [])
+        .map(a => String(a.District || "").trim())
+        .filter(d => d && !this.EXCLUDED_DISTRICTS.includes(d.toLowerCase()))
+    )].sort((a, b) => a.localeCompare(b));
 
     sel.innerHTML = `<option value="ALL">District</option>` +
-      districts.map(d => `<option value="${d}">${d}</option>`).join("");
+      districts.map(d => `<option value="${this.escapeHTML(d)}">${this.escapeHTML(d)}</option>`).join("");
 
     if (this.selectedDistrict !== "ALL" && districts.includes(this.selectedDistrict)) {
       sel.value = this.selectedDistrict;
@@ -757,17 +973,23 @@ const AddressModule = {
 
   renderDirectory() {
     const filtered = this.getFilteredAddresses();
-    const limit = 100;
+    const limit = this.dirVisibleLimit || 100;
     const shown = filtered.slice(0, limit);
+    const hasMore = filtered.length > shown.length;
 
-    document.getElementById("addrResultCountLabel").textContent =
-      filtered.length > limit
-        ? `All (${limit}/${filtered.length})`
-        : `All (${filtered.length})`;
+    document.getElementById("addrResultCountLabel").textContent = hasMore
+      ? `All (${shown.length}/${filtered.length})`
+      : `All (${filtered.length})`;
+
+    const showAllTopBtn = document.getElementById("btnDirShowAllTop");
+    if (showAllTopBtn) {
+      showAllTopBtn.classList.toggle("hidden", !hasMore);
+      if (hasMore) showAllTopBtn.textContent = `Show All (${filtered.length})`;
+    }
 
     const masterDirChk = document.getElementById("chkSelectAllDir");
     if (masterDirChk) {
-      masterDirChk.checked = shown.length > 0 && shown.every(a => this.selectedDirCodes.has(String(a.Code)));
+      masterDirChk.checked = filtered.length > 0 && filtered.every(a => this.selectedDirCodes.has(String(a.Code)));
     }
     this.updateBadges();
 
@@ -782,12 +1004,13 @@ const AddressModule = {
       return;
     }
 
-    wrap.innerHTML = shown.map(a => {
-      const codeStr = String(a.Code);
+    const cardsHTML = shown.map(a => {
+      const codeStr = String(a.Code || "");
+      const safeCode = this.escapeHTML(codeStr);
       const isChecked = this.selectedDirCodes.has(codeStr);
       const profile = this.getContactProfile(a);
       const showCodeBadge = profile.hasCode && a.Code && !codeStr.startsWith("CUSTOM-") && !codeStr.startsWith("CNT-");
-      const catBadge = `<span class="badge ${profile.badgeClass}">${profile.label}</span>`;
+      const catBadge = `<span class="badge ${profile.badgeClass}">${this.escapeHTML(profile.label)}</span>`;
       const savedCoords = this.getContactCoords(a);
       const pinBadge = savedCoords
         ? `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(savedCoords)}" target="_blank" rel="noopener" class="badge online" style="text-decoration:none;" onclick="event.stopPropagation()">🗺️ View on Map</a>`
@@ -805,36 +1028,37 @@ const AddressModule = {
       const slots = this.getContactPhoneSlots(a);
       const contactLinesHTML = slots.map(slot => {
         if (slot.phone) {
-          const namePart = slot.personName ? ` (${slot.personName})` : "";
-          return `<div class="contact-line-row"><span><strong>${slot.role}:</strong> ${slot.phone}${namePart}</span><a href="tel:${slot.phone}" class="btn-call-pill">📞 Call</a></div>`;
+          const namePart = slot.personName ? ` (${this.escapeHTML(slot.personName)})` : "";
+          const telSafe = this.sanitizeTel(slot.phone);
+          return `<div class="contact-line-row"><span><strong>${this.escapeHTML(slot.role)}:</strong> ${this.escapeHTML(slot.phone)}${namePart}</span><a href="tel:${telSafe}" class="btn-call-pill">📞 Call</a></div>`;
         }
         if (slot.alwaysShow) {
-          return `<div class="contact-line-row"><span class="muted"><strong>${slot.role}:</strong> Not added</span><button type="button" class="btn-add-phone-pill" data-edit-addr="${a.Code}">+ Add</button></div>`;
+          return `<div class="contact-line-row"><span class="muted"><strong>${this.escapeHTML(slot.role)}:</strong> Not added</span><button type="button" class="btn-add-phone-pill" data-edit-addr="${safeCode}">+ Add</button></div>`;
         }
         return "";
       }).join("");
 
       const printControlHTML = queuedCount > 0
         ? `<div class="print-stepper-pill">
-             <button type="button" data-dec-print="${a.Code}" title="Remove 1 copy">−</button>
+             <button type="button" data-dec-print="${safeCode}" title="Remove 1 copy">−</button>
              <span>🖨️ ${queuedCount}</span>
-             <button type="button" data-queue-addr="${a.Code}" title="Add 1 copy">+</button>
+             <button type="button" data-queue-addr="${safeCode}" title="Add 1 copy">+</button>
            </div>`
-        : `<button type="button" class="btn-mini accent" data-queue-addr="${a.Code}">+ Print</button>`;
+        : `<button type="button" class="btn-mini accent" data-queue-addr="${safeCode}">+ Print</button>`;
 
       return `
         <div class="history-item ${profile.cardClass} ${isChecked ? "checked" : ""}">
           <label class="row-gap" style="margin:0; cursor:pointer; width:100%; flex-wrap:wrap;">
-            <input type="checkbox" data-dirchk="${codeStr}" ${isChecked ? "checked" : ""} style="width:16px; height:16px; flex-shrink:0;" />
-            ${showCodeBadge ? `<span class="badge primary">${a.Code}</span>` : ""}
+            <input type="checkbox" data-dirchk="${safeCode}" ${isChecked ? "checked" : ""} style="width:16px; height:16px; flex-shrink:0;" />
+            ${showCodeBadge ? `<span class="badge primary">${safeCode}</span>` : ""}
             ${catBadge}
             ${pinBadge}
-            <strong style="line-height:1.35;">${a.School}</strong>
+            <strong style="line-height:1.35;">${this.escapeHTML(a.School)}</strong>
           </label>
 
-          ${profile.hasDesignation && a.Designation ? `<div class="small muted mt-6">Designation: <strong>${a.Designation}</strong></div>` : ""}
+          ${profile.hasDesignation && a.Designation ? `<div class="small muted mt-6">Designation: <strong>${this.escapeHTML(a.Designation)}</strong></div>` : ""}
           <div class="small muted mt-6">
-            ${addrSummary || "No street line entered"}
+            ${addrSummary ? this.escapeHTML(addrSummary) : "No street line entered"}
           </div>
 
           <div class="contact-strip">
@@ -842,15 +1066,29 @@ const AddressModule = {
           </div>
 
           <div class="card-action-grid-4">
-            <button type="button" class="btn-mini" data-edit-addr="${a.Code}">✎ Details</button>
-            <button type="button" class="btn-mini" data-large-single="${a.Code}">👁️ Enlarge</button>
-            <button type="button" class="btn-mini ${inCalls ? "active-filter" : ""}" data-toggle-callq="${a.Code}">
+            <button type="button" class="btn-mini" data-edit-addr="${safeCode}">✎ Details</button>
+            <button type="button" class="btn-mini" data-large-single="${safeCode}">👁️ Enlarge</button>
+            <button type="button" class="btn-mini ${inCalls ? "active-filter" : ""}" data-toggle-callq="${safeCode}">
               ${inCalls ? "✓ Listed" : "+ Call List"}
             </button>
             ${printControlHTML}
           </div>
         </div>`;
     }).join("");
+
+    const remaining = filtered.length - shown.length;
+    const nextChunk = Math.min(100, remaining);
+    const loadMoreFooterHTML = hasMore
+      ? `<div class="dir-load-more-bar">
+           <div class="small muted">Showing <strong>${shown.length}</strong> of <strong>${filtered.length}</strong> contacts</div>
+           <div class="row-gap" style="justify-content:center; margin-top:8px;">
+             <button type="button" class="btn btn-primary btn-sm" data-dir-load-more="100">Load Next ${nextChunk}</button>
+             <button type="button" class="btn btn-secondary btn-sm" data-dir-show-all="1">Show All (${filtered.length})</button>
+           </div>
+         </div>`
+      : "";
+
+    wrap.innerHTML = cardsHTML + loadMoreFooterHTML;
   },
 
   // =========================================================
@@ -1020,6 +1258,7 @@ const AddressModule = {
       document.getElementById("editAddrFooterBtns").classList.add("hidden");
     }
 
+    this.clearFormErrors(document.getElementById("editAddrFieldsWrap"));
     document.getElementById("addrDiffConfirmBox").classList.add("hidden");
     document.getElementById("editAddressModal").classList.remove("hidden");
   },
@@ -1052,38 +1291,96 @@ const AddressModule = {
     const isPersonal = cat === "Personal";
     const isGenericOffice = !isSchool && !isRegional && !isCamp && !isPersonal;
 
+    const stateVal = this.cleanSingleLine(document.getElementById("edState").value) || "Kerala";
+    const countryVal = this.cleanSingleLine(document.getElementById("edCountry").value) || "India";
+
+    const vRes = this.validateContactFields(document.getElementById("editAddrFieldsWrap"), [
+      {
+        id: "edSchool", key: "School", skip: profile.lockName,
+        fn: v => this.validateTextField(v, {
+          label: profile.nameLabel.replace(" (Locked)", ""), required: true, minLen: 2, maxLen: 120,
+          pattern: /^[A-Za-z0-9\s.,&()/'\-]+$/, patternMsg: "Use only letters, numbers, spaces, and standard punctuation.", rejectDummy: true
+        })
+      },
+      {
+        id: "edHeadDesig", key: "Designation", skip: !profile.hasDesignation,
+        fn: v => this.validateTextField(v, {
+          label: "Designation", maxLen: 80,
+          pattern: /^[A-Za-z\s.,/&()\-]+$/, patternMsg: "Use only letters, spaces, and . , / & ( ) -"
+        })
+      },
+      { id: "edLine1", key: "Address_Line_1", fn: v => this.validateTextField(v, { label: "Address Line 1", maxLen: 120 }) },
+      { id: "edLine2", key: "Address_Line_2", fn: v => this.validateTextField(v, { label: "Address Line 2", maxLen: 120 }) },
+      {
+        id: "edDistrict", key: "District",
+        fn: v => this.validateTextField(v, {
+          label: "District / City", maxLen: 60,
+          pattern: /^[A-Za-z\s.\-]+$/, patternMsg: "District / City must contain letters only.",
+          rejectValues: this.EXCLUDED_DISTRICTS
+        })
+      },
+      {
+        id: "edState", key: "State",
+        fn: v => this.validateTextField(v, { label: "State", maxLen: 50, pattern: /^[A-Za-z\s]+$/, patternMsg: "State must contain letters only." })
+      },
+      {
+        id: "edCountry", key: "Country",
+        fn: v => this.validateTextField(v, { label: "Country", maxLen: 50, pattern: /^[A-Za-z\s]+$/, patternMsg: "Country must contain letters only." })
+      },
+      { id: "edPin", key: "PIN", fn: v => this.validatePin(v, countryVal) },
+      {
+        id: "edOfficePhone", key: "Office_Phone", skip: isPersonal,
+        fn: v => this.validatePhone(v, { label: isSchool ? "School Phone" : isCamp ? "Camp Phone" : "Office Phone" })
+      },
+      {
+        id: "edPrinName", key: "Principal_Name", skip: !(isSchool || isRegional || isCamp),
+        fn: v => this.validateTextField(v, {
+          label: isRegional ? "AD Name" : isCamp ? "Camp Officer Name" : "Principal Name",
+          minLen: 2, maxLen: 80, pattern: /^[A-Za-z\s.\-]+$/, patternMsg: "Name must contain letters, spaces, dots, or hyphens only.", rejectDummy: true
+        })
+      },
+      {
+        id: "edPrinPhone", key: "Principal_Phone", skip: isGenericOffice,
+        fn: v => this.validatePhone(v, { label: isRegional ? "AD Phone" : isCamp ? "Camp Officer Phone" : isPersonal ? "Phone 1" : "Principal Phone" })
+      },
+      {
+        id: "edClerkName", key: "Clerk_Name", skip: !isSchool,
+        fn: v => this.validateTextField(v, {
+          label: "Clerk Name", minLen: 2, maxLen: 80,
+          pattern: /^[A-Za-z\s.\-]+$/, patternMsg: "Name must contain letters, spaces, dots, or hyphens only.", rejectDummy: true
+        })
+      },
+      {
+        id: "edClerkPhone", key: "Clerk_Phone", skip: isRegional,
+        fn: v => this.validatePhone(v, { label: isSchool ? "Clerk Phone" : isPersonal ? "Phone 2" : "Alt Phone" })
+      },
+      { id: "edCoords", key: "Location_Coords", fn: v => this.validateCoords(v, stateVal) }
+    ]);
+
+    if (!vRes.ok) return;
+
     const edCoordsInp = document.getElementById("edCoords");
-    const rawCoords = edCoordsInp ? edCoordsInp.value.trim() : "";
-    let normalizedCoords = "";
-    if (rawCoords) {
-      const parsed = this.parseCoordsFromText(rawCoords);
-      if (!parsed || !parsed.formatted) {
-        showToast("Enter valid Gate GPS coordinates (e.g. 8.501200, 76.948500) or paste a Google Maps link.");
-        if (edCoordsInp) edCoordsInp.focus();
-        return;
-      }
-      normalizedCoords = parsed.formatted;
-      edCoordsInp.value = normalizedCoords;
-    }
+    const normalizedCoords = vRes.values.Location_Coords || "";
+    if (edCoordsInp && normalizedCoords) edCoordsInp.value = normalizedCoords;
 
     const origCoords = this.getContactCoords(orig);
 
     const updated = {
       ...orig,
       Category: cat,
-      School: profile.lockName ? orig.School : document.getElementById("edSchool").value.trim(),
-      Designation: profile.hasDesignation ? document.getElementById("edHeadDesig").value.trim() : "",
-      Address_Line_1: document.getElementById("edLine1").value.trim(),
-      Address_Line_2: document.getElementById("edLine2").value.trim(),
-      District: document.getElementById("edDistrict").value.trim(),
-      PIN: document.getElementById("edPin").value.trim(),
-      State: document.getElementById("edState").value.trim(),
-      Country: document.getElementById("edCountry").value.trim(),
-      Office_Phone: isPersonal ? "" : document.getElementById("edOfficePhone").value.trim(),
-      Principal_Name: (isSchool || isRegional || isCamp) ? document.getElementById("edPrinName").value.trim() : "",
-      Principal_Phone: isGenericOffice ? "" : document.getElementById("edPrinPhone").value.trim(),
-      Clerk_Name: isSchool ? document.getElementById("edClerkName").value.trim() : "",
-      Clerk_Phone: isRegional ? "" : document.getElementById("edClerkPhone").value.trim(),
+      School: profile.lockName ? orig.School : vRes.values.School,
+      Designation: profile.hasDesignation ? vRes.values.Designation : "",
+      Address_Line_1: vRes.values.Address_Line_1,
+      Address_Line_2: vRes.values.Address_Line_2,
+      District: vRes.values.District,
+      PIN: vRes.values.PIN,
+      State: vRes.values.State || "Kerala",
+      Country: vRes.values.Country || "India",
+      Office_Phone: isPersonal ? "" : vRes.values.Office_Phone,
+      Principal_Name: (isSchool || isRegional || isCamp) ? vRes.values.Principal_Name : "",
+      Principal_Phone: isGenericOffice ? "" : vRes.values.Principal_Phone,
+      Clerk_Name: isSchool ? vRes.values.Clerk_Name : "",
+      Clerk_Phone: isRegional ? "" : vRes.values.Clerk_Phone,
       Location_Coords: normalizedCoords,
       Updated_At: DateTimeHelper.nowLocalISO()
     };
@@ -1116,12 +1413,12 @@ const AddressModule = {
     const diffs = [];
     Object.keys(fieldLabels).forEach(k => {
       if (String(origCompare[k] || "") !== String(updated[k] || "")) {
-        diffs.push(`<div><strong>${fieldLabels[k]}:</strong> "${origCompare[k] || "empty"}" → <strong>"${updated[k] || "empty"}"</strong></div>`);
+        diffs.push(`<div><strong>${this.escapeHTML(fieldLabels[k])}:</strong> "${this.escapeHTML(origCompare[k] || "empty")}" → <strong>"${this.escapeHTML(updated[k] || "empty")}"</strong></div>`);
       }
     });
 
     if (origCoords !== normalizedCoords) {
-      diffs.push(`<div><strong>Gate GPS Coordinates:</strong> "${origCoords || "none"}" → <strong>"${normalizedCoords || "cleared"}"</strong></div>`);
+      diffs.push(`<div><strong>Location Coordinates:</strong> "${this.escapeHTML(origCoords || "none")}" → <strong>"${this.escapeHTML(normalizedCoords || "cleared")}"</strong></div>`);
     }
 
     if (!diffs.length) {
@@ -1186,23 +1483,49 @@ const AddressModule = {
       btn.addEventListener("click", () => this.switchSubView(btn.dataset.asub));
     });
 
-    document.getElementById("addrSearchInput").addEventListener("input", () => this.renderDirectory());
+    // Auto-clear inline validation errors as user edits
+    document.addEventListener("input", (e) => {
+      if (e.target && e.target.classList && e.target.classList.contains("input-invalid")) {
+        this.clearFieldError(e.target);
+      }
+    });
+    document.addEventListener("change", (e) => {
+      if (e.target && e.target.classList && e.target.classList.contains("input-invalid")) {
+        this.clearFieldError(e.target);
+      }
+    });
+
+    document.getElementById("addrSearchInput").addEventListener("input", () => {
+      this.dirVisibleLimit = 100;
+      this.renderDirectory();
+    });
     document.getElementById("addrDistrictSelect").addEventListener("change", (e) => {
       this.selectedDistrict = e.target.value;
+      this.dirVisibleLimit = 100;
       this.renderDirectory();
     });
     document.getElementById("addrCategorySelect").addEventListener("change", (e) => {
       this.selectedCategory = e.target.value;
+      this.dirVisibleLimit = 100;
       this.renderDirectory();
     });
     document.getElementById("btnClearAddrSearch").addEventListener("click", () => {
       document.getElementById("addrSearchInput").value = "";
       this.selectedDistrict = "ALL";
       this.selectedCategory = "ALL";
+      this.dirVisibleLimit = 100;
       document.getElementById("addrDistrictSelect").value = "ALL";
       document.getElementById("addrCategorySelect").value = "ALL";
       this.renderDirectory();
     });
+
+    const btnShowAllTop = document.getElementById("btnDirShowAllTop");
+    if (btnShowAllTop) {
+      btnShowAllTop.addEventListener("click", () => {
+        this.dirVisibleLimit = this.getFilteredAddresses().length || 100;
+        this.renderDirectory();
+      });
+    }
 
     document.getElementById("addressDirectoryList").addEventListener("change", (e) => {
       if (e.target.dataset.dirchk) {
@@ -1213,9 +1536,9 @@ const AddressModule = {
     });
 
     document.getElementById("chkSelectAllDir").addEventListener("change", (e) => {
-      const shown = this.getFilteredAddresses().slice(0, 100);
+      const filtered = this.getFilteredAddresses();
       if (e.target.checked) {
-        shown.forEach(a => this.selectedDirCodes.add(String(a.Code)));
+        filtered.forEach(a => this.selectedDirCodes.add(String(a.Code)));
       } else {
         this.selectedDirCodes.clear();
       }
@@ -1331,6 +1654,16 @@ const AddressModule = {
     }
 
     document.getElementById("view-address").addEventListener("click", (e) => {
+      if (e.target.dataset.dirLoadMore) {
+        this.dirVisibleLimit = (this.dirVisibleLimit || 100) + parseInt(e.target.dataset.dirLoadMore, 10);
+        this.renderDirectory();
+        return;
+      }
+      if (e.target.dataset.dirShowAll) {
+        this.dirVisibleLimit = this.getFilteredAddresses().length || 100;
+        this.renderDirectory();
+        return;
+      }
       if (e.target.dataset.queueAddr) {
         const found = AppStore.addresses.find(a => String(a.Code) === String(e.target.dataset.queueAddr));
         if (found) {
@@ -1409,6 +1742,7 @@ const AddressModule = {
 
     document.getElementById("btnAddCustomToBatch").addEventListener("click", () => {
       document.getElementById("chkAlsoSaveToDir").checked = false;
+      this.clearFormErrors(document.getElementById("batchNewAddrModal"));
       this.clearDuplicateSuggestion("bAddrName");
       document.getElementById("batchNewAddrModal").classList.remove("hidden");
     });
@@ -1428,26 +1762,61 @@ const AddressModule = {
       });
     });
     document.getElementById("btnConfirmAddToBatch").addEventListener("click", async () => {
-      const name = document.getElementById("bAddrName").value.trim();
-      if (!name) {
-        showToast("Enter a name first.");
-        return;
-      }
       const isOffice = document.querySelector("#batchAddrTypeGroup .selected").dataset.bctype === "Office";
-      const desig = isOffice ? document.getElementById("bAddrDesig").value.trim() : "";
-      const phoneVal = document.getElementById("bAddrPhone").value.trim();
+      const countryVal = this.cleanSingleLine(document.getElementById("bAddrCountry").value) || "India";
+
+      const vRes = this.validateContactFields(document.getElementById("batchNewAddrModal"), [
+        {
+          id: "bAddrName", key: "School",
+          fn: v => this.validateTextField(v, {
+            label: isOffice ? "Office / Institution Name" : "Full Name", required: true, minLen: 2, maxLen: 120,
+            pattern: /^[A-Za-z0-9\s.,&()/'\-]+$/, patternMsg: "Use only letters, numbers, spaces, and standard punctuation.", rejectDummy: true
+          })
+        },
+        {
+          id: "bAddrDesig", key: "Designation", skip: !isOffice,
+          fn: v => this.validateTextField(v, {
+            label: "Designation", maxLen: 80,
+            pattern: /^[A-Za-z\s.,/&()\-]+$/, patternMsg: "Use only letters, spaces, and . , / & ( ) -"
+          })
+        },
+        { id: "bAddrLine1", key: "Address_Line_1", fn: v => this.validateTextField(v, { label: "Address Line 1", maxLen: 120 }) },
+        { id: "bAddrLine2", key: "Address_Line_2", fn: v => this.validateTextField(v, { label: "Address Line 2", maxLen: 120 }) },
+        {
+          id: "bAddrDistrict", key: "District",
+          fn: v => this.validateTextField(v, {
+            label: "District / City", maxLen: 60,
+            pattern: /^[A-Za-z\s.\-]+$/, patternMsg: "District / City must contain letters only.",
+            rejectValues: this.EXCLUDED_DISTRICTS
+          })
+        },
+        {
+          id: "bAddrState", key: "State",
+          fn: v => this.validateTextField(v, { label: "State", maxLen: 50, pattern: /^[A-Za-z\s]+$/, patternMsg: "State must contain letters only." })
+        },
+        {
+          id: "bAddrCountry", key: "Country",
+          fn: v => this.validateTextField(v, { label: "Country", maxLen: 50, pattern: /^[A-Za-z\s]+$/, patternMsg: "Country must contain letters only." })
+        },
+        { id: "bAddrPin", key: "PIN", fn: v => this.validatePin(v, countryVal) },
+        { id: "bAddrPhone", key: "Phone", fn: v => this.validatePhone(v, { label: "Phone Number" }) }
+      ]);
+      if (!vRes.ok) return;
+
+      const desig = isOffice ? vRes.values.Designation : "";
+      const phoneVal = vRes.values.Phone;
       const newObj = {
         District_Sl: "",
         Code: (isOffice ? "OFF-" : "PER-") + Date.now().toString().slice(-5),
         Category: isOffice ? "Offices" : "Personal",
-        School: name,
+        School: vRes.values.School,
         Designation: desig,
-        Address_Line_1: document.getElementById("bAddrLine1").value.trim(),
-        Address_Line_2: document.getElementById("bAddrLine2").value.trim(),
-        District: document.getElementById("bAddrDistrict").value.trim(),
-        State: document.getElementById("bAddrState").value.trim() || "Kerala",
-        PIN: document.getElementById("bAddrPin").value.trim(),
-        Country: document.getElementById("bAddrCountry").value.trim() || "India",
+        Address_Line_1: vRes.values.Address_Line_1,
+        Address_Line_2: vRes.values.Address_Line_2,
+        District: vRes.values.District,
+        State: vRes.values.State || "Kerala",
+        PIN: vRes.values.PIN,
+        Country: vRes.values.Country || "India",
         Office_Phone: isOffice ? phoneVal : "",
         Principal_Name: "",
         Principal_Phone: isOffice ? "" : phoneVal,
@@ -1498,6 +1867,10 @@ const AddressModule = {
       document.getElementById("callEventInfoPanel").classList.add("hidden");
     });
     document.getElementById("callEventInfoInput").addEventListener("input", (e) => {
+      if (e.target.value.length > 500) {
+        e.target.value = e.target.value.slice(0, 500);
+        showToast("Event info capped at 500 characters.");
+      }
       const activeList = this.getActiveCallList();
       if (activeList) {
         activeList.eventInfo = e.target.value;
@@ -1655,9 +2028,11 @@ const AddressModule = {
       const activeBatch = this.getActivePrintBatch();
       if (!activeBatch) return;
       if (e.target.dataset.qdesig) {
+        const cleanVal = String(e.target.value || "").replace(/[<>]/g, "").slice(0, 80);
+        if (cleanVal !== e.target.value) e.target.value = cleanVal;
         const item = activeBatch.items.find(q => q._qKey === e.target.dataset.qdesig);
         if (item) {
-          item.Recipient_Designation = e.target.value;
+          item.Recipient_Designation = cleanVal;
           this.savePrintBatchesState();
         }
       }
@@ -1680,7 +2055,18 @@ const AddressModule = {
         showToast("Check at least 1 item in the batch.");
         return;
       }
-      const val = document.getElementById("bulkDesigInput").value.trim();
+      const bulkEl = document.getElementById("bulkDesigInput");
+      const desigCheck = this.validateTextField(bulkEl.value, {
+        label: "Designation", maxLen: 80,
+        pattern: /^[A-Za-z\s.,/&()\-]+$/, patternMsg: "Use only letters, spaces, and . , / & ( ) -"
+      });
+      if (!desigCheck.ok) {
+        this.showFieldError(bulkEl, desigCheck.error);
+        bulkEl.focus();
+        return;
+      }
+      this.clearFieldError(bulkEl);
+      const val = desigCheck.value;
       const pTypeVal = document.getElementById("bulkPostageTypeSelect").value;
 
       activeBatch.items.forEach(q => {
@@ -1742,43 +2128,82 @@ const AddressModule = {
     }
 
     document.getElementById("btnSaveOfficePerm").addEventListener("click", async () => {
-      const name = document.getElementById("newOffName").value.trim();
-      if (!name) {
-        showToast("Enter Office / Institution Name.");
-        return;
-      }
-      const offCat = offCatSel ? (offCatSel.value || "Offices") : "Offices";
+      const allowedOffCats = ["Offices", "Regional Office", "Treasury", "Exam Camp"];
+      const offCat = offCatSel && allowedOffCats.includes(offCatSel.value) ? offCatSel.value : "Offices";
       const profile = this.CONTACT_TYPES[offCat] || this.CONTACT_TYPES["Offices"];
-      const offCoordsInp = document.getElementById("newOffCoords");
-      const rawCoords = offCoordsInp ? offCoordsInp.value.trim() : "";
-      let parsedCoords = "";
-      if (rawCoords) {
-        const parsed = this.parseCoordsFromText(rawCoords);
-        if (!parsed || !parsed.formatted) {
-          showToast("Enter valid Gate GPS coordinates or leave blank.");
-          if (offCoordsInp) offCoordsInp.focus();
-          return;
-        }
-        parsedCoords = parsed.formatted;
-      }
-      const accVal = offCoordsInp && offCoordsInp.dataset.gpsAccuracy ? parseInt(offCoordsInp.dataset.gpsAccuracy, 10) : null;
       const isRegional = offCat === "Regional Office";
+      const stateVal = this.cleanSingleLine(document.getElementById("newOffState").value) || "Kerala";
+      const countryVal = this.cleanSingleLine(document.getElementById("newOffCountry").value) || "India";
+
+      const vRes = this.validateContactFields(document.getElementById("addOfficeFormCard"), [
+        {
+          id: "newOffName", key: "School",
+          fn: v => this.validateTextField(v, {
+            label: "Office / Institution Name", required: true, minLen: 2, maxLen: 120,
+            pattern: /^[A-Za-z0-9\s.,&()/'\-]+$/, patternMsg: "Use only letters, numbers, spaces, and standard punctuation.", rejectDummy: true
+          })
+        },
+        {
+          id: "newOffHeadDesig", key: "Designation",
+          fn: v => this.validateTextField(v, {
+            label: "Designation", maxLen: 80,
+            pattern: /^[A-Za-z\s.,/&()\-]+$/, patternMsg: "Use only letters, spaces, and . , / & ( ) -"
+          })
+        },
+        { id: "newOffLine1", key: "Address_Line_1", fn: v => this.validateTextField(v, { label: "Address Line 1", maxLen: 120 }) },
+        { id: "newOffLine2", key: "Address_Line_2", fn: v => this.validateTextField(v, { label: "Address Line 2", maxLen: 120 }) },
+        {
+          id: "newOffDistrict", key: "District",
+          fn: v => this.validateTextField(v, {
+            label: "District / City", maxLen: 60,
+            pattern: /^[A-Za-z\s.\-]+$/, patternMsg: "District / City must contain letters only.",
+            rejectValues: this.EXCLUDED_DISTRICTS
+          })
+        },
+        {
+          id: "newOffState", key: "State",
+          fn: v => this.validateTextField(v, { label: "State", maxLen: 50, pattern: /^[A-Za-z\s]+$/, patternMsg: "State must contain letters only." })
+        },
+        {
+          id: "newOffCountry", key: "Country",
+          fn: v => this.validateTextField(v, { label: "Country", maxLen: 50, pattern: /^[A-Za-z\s]+$/, patternMsg: "Country must contain letters only." })
+        },
+        { id: "newOffPin", key: "PIN", fn: v => this.validatePin(v, countryVal) },
+        { id: "newOffPhone", key: "Office_Phone", fn: v => this.validatePhone(v, { label: "Office Phone Number" }) },
+        {
+          id: "newOffAdName", key: "Principal_Name", skip: !isRegional,
+          fn: v => this.validateTextField(v, {
+            label: "AD Name", minLen: 2, maxLen: 80,
+            pattern: /^[A-Za-z\s.\-]+$/, patternMsg: "Name must contain letters, spaces, dots, or hyphens only.", rejectDummy: true
+          })
+        },
+        {
+          id: "newOffAdPhone", key: "Principal_Phone", skip: !isRegional,
+          fn: v => this.validatePhone(v, { label: "AD Phone" })
+        },
+        { id: "newOffCoords", key: "Location_Coords", fn: v => this.validateCoords(v, stateVal) }
+      ]);
+      if (!vRes.ok) return;
+
+      const offCoordsInp = document.getElementById("newOffCoords");
+      const parsedCoords = vRes.values.Location_Coords || "";
+      const accVal = offCoordsInp && offCoordsInp.dataset.gpsAccuracy ? parseInt(offCoordsInp.dataset.gpsAccuracy, 10) : null;
 
       const newObj = {
         District_Sl: "",
         Code: `${profile.codePrefix}-${Date.now().toString().slice(-5)}`,
         Category: offCat,
-        School: name,
-        Designation: document.getElementById("newOffHeadDesig").value.trim(),
-        Address_Line_1: document.getElementById("newOffLine1").value.trim(),
-        Address_Line_2: document.getElementById("newOffLine2").value.trim(),
-        District: document.getElementById("newOffDistrict").value.trim(),
-        State: document.getElementById("newOffState").value.trim() || "Kerala",
-        PIN: document.getElementById("newOffPin").value.trim(),
-        Country: document.getElementById("newOffCountry").value.trim() || "India",
-        Office_Phone: document.getElementById("newOffPhone").value.trim(),
-        Principal_Name: isRegional ? (document.getElementById("newOffAdName")?.value.trim() || "") : "",
-        Principal_Phone: isRegional ? (document.getElementById("newOffAdPhone")?.value.trim() || "") : "",
+        School: vRes.values.School,
+        Designation: vRes.values.Designation,
+        Address_Line_1: vRes.values.Address_Line_1,
+        Address_Line_2: vRes.values.Address_Line_2,
+        District: vRes.values.District,
+        State: vRes.values.State || "Kerala",
+        PIN: vRes.values.PIN,
+        Country: vRes.values.Country || "India",
+        Office_Phone: vRes.values.Office_Phone,
+        Principal_Name: isRegional ? vRes.values.Principal_Name : "",
+        Principal_Phone: isRegional ? vRes.values.Principal_Phone : "",
         Clerk_Name: "",
         Clerk_Phone: "",
         Location_Coords: parsedCoords,
@@ -1807,40 +2232,60 @@ const AddressModule = {
     });
 
     document.getElementById("btnSavePersonalPerm").addEventListener("click", async () => {
-      const name = document.getElementById("newPerName").value.trim();
-      if (!name) {
-        showToast("Enter Full Name.");
-        return;
-      }
+      const stateVal = this.cleanSingleLine(document.getElementById("newPerState").value) || "Kerala";
+      const countryVal = this.cleanSingleLine(document.getElementById("newPerCountry").value) || "India";
+
+      const vRes = this.validateContactFields(document.getElementById("addPersonalFormCard"), [
+        {
+          id: "newPerName", key: "School",
+          fn: v => this.validateTextField(v, {
+            label: "Full Name", required: true, minLen: 2, maxLen: 120,
+            pattern: /^[A-Za-z\s.\-']+$/, patternMsg: "Full Name must contain letters, spaces, dots, or hyphens only.", rejectDummy: true
+          })
+        },
+        { id: "newPerLine1", key: "Address_Line_1", fn: v => this.validateTextField(v, { label: "Address Line 1", maxLen: 120 }) },
+        { id: "newPerLine2", key: "Address_Line_2", fn: v => this.validateTextField(v, { label: "Address Line 2", maxLen: 120 }) },
+        {
+          id: "newPerDistrict", key: "District",
+          fn: v => this.validateTextField(v, {
+            label: "District / City", maxLen: 60,
+            pattern: /^[A-Za-z\s.\-]+$/, patternMsg: "District / City must contain letters only.",
+            rejectValues: this.EXCLUDED_DISTRICTS
+          })
+        },
+        {
+          id: "newPerState", key: "State",
+          fn: v => this.validateTextField(v, { label: "State", maxLen: 50, pattern: /^[A-Za-z\s]+$/, patternMsg: "State must contain letters only." })
+        },
+        {
+          id: "newPerCountry", key: "Country",
+          fn: v => this.validateTextField(v, { label: "Country", maxLen: 50, pattern: /^[A-Za-z\s]+$/, patternMsg: "Country must contain letters only." })
+        },
+        { id: "newPerPin", key: "PIN", fn: v => this.validatePin(v, countryVal) },
+        { id: "newPerPhone", key: "Principal_Phone", fn: v => this.validatePhone(v, { label: "Mobile / Phone Number" }) },
+        { id: "newPerCoords", key: "Location_Coords", fn: v => this.validateCoords(v, stateVal) }
+      ]);
+      if (!vRes.ok) return;
+
       const perCoordsInp = document.getElementById("newPerCoords");
-      const rawCoords = perCoordsInp ? perCoordsInp.value.trim() : "";
-      let parsedCoords = "";
-      if (rawCoords) {
-        const parsed = this.parseCoordsFromText(rawCoords);
-        if (!parsed || !parsed.formatted) {
-          showToast("Enter valid Location GPS coordinates or leave blank.");
-          if (perCoordsInp) perCoordsInp.focus();
-          return;
-        }
-        parsedCoords = parsed.formatted;
-      }
+      const parsedCoords = vRes.values.Location_Coords || "";
       const accVal = perCoordsInp && perCoordsInp.dataset.gpsAccuracy ? parseInt(perCoordsInp.dataset.gpsAccuracy, 10) : null;
 
       const newObj = {
         District_Sl: "",
         Code: "PER-" + Date.now().toString().slice(-5),
         Category: "Personal",
-        School: name,
+        School: vRes.values.School,
         Designation: "",
-        Address_Line_1: document.getElementById("newPerLine1").value.trim(),
-        Address_Line_2: document.getElementById("newPerLine2").value.trim(),
-        District: document.getElementById("newPerDistrict").value.trim(),
-        State: document.getElementById("newPerState").value.trim() || "Kerala",
-        PIN: document.getElementById("newPerPin").value.trim(),
-        Country: document.getElementById("newPerCountry").value.trim() || "India",
+        Address_Line_1: vRes.values.Address_Line_1,
+        Address_Line_2: vRes.values.Address_Line_2,
+        District: vRes.values.District,
+        State: vRes.values.State || "Kerala",
+        PIN: vRes.values.PIN,
+        Country: vRes.values.Country || "India",
         Office_Phone: "",
         Principal_Name: "",
-        Principal_Phone: document.getElementById("newPerPhone").value.trim(),
+        Principal_Phone: vRes.values.Principal_Phone,
         Clerk_Name: "",
         Clerk_Phone: "",
         Location_Coords: parsedCoords,
