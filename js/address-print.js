@@ -6,9 +6,11 @@ Object.assign(AddressModule, {
   createNewPrintBatch() {
     const name = prompt("Enter a name for the new Print Batch:", `Batch ${this.printBatches.length + 1}`);
     if (!name || !name.trim()) return;
+    const chk = this.validateTextField(name, { label: "Print Batch Name", required: true, minLen: 1, maxLen: 60 });
+    if (!chk.ok) { showToast(chk.error); return; }
     const newBatch = {
       id: "PB-" + Date.now(),
-      name: name.trim(),
+      name: chk.value,
       createdAt: DateTimeHelper.nowLocalISO(),
       items: []
     };
@@ -26,7 +28,9 @@ Object.assign(AddressModule, {
     if (!activeBatch) return;
     const newName = prompt("Rename Print Batch:", activeBatch.name);
     if (!newName || !newName.trim()) return;
-    activeBatch.name = newName.trim();
+    const chk = this.validateTextField(newName, { label: "Print Batch Name", required: true, minLen: 1, maxLen: 60 });
+    if (!chk.ok) { showToast(chk.error); return; }
+    activeBatch.name = chk.value;
     this.savePrintBatchesState();
     this.renderQueue();
     showToast(`Renamed to "${activeBatch.name}" ✓`);
@@ -73,7 +77,7 @@ Object.assign(AddressModule, {
     const batchSel = document.getElementById("printBatchSelector");
     if (batchSel) {
       batchSel.innerHTML = this.printBatches.map(b =>
-        `<option value="${b.id}" ${b.id === this.activePrintBatchId ? "selected" : ""}>${b.name} (${b.items.length})</option>`
+        `<option value="${this.escapeHTML(b.id)}" ${b.id === this.activePrintBatchId ? "selected" : ""}>${this.escapeHTML(b.name)} (${b.items.length})</option>`
       ).join("");
     }
 
@@ -86,7 +90,7 @@ Object.assign(AddressModule, {
     ).slice(0, 6);
 
     document.getElementById("bulkDesigPills").innerHTML = desigs.map(d =>
-      `<button type="button" class="smart-chip" data-pick-desig="${d}">${d}</button>`
+      `<button type="button" class="smart-chip" data-pick-desig="${this.escapeHTML(d)}">${this.escapeHTML(d)}</button>`
     ).join("");
 
     const masterPrintChk = document.getElementById("chkSelectAllPrint");
@@ -96,28 +100,29 @@ Object.assign(AddressModule, {
 
     const wrap = document.getElementById("dispatchQueueList");
     if (!items.length) {
-      wrap.innerHTML = `<div class="card muted small"><strong>${activeBatch ? activeBatch.name : "Print batch"}</strong> is empty. Select contacts in Directory and tap <strong>🖨️ + Print</strong>, or tap <strong>+ New Address</strong> above.</div>`;
+      wrap.innerHTML = `<div class="card muted small"><strong>${this.escapeHTML(activeBatch ? activeBatch.name : "Print batch")}</strong> is empty. Select contacts in Directory and tap <strong>🖨️ + Print</strong>, or tap <strong>+ New Address</strong> above.</div>`;
       return;
     }
 
     wrap.innerHTML = items.map((item, idx) => {
       const checked = this.checkedQueueKeys.has(item._qKey);
       const pType = item.Postage_Type || "";
+      const safeQKey = this.escapeHTML(item._qKey);
       return `
         <div class="history-item ${checked ? "checked" : ""}">
           <div class="row-between">
             <label class="row-gap" style="margin:0; cursor:pointer; flex:1; min-width:0;">
-              <input type="checkbox" data-qchk="${item._qKey}" ${checked ? "checked" : ""} style="width:18px; height:18px; flex-shrink:0;" />
+              <input type="checkbox" data-qchk="${safeQKey}" ${checked ? "checked" : ""} style="width:18px; height:18px; flex-shrink:0;" />
               <div style="min-width:0;">
-                <strong style="display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${idx + 1}. ${item.School}</strong>
-                <div class="small muted">${item.District || ""} ${item.PIN ? "• PIN: " + item.PIN : ""}</div>
+                <strong style="display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${idx + 1}. ${this.escapeHTML(item.School)}</strong>
+                <div class="small muted">${this.escapeHTML(item.District || "")} ${item.PIN ? "• PIN: " + this.escapeHTML(item.PIN) : ""}</div>
               </div>
             </label>
-            <button type="button" class="btn-mini" data-rm-q="${item._qKey}" title="Remove from batch">×</button>
+            <button type="button" class="btn-mini" data-rm-q="${safeQKey}" title="Remove from batch">×</button>
           </div>
           <div class="row-gap mt-8">
-            <input type="text" class="q-desig-input" data-qdesig="${item._qKey}" value="${item.Recipient_Designation || ""}" placeholder="To: (Designation)" style="flex:1.4; min-width:0;" />
-            <select data-qptype="${item._qKey}" style="flex:1; min-width:0; font-size:0.78rem; padding:7px 6px;">
+            <input type="text" class="q-desig-input" data-qdesig="${safeQKey}" value="${this.escapeHTML(item.Recipient_Designation || "")}" maxlength="80" placeholder="To: (Designation)" style="flex:1.4; min-width:0;" />
+            <select data-qptype="${safeQKey}" style="flex:1; min-width:0; font-size:0.78rem; padding:7px 6px;">
               <option value="" ${pType === "" ? "selected" : ""}>Postage: None</option>
               <option value="SPEED POST" ${pType === "SPEED POST" ? "selected" : ""}>SPEED POST</option>
               <option value="REGISTERED PARCEL" ${pType === "REGISTERED PARCEL" ? "selected" : ""}>REGISTERED PARCEL</option>
@@ -157,7 +162,7 @@ Object.assign(AddressModule, {
     ].filter(Boolean);
 
     body.innerHTML = lines.map((l, i) =>
-      `<div style="${i === 0 ? "font-weight:800; color:#0f4c81;" : ""}">${l}</div>`
+      `<div style="${i === 0 ? "font-weight:800; color:#0f4c81;" : ""}">${this.escapeHTML(l)}</div>`
     ).join("");
   },
 
@@ -298,10 +303,10 @@ Object.assign(AddressModule, {
         const effectiveTag = globalTagMode === "PER_LABEL" ? (item.Postage_Type || "") : globalTagMode;
         return `
           <div class="sticker-cell" data-sticker-idx="${idx}">
-            ${effectiveTag ? `<div class="sticker-tag">${effectiveTag}</div>` : ""}
+            ${effectiveTag ? `<div class="sticker-tag">${this.escapeHTML(effectiveTag)}</div>` : ""}
             <div class="sticker-to-word">To</div>
             <div class="sticker-indented-body">
-              ${lines.map(l => `<div>${l}</div>`).join("")}
+              ${lines.map(l => `<div>${this.escapeHTML(l)}</div>`).join("")}
             </div>
           </div>
         `;
@@ -320,7 +325,7 @@ Object.assign(AddressModule, {
         const compactedLines = this.buildStickerLines(item, showCode, true);
         const bodyEl = cell.querySelector(".sticker-indented-body");
         if (bodyEl) {
-          bodyEl.innerHTML = compactedLines.map(l => `<div>${l}</div>`).join("");
+          bodyEl.innerHTML = compactedLines.map(l => `<div>${this.escapeHTML(l)}</div>`).join("");
           cell.classList.add("auto-compacted");
           adjustedCount++;
         }
