@@ -1,8 +1,10 @@
 const CONFIG = {
   DEFAULT_API_URL: "https://script.google.com/macros/s/AKfycby0Fj-Gbhqqr3HjrjqAbNeybD9X5188dcZ_-of447a4qdOYm2E_pVRTbf5b9ZO6Bhg/exec",
+  DEFAULT_CONTACTS_API_URL: "",
   STORAGE_KEY: "tapal_suite_cache_v2",
   QUEUE_KEY: "tapal_suite_offline_queue_v1",
   API_URL_KEY: "tapal_suite_api_url",
+  CONTACTS_API_URL_KEY: "tapal_contacts_api_url",
 
   // Module 1 (Postage / SOM) Defaults
   DEFAULT_COUNTERS: ["1", "2", "3", "4", "5", "6"],
@@ -29,7 +31,6 @@ const CONFIG = {
   DEFAULT_RECEIPT_NO_REASONS: ["Kept in personal custody", "Tapal closed", "Will hand over tomorrow"]
 };
 
-// Module 3 (Address Book) Sample Seed Rows (matches Address2.xlsx 12-column structure)
 const SAMPLE_ADDRESSES = [
   { District_Sl: "01|01", Code: "1001", School: "GVHSS Kulathur", Address_Line_1: "Uchakkada PO", Address_Line_2: "Kulathur, Neyyattinkara", District: "Thiruvananthapuram", PIN: "695506", Designation: "The Principal", Principal_Name: "", Principal_Phone: "", Clerk_Name: "", Clerk_Phone: "" },
   { District_Sl: "01|02", Code: "1002", School: "GVHSS Vithura", Address_Line_1: "Vithura PO", Address_Line_2: "", District: "Thiruvananthapuram", PIN: "695551", Designation: "The Principal", Principal_Name: "", Principal_Phone: "", Clerk_Name: "", Clerk_Phone: "" },
