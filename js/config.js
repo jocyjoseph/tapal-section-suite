@@ -1,5 +1,5 @@
 const CONFIG = {
-  DEFAULT_API_URL: "https://script.google.com/macros/s/AKfycby0Fj-Gbhqqr3HjrjqAbNeybD9X5188dcZ_-of447a4qdOYm2E_pVRTbf5b9ZO6Bhg/exec",
+  DEFAULT_API_URL: "https://script.google.com/macros/s/AKfycbyQykKw8hcWNUgoA1D8uuJ2QPknOEkiwICpoMl3hM2ubBbCS_kruGnhFY6JRZSF7gV_EA/exec",
   DEFAULT_CONTACTS_API_URL: "",
   STORAGE_KEY: "tapal_suite_cache_v2",
   QUEUE_KEY: "tapal_suite_offline_queue_v1",
