@@ -354,9 +354,16 @@ Object.assign(DeliveryModule, {
 
   populateSelectFilter(selectId, rawValues, defaultLabel) {
     const sel = document.getElementById(selectId);
+    if (!sel) return;
     const current = sel.value;
+    const escapeAttr = (s) => String(s)
+      .replace(/&/g, "&amp;")
+      .replace(/"/g, "&quot;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
     const unique = [...new Set(rawValues.filter(Boolean))].sort();
-    sel.innerHTML = `<option value="ALL">${defaultLabel}</option>` + unique.map(v => `<option value="${v}">${v}</option>`).join("");
+    sel.innerHTML = `<option value="ALL">${escapeAttr(defaultLabel)}</option>` +
+      unique.map(v => `<option value="${escapeAttr(v)}">${escapeAttr(v)}</option>`).join("");
     if (unique.includes(current)) sel.value = current;
   },
 

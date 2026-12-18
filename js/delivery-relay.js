@@ -290,14 +290,17 @@ Object.assign(DeliveryModule, {
       }
     });
 
+    const savedTasks = [...this.groupReportIds];
+    const savedPostage = [...this.groupReportPostageIds];
     this.groupReportIds = [];
     this.groupReportPostageIds = [];
-    this.selectedUnrepIds.clear();
-    this.selectedUnrepPostageIds.clear();
     document.getElementById("groupReportModal").classList.add("hidden");
 
     if (updatedTasks.length) await AppStore.pushAction("saveDeliveryBatch", updatedTasks);
     for (const b of updatedPostage) await AppStore.pushAction("saveBatch", b);
+
+    savedTasks.forEach(id => this.selectedUnrepIds.delete(id));
+    savedPostage.forEach(id => this.selectedUnrepPostageIds.delete(String(id)));
     if (updatedPostage.length && typeof PostageModule !== "undefined") {
       if (typeof PostageModule.renderHistory === "function") PostageModule.renderHistory();
       if (typeof PostageModule.renderSearchResults === "function") PostageModule.renderSearchResults();

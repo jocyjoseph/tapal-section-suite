@@ -255,11 +255,16 @@ Object.assign(DeliveryModule, {
     if (!card) return;
     if (!card._fuzzyConsentBound) {
       card.addEventListener("click", (e) => {
-        if (e.target.dataset.approveFuzzy !== undefined) {
-          this.approveFuzzyDraftStop(parseInt(e.target.dataset.approveFuzzy, 10));
+        const approveBtn = e.target.closest("[data-approve-fuzzy]");
+        if (approveBtn) {
+          const idx = parseInt(approveBtn.dataset.approveFuzzy, 10);
+          if (!Number.isNaN(idx)) this.approveFuzzyDraftStop(idx);
+          return;
         }
-        if (e.target.dataset.rejectFuzzy !== undefined) {
-          this.rejectFuzzyDraftStop(parseInt(e.target.dataset.rejectFuzzy, 10));
+        const rejectBtn = e.target.closest("[data-reject-fuzzy]");
+        if (rejectBtn) {
+          const idx = parseInt(rejectBtn.dataset.rejectFuzzy, 10);
+          if (!Number.isNaN(idx)) this.rejectFuzzyDraftStop(idx);
         }
       });
       card._fuzzyConsentBound = true;

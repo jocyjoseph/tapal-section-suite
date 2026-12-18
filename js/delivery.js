@@ -1693,40 +1693,54 @@ const DeliveryModule = {
     document.getElementById("btnSaveDStage3").addEventListener("click", () => this.saveStage3());
 
     document.getElementById("view-delivery").addEventListener("pointerdown", (e) => {
-      if (e.target.dataset.dfill) {
+      const fillBtn = e.target.closest("[data-dfill]");
+      if (fillBtn) {
         e.preventDefault();
-        const el = document.getElementById(e.target.dataset.dfill);
-        el.value = e.target.dataset.dval;
-        if (e.target.dataset.dfill === "dNature") this.renderDynamicItems(this.collectDynamicItems());
+        const el = document.getElementById(fillBtn.dataset.dfill);
+        if (!el) return;
+        el.value = fillBtn.dataset.dval || "";
+        if (fillBtn.dataset.dfill === "dNature") this.renderDynamicItems(this.collectDynamicItems());
+        return;
       }
-      if (e.target.dataset.itemAction) {
+      const itemBtn = e.target.closest("[data-item-action]");
+      if (itemBtn) {
         e.preventDefault();
-        if (e.target.dataset.itemAction === "FILL_SERIALS") this.fillSerialNumbersFromFirst(false);
-        if (e.target.dataset.itemAction === "COPY_NUM") this.copyFirstNumberToAll(false);
-        if (e.target.dataset.itemAction === "COPY_DATE") this.copyFirstDateToAll(false);
-        if (e.target.dataset.itemAction === "COPY_DESC") this.copyFirstDescToAll(false);
-        if (e.target.dataset.itemAction === "INSERT_TOP") this.insertDynamicItemAt(0);
-        if (e.target.dataset.itemAction === "OVERWRITE_BELOW") this.runOverwriteBelow();
+        const act = itemBtn.dataset.itemAction;
+        if (act === "FILL_SERIALS") this.fillSerialNumbersFromFirst(false);
+        if (act === "COPY_NUM") this.copyFirstNumberToAll(false);
+        if (act === "COPY_DATE") this.copyFirstDateToAll(false);
+        if (act === "COPY_DESC") this.copyFirstDescToAll(false);
+        if (act === "INSERT_TOP") this.insertDynamicItemAt(0);
+        if (act === "OVERWRITE_BELOW") this.runOverwriteBelow();
+        return;
       }
-      if (e.target.dataset.serialSeg !== undefined) {
+      const segBtn = e.target.closest("[data-serial-seg]");
+      if (segBtn) {
         e.preventDefault();
-        this.toggleSerialSegment(e.target.dataset.serialSeg);
+        this.toggleSerialSegment(segBtn.dataset.serialSeg);
+        return;
       }
-      if (e.target.dataset.dpattern) {
+      const patBtn = e.target.closest("[data-dpattern]");
+      if (patBtn) {
         e.preventDefault();
         const firstEmpty = [...document.querySelectorAll(".d-item-number")].find(i => !i.value.trim()) || document.querySelector(".d-item-number");
-        if (firstEmpty) { firstEmpty.value = e.target.dataset.dpattern; firstEmpty.focus(); }
+        if (firstEmpty) { firstEmpty.value = patBtn.dataset.dpattern; firstEmpty.focus(); }
+        return;
       }
-      if (e.target.dataset.ddesc) {
+      const descBtn = e.target.closest("[data-ddesc]");
+      if (descBtn) {
         e.preventDefault();
         const activeDesc = (document.activeElement && document.activeElement.classList.contains("d-item-desc"))
           ? document.activeElement
           : [...document.querySelectorAll(".d-item-desc")].find(i => !i.value.trim()) || document.querySelector(".d-item-desc");
-        if (activeDesc) { activeDesc.value = e.target.dataset.ddesc; activeDesc.focus(); }
+        if (activeDesc) { activeDesc.value = descBtn.dataset.ddesc; activeDesc.focus(); }
+        return;
       }
-      if (e.target.dataset.rmethod) {
+      const methodBtn = e.target.closest("[data-rmethod]");
+      if (methodBtn) {
         e.preventDefault();
-        document.getElementById("dReportMethodInput").value = e.target.dataset.rmethod;
+        const inp = document.getElementById("dReportMethodInput");
+        if (inp) inp.value = methodBtn.dataset.rmethod || "";
       }
     });
 
