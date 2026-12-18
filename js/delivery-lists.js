@@ -241,7 +241,11 @@ Object.assign(DeliveryModule, {
       postageList = reportedPostage.filter(b => {
         const recName = b.Received_By_Name || b.Received_By || "";
         if (fReceiver !== "ALL" && recName !== fReceiver) return false;
-        const bDate = (b.Given_DateTime || b.Delivered_DateTime || b.Received_DateTime || "").slice(0, 10);
+        const rawDate = b.Given_DateTime || b.Delivered_DateTime || b.Received_DateTime || "";
+        const bDateStr = rawDate instanceof Date
+          ? rawDate.toISOString()
+          : (typeof rawDate === "number" ? String(rawDate) : String(rawDate || ""));
+        const bDate = bDateStr.slice(0, 10);
         if (dFrom && bDate < dFrom) return false;
         if (dTo && bDate > dTo) return false;
         if (q) {
