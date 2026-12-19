@@ -59,7 +59,7 @@ Object.assign(DeliveryModule, {
         const id = btn.id || "";
         const txt = (btn.textContent || "").trim().toLowerCase();
 
-        // Intercept Edit button so multi-leg chains ask which leg to edit
+        // Intercept Edit button so multi-leg chains or inline events show a picker
         if (id === "btnRequestEditHistory") {
           e.preventDefault();
           e.stopImmediatePropagation();
@@ -155,18 +155,73 @@ Object.assign(DeliveryModule, {
     showToast("Unlinked — saved as standalone task");
   },
 
+  // =========================================================
+  // UNIFIED EDIT PICKER (LEGS + EXTRA INLINE EVENTS)
+  // =========================================================
+  getEditableInlineEvents(linkedLegs) {
+    const extras = [];
+    linkedLegs.forEach((leg) => {
+      const meta = this.getRelayMeta(leg);
+      const evs = Array.isArray(meta.events) ? meta.events : [];
+      let seenClosing = false;
+
+      evs.forEach((ev, idx) => {
+        if (!ev || !ev.outcome) return;
+        const l = String(ev.outcome).toLowerCase();
+        const isNote = l.includes("note logged");
+        const isReturnCollected = l.includes("partial return") || l.includes("return collected") || l.includes("post-delivery");
+
+        if (isNote || isReturnCollected || seenClosing) {
+          extras.push({
+            legTaskId: String(leg.Task_ID),
+            legNum: this.getLegNumber(leg),
+            eventIndex: idx,
+            ev,
+            leg
+          });
+        }
+
+        if (
+          l.includes("receipt submitted") ||
+          l.includes("reported") ||
+          l.includes("handed over") ||
+          l.includes("returned to office") ||
+          l.includes("returned to section")
+        ) {
+          seenClosing = true;
+        }
+      });
+    });
+    return extras;
+  },
+
+  toDateTimeLocalInput(iso) {
+    if (!iso) return "";
+    const str = String(iso).trim();
+    if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(str)) {
+      return str.slice(0, 16).replace(" ", "T");
+    }
+    const d = new Date(str);
+    if (isNaN(d.getTime())) return "";
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  },
+
   handleEditRequestFromReport() {
     const ctx = this._tdrContext;
     if (!ctx) return;
     const { linkedLegs, t } = ctx;
+    const inlineExtras = this.getEditableInlineEvents(linkedLegs);
 
-    if (linkedLegs.length <= 1) {
+    if (linkedLegs.length <= 1 && inlineExtras.length === 0) {
       this.startEditFromReport(t.Task_ID);
       return;
     }
 
-    // Multi-leg chain: let user pick which leg to edit
+    // Multiple legs or extra inline events: let user pick what to edit
     this._tdrEditPickerOpen = true;
+    this._tdrEditingEvent = null;
+    this._tdrConfirmDeleteEvent = false;
     this._tdrLauncherOpen = false;
     this._tdrNoteFormOpen = false;
     this._tdrItemPickerMode = null;
@@ -177,7 +232,6 @@ Object.assign(DeliveryModule, {
   },
 
   startEditFromReport(taskId) {
-    // Remember which sub-tab was active so Cancel returns cleanly
     const activeBtn = document.querySelector("#view-delivery .sub-nav-btn.active");
     const activeSub = activeBtn ? (activeBtn.dataset.dsub || activeBtn.dataset.sub || "history") : "history";
 
@@ -206,6 +260,73 @@ Object.assign(DeliveryModule, {
     if (returnTaskId) {
       this.openReportModal(returnTaskId);
     }
+  },
+
+  async saveInlineEventEdit() {
+    const target = this._tdrEditingEvent;
+    if (!target) return;
+    const leg = AppStore.deliveries.find(x => String(x.Task_ID) === String(target.legTaskId));
+    if (!leg) return;
+
+    const meta = this.getRelayMeta(leg);
+    if (!Array.isArray(meta.events) || !meta.events[target.eventIndex]) return;
+
+    const outcome = (document.getElementById("tdrEditEvOutcome")?.value || "").trim();
+    if (!outcome) {
+      showToast("Action / outcome cannot be empty.");
+      return;
+    }
+
+    const dtVal = (document.getElementById("tdrEditEvDt")?.value || "").trim();
+    const officeVal = (document.getElementById("tdrEditEvOffice")?.value || "").trim();
+    const personVal = (document.getElementById("tdrEditEvPerson")?.value || "").trim();
+    const reasonVal = (document.getElementById("tdrEditEvReason")?.value || "").trim();
+    const noteVal = (document.getElementById("tdrEditEvNote")?.value || "").trim();
+
+    const ev = meta.events[target.eventIndex];
+    ev.outcome = outcome;
+    if (dtVal) ev.dt = dtVal;
+    ev.office = officeVal;
+    ev.receiver = personVal;
+    ev.reason = reasonVal;
+    ev.comments = noteVal;
+
+    this.saveRelayMeta(leg, meta);
+    this.upsertLocalTask(leg);
+    await AppStore.pushAction("saveDelivery", leg);
+
+    this._tdrEditingEvent = null;
+    this._tdrEditPickerOpen = false;
+    this._tdrConfirmDeleteEvent = false;
+    this.renderQuietLedgerBody();
+    this.renderActiveTasks();
+    this.renderUnreportedTasks();
+    this.renderHistory();
+    showToast("Movement event updated ✓");
+  },
+
+  async deleteInlineEvent() {
+    const target = this._tdrEditingEvent;
+    if (!target) return;
+    const leg = AppStore.deliveries.find(x => String(x.Task_ID) === String(target.legTaskId));
+    if (!leg) return;
+
+    const meta = this.getRelayMeta(leg);
+    if (!Array.isArray(meta.events) || !meta.events[target.eventIndex]) return;
+
+    meta.events.splice(target.eventIndex, 1);
+    this.saveRelayMeta(leg, meta);
+    this.upsertLocalTask(leg);
+    await AppStore.pushAction("saveDelivery", leg);
+
+    this._tdrEditingEvent = null;
+    this._tdrEditPickerOpen = false;
+    this._tdrConfirmDeleteEvent = false;
+    this.renderQuietLedgerBody();
+    this.renderActiveTasks();
+    this.renderUnreportedTasks();
+    this.renderHistory();
+    showToast("Movement event deleted ✓");
   },
 
   // =========================================================
@@ -632,7 +753,6 @@ Object.assign(DeliveryModule, {
       };
     }
 
-    // Fallback if no events exist
     if (this.isCancelledTask(latestLeg)) return { label: "Cancelled", dot: "bad", promptText: "This task is Cancelled. Add another movement?" };
     if (this.isCompletedLifecycle(latestLeg)) return { label: "Reported", dot: "ok", promptText: "This task is already marked Reported. Add another movement?" };
     return { label: "Scheduled", dot: "ok", promptText: "Chain a follow-up task or add a note?" };
@@ -724,6 +844,8 @@ Object.assign(DeliveryModule, {
     this._tdrNoteFormOpen = false;
     this._tdrItemPickerMode = null;
     this._tdrEditPickerOpen = false;
+    this._tdrEditingEvent = null;
+    this._tdrConfirmDeleteEvent = false;
 
     const dir = t.Direction || "Outward";
     const linkedLegs = (dir === "Outward" || dir === "Inward") ? this.getLinkedRelayLegs(t) : [t];
@@ -851,13 +973,73 @@ Object.assign(DeliveryModule, {
         }).join("")}</div>`
       : "";
 
-    // Render Bottom Interactive Box (Edit Leg Picker OR Add Movement Launcher)
+    // Render Bottom Interactive Box (Inline Event Editor OR Unified Edit Picker OR Add Movement Launcher)
     let launcherHTML = "";
-    if (this._tdrEditPickerOpen) {
+    if (this._tdrEditingEvent) {
+      const target = this._tdrEditingEvent;
+      const leg = AppStore.deliveries.find(x => String(x.Task_ID) === String(target.legTaskId));
+      const meta = leg ? this.getRelayMeta(leg) : { events: [] };
+      const ev = (meta.events && meta.events[target.eventIndex]) || {};
+      const resolvedOffice = this.resolveEventOffice(ev, leg);
+      const dtVal = this.toDateTimeLocalInput(ev.dt);
+
+      const deleteZoneHTML = this._tdrConfirmDeleteEvent
+        ? `<div class="row-between mt-8" style="background:#fef2f2; border:1px solid #fecaca; border-radius:8px; padding:7px 10px;">
+             <span class="small" style="color:#b91c1c; font-weight:700;">Delete this movement event?</span>
+             <div class="row-gap">
+               <button type="button" class="tdr-btn-primary" style="background:#dc2626;" data-tdr-action="CONFIRM_DELETE_INLINE_EVENT">Yes, Delete</button>
+               <button type="button" class="tdr-btn-ghost" data-tdr-action="CANCEL_DELETE_INLINE_EVENT">No</button>
+             </div>
+           </div>`
+        : `<div class="row-gap mt-8">
+             <button type="button" class="tdr-btn-primary" style="flex:1;" data-tdr-action="SAVE_INLINE_EVENT">Save Event</button>
+             <button type="button" class="tdr-btn-ghost" style="color:#b91c1c; border-color:#fca5a5;" data-tdr-action="ASK_DELETE_INLINE_EVENT">🗑 Delete</button>
+             <button type="button" class="tdr-btn-ghost" data-tdr-action="CLOSE_INLINE_EVENT">Back</button>
+           </div>`;
+
       launcherHTML = `
         <div class="tdr-launcher-card" style="background:#fffbeb; border-color:#fde68a;">
           <div class="row-between mb-6">
-            <strong class="small" style="color:#92400e;">✎ Which leg do you want to edit?</strong>
+            <strong class="small" style="color:#92400e;">✎ Edit Movement Event</strong>
+            <button type="button" class="tdr-link-btn" data-tdr-action="CLOSE_INLINE_EVENT">Back</button>
+          </div>
+          <div class="form-group" style="margin-top:4px;">
+            <label class="small">Action / Outcome</label>
+            <input type="text" id="tdrEditEvOutcome" value="${this.escapeReportHtml(ev.outcome || "")}" />
+          </div>
+          <div class="row-gap mt-6" style="align-items:flex-end;">
+            <div style="flex:1;">
+              <label class="small">Date &amp; Time</label>
+              <input type="datetime-local" id="tdrEditEvDt" value="${this.escapeReportHtml(dtVal)}" />
+            </div>
+            <div style="flex:1;">
+              <label class="small">Office</label>
+              <input type="text" id="tdrEditEvOffice" value="${this.escapeReportHtml(resolvedOffice)}" />
+            </div>
+          </div>
+          <div class="row-gap mt-6">
+            <div style="flex:1;">
+              <label class="small">Person</label>
+              <input type="text" id="tdrEditEvPerson" value="${this.escapeReportHtml(ev.receiver || "")}" placeholder="Optional" />
+            </div>
+            <div style="flex:1;">
+              <label class="small">Reason</label>
+              <input type="text" id="tdrEditEvReason" value="${this.escapeReportHtml(ev.reason || "")}" placeholder="Optional" />
+            </div>
+          </div>
+          <div class="form-group mt-6">
+            <label class="small">Notes</label>
+            <textarea id="tdrEditEvNote" rows="2" placeholder="Optional notes...">${this.escapeReportHtml(ev.comments || "")}</textarea>
+          </div>
+          ${deleteZoneHTML}
+        </div>
+      `;
+    } else if (this._tdrEditPickerOpen) {
+      const inlineExtras = this.getEditableInlineEvents(linkedLegs);
+      launcherHTML = `
+        <div class="tdr-launcher-card" style="background:#fffbeb; border-color:#fde68a;">
+          <div class="row-between mb-6">
+            <strong class="small" style="color:#92400e;">✎ What do you want to edit?</strong>
             <button type="button" class="tdr-link-btn" data-tdr-action="CLOSE_EDIT_PICKER">Cancel</button>
           </div>
           <div class="tdr-picker-list">
@@ -870,6 +1052,16 @@ Object.assign(DeliveryModule, {
               return `
                 <button type="button" class="tdr-launch-btn" style="display:flex; justify-content:space-between; align-items:center; gap:8px;" data-tdr-edit-leg="${this.escapeReportHtml(leg.Task_ID)}">
                   <span><strong>Leg #${lNum}</strong> • ${this.escapeReportHtml(typeLbl)} — ${this.escapeReportHtml(leg.Office_Name || "Office")}</span>
+                  <span class="small muted" style="font-weight:500;">${this.escapeReportHtml(dtLbl)}</span>
+                </button>
+              `;
+            }).join("")}
+            ${inlineExtras.map(ex => {
+              const dtLbl = DateTimeHelper.formatShort(ex.ev.dt) || "";
+              const offLbl = this.resolveEventOffice(ex.ev, ex.leg);
+              return `
+                <button type="button" class="tdr-launch-btn is-note" style="display:flex; justify-content:space-between; align-items:center; gap:8px;" data-tdr-edit-event-leg="${this.escapeReportHtml(ex.legTaskId)}" data-tdr-edit-event-idx="${ex.eventIndex}">
+                  <span><strong>Event</strong> • ${this.escapeReportHtml(ex.ev.outcome)} — ${this.escapeReportHtml(offLbl)}</span>
                   <span class="small muted" style="font-weight:500;">${this.escapeReportHtml(dtLbl)}</span>
                 </button>
               `;
@@ -1019,6 +1211,20 @@ Object.assign(DeliveryModule, {
       return;
     }
 
+    const editEventBtn = e.target.closest("[data-tdr-edit-event-leg]");
+    if (editEventBtn) {
+      const legTaskId = editEventBtn.dataset.tdrEditEventLeg;
+      const eventIndex = parseInt(editEventBtn.dataset.tdrEditEventIdx, 10);
+      if (legTaskId && !isNaN(eventIndex)) {
+        this._tdrEditingEvent = { legTaskId, eventIndex };
+        this._tdrConfirmDeleteEvent = false;
+        this.renderQuietLedgerBody();
+        const bodyEl = document.getElementById("deliveryReportBody");
+        if (bodyEl) bodyEl.scrollTop = bodyEl.scrollHeight;
+      }
+      return;
+    }
+
     const methodBtn = e.target.closest("[data-tdr-note-method]");
     if (methodBtn) {
       document.querySelectorAll("#tdrQuickNoteMethods .smart-chip").forEach(b => b.classList.remove("top-rank"));
@@ -1036,6 +1242,7 @@ Object.assign(DeliveryModule, {
         this._tdrNoteFormOpen = false;
         this._tdrItemPickerMode = null;
         this._tdrEditPickerOpen = false;
+        this._tdrEditingEvent = null;
         this.renderQuietLedgerBody();
       } else if (act === "CLOSE_LAUNCHER") {
         this._tdrLauncherOpen = false;
@@ -1044,7 +1251,22 @@ Object.assign(DeliveryModule, {
         this.renderQuietLedgerBody();
       } else if (act === "CLOSE_EDIT_PICKER") {
         this._tdrEditPickerOpen = false;
+        this._tdrEditingEvent = null;
         this.renderQuietLedgerBody();
+      } else if (act === "CLOSE_INLINE_EVENT") {
+        this._tdrEditingEvent = null;
+        this._tdrConfirmDeleteEvent = false;
+        this.renderQuietLedgerBody();
+      } else if (act === "SAVE_INLINE_EVENT") {
+        await this.saveInlineEventEdit();
+      } else if (act === "ASK_DELETE_INLINE_EVENT") {
+        this._tdrConfirmDeleteEvent = true;
+        this.renderQuietLedgerBody();
+      } else if (act === "CANCEL_DELETE_INLINE_EVENT") {
+        this._tdrConfirmDeleteEvent = false;
+        this.renderQuietLedgerBody();
+      } else if (act === "CONFIRM_DELETE_INLINE_EVENT") {
+        await this.deleteInlineEvent();
       } else if (act === "OPEN_NOTE") {
         this._tdrNoteFormOpen = true;
         this.renderQuietLedgerBody();
