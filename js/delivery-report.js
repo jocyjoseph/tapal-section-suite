@@ -1,244 +1,484 @@
 Object.assign(DeliveryModule, {
-
-    // =========================================================
-  // 4-SECTION REVERSE-CHRONOLOGICAL TASK DETAILED REPORT
   // =========================================================
-  formatDurationLabel(startIso, endIso, prefix) {
-    const startMs = DateTimeHelper.timestampMs(startIso, "");
-    const endMs = endIso ? DateTimeHelper.timestampMs(endIso, "") : Date.now();
-    if (!startMs || !endMs || endMs < startMs) return "";
-    const days = Math.floor((endMs - startMs) / 86400000);
-    return days <= 0 ? `${prefix}: Same day` : `${prefix}: ${days} day${days === 1 ? "" : "s"}`;
+  // QUIET LEDGER — TASK DETAILED REPORT & INLINE ADD MOVEMENT
+  // =========================================================
+  tdrExpandedIds: new Set(),
+  tdrSelectedMoveId: "partial",
+  tdrDraftItems: [],
+  tdrComposerOpen: false,
+
+  tdrMoveTypes: [
+    { id: "return", label: "Return to Origin", verb: "Returned", tone: "warn", supportsItems: true },
+    { id: "forward", label: "Forward to Office", verb: "Forwarding planned", tone: "primary", supportsItems: true },
+    { id: "collect", label: "Convert to Collection", verb: "Collected", tone: "primary", supportsItems: false },
+    { id: "deliver", label: "Deliver / Handover", verb: "Delivered", tone: "primary", supportsItems: false },
+    { id: "note", label: "Log Note / Update", verb: "Note logged", tone: "primary", supportsItems: false },
+    { id: "partial", label: "Partial Return / Reject", verb: "Partial Return Collected", tone: "warn", supportsItems: true }
+  ],
+
+  tdrEscape(s) {
+    return String(s ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
   },
 
-  buildLegEventsNewestFirst(leg) {
-    const dir = leg.Direction || "Outward";
-    const stored = this.getMovementChain(leg).filter(e => e && e.outcome);
-    if (stored.length) {
-      return [...stored].reverse().map(ev => ({ label: ev.outcome, dt: ev.dt, actor: ev.receiver || "", reason: ev.reason || "", note: ev.comments || "" }));
+  tdrBuildItemsForTask(t) {
+    const dir = t.Direction || "Outward";
+    if (dir === "Enquiry") {
+      return [{ id: "it-1", label: t.Enquiry_Text || "Enquiry", status: "kept", reason: "" }];
     }
-    const list = [];
-    if (this.isCancelledTask(leg)) {
-      list.push({ label: "Cancelled", dt: leg.Reported_DateTime || leg.Created_DateTime, reason: leg.Not_Delivered_Reason || "Cancelled" });
-    } else if (dir === "Inward") {
-      if (leg.Completed_DateTime || leg.Stage2_Receiver_Name) list.push({ label: "Handed Over to Section", dt: leg.Completed_DateTime, actor: leg.Stage2_Receiver_Name, note: leg.Stage2_Comments });
-      if (leg.Not_Delivered_Reason) list.push({ label: "Return / Objection Note", dt: leg.Created_DateTime, reason: leg.Not_Delivered_Reason });
-      list.push({ label: this.isScheduledPickup(leg) ? "Scheduled for Pickup" : "Collected from Office", dt: leg.Created_DateTime });
-    } else {
-      if (leg.Receipt_Given) {
-        const repLabel = leg.Receipt_Given === "Yes" ? "Reporting: Receipt Submitted" : leg.Receipt_Given === "Not Required" ? "Reported (Verbal — No Receipt Required)" : "Reporting: No Receipt";
-        list.push({ label: repLabel, dt: leg.Reported_DateTime, actor: (leg.Receipt_Given === "Yes" || leg.Receipt_Given === "Not Required") ? leg.Receiver_Name : "", reason: leg.Receipt_Given === "No" ? leg.Receipt_No_Reason : "" });
-      }
-      if (leg.Completed_DateTime || leg.Delivery_Status) {
-        list.push({ label: `Delivery: ${leg.Delivery_Status || "Updated"}`, dt: leg.Completed_DateTime, actor: leg.Stage2_Receiver_Name, reason: leg.Not_Delivered_Reason, note: leg.Stage2_Comments });
-      }
-      list.push({ label: "Prepared for Delivery", dt: leg.Created_DateTime });
+    let parsed = [];
+    try { parsed = JSON.parse(t.Items_JSON || "[]"); } catch (e) {}
+    if (Array.isArray(parsed) && parsed.length) {
+      return parsed.map((it, idx) => {
+        const nat = (it && it.nature) || t.Nature || "File";
+        const num = it && it.number ? ` #${it.number}` : "";
+        const desc = it && it.description ? ` — ${it.description}` : "";
+        return { id: `it-${idx + 1}`, label: `${nat}${num}${desc}`.trim(), status: "kept", reason: "" };
+      });
     }
-    return list;
+    return [{ id: "it-1", label: t.Items_Summary || t.Nature || "File", status: "kept", reason: "" }];
   },
 
-  computeCurrentStatusMeta(latestLeg, originLeg) {
-    const dir = latestLeg.Direction || "Outward";
-    const isNil = this.isNilCollection(latestLeg);
-    const originDT = originLeg.Created_DateTime;
+  tdrBuildChronologicalEvents(linkedLegs) {
+    const events = [];
+    linkedLegs.forEach((leg, legIdx) => {
+      const dir = leg.Direction || "Outward";
+      const office = leg.Office_Name || "—";
+      const stored = this.getMovementChain(leg).filter(e => e && (e.outcome || e.action));
 
-    if (this.isCancelledTask(latestLeg)) return { bg: "#fef2f2", border: "#fecaca", color: "#991b1b", title: "✕ Cancelled", detail: latestLeg.Not_Delivered_Reason || "Cancelled by user", aging: this.formatDurationLabel(originDT, latestLeg.Reported_DateTime || latestLeg.Created_DateTime, "Duration") };
-    if (this.isHeldForCorrection(latestLeg)) {
-      const holder = latestLeg.Receiver_Name || latestLeg.Stage2_Receiver_Name || latestLeg.Section || "Section";
-      return { bg: "#fffbeb", border: "#fcd34d", color: "#92400e", title: `⏸ Held at ${holder}`, detail: latestLeg.Not_Delivered_Reason || "Waiting for correction / replacement", aging: this.formatDurationLabel(latestLeg.Reported_DateTime || latestLeg.Completed_DateTime || latestLeg.Created_DateTime, "", "Held for") };
+      if (stored.length) {
+        stored.forEach((ev, evIdx) => {
+          const action = ev.action || ev.outcome || "Update";
+          const outcomes = Array.isArray(ev.items) && ev.items.length ? ev.items : null;
+          let tone = ev.tone || "primary";
+          if (outcomes) {
+            const hasRet = outcomes.some(o => o.status === "returned");
+            const hasRej = outcomes.some(o => o.status === "rejected");
+            const hasKept = outcomes.some(o => o.status === "kept");
+            if (hasRej && !hasKept) tone = "bad";
+            else if (hasRet || hasRej) tone = "warn";
+          } else if (/return|reject|partial|cancel/i.test(action)) {
+            tone = "warn";
+          }
+
+          events.push({
+            id: ev.id || `leg${legIdx}-ev${evIdx}`,
+            dt: ev.dt,
+            action,
+            office: ev.office || office,
+            tone,
+            receiver: ev.receiver || leg.Stage2_Receiver_Name || "—",
+            method: ev.method || leg.Report_Method || "Direct",
+            receipt: ev.receipt || leg.Receipt_Given || "No",
+            receiptReason: ev.receiptReason || leg.Receipt_No_Reason || "",
+            comment: ev.comments || ev.comment || ev.reason || "—",
+            outcomes
+          });
+        });
+        return;
+      }
+
+      if (dir === "Enquiry") {
+        events.push({
+          id: `leg${legIdx}-enq-log`,
+          dt: leg.Created_DateTime,
+          action: "Logged",
+          office,
+          tone: "primary",
+          receiver: leg.Enquirer_Name || "—",
+          method: leg.Report_Method || "Direct",
+          receipt: "No",
+          receiptReason: "Enquiry recorded",
+          comment: leg.Enquiry_Text || "—",
+          outcomes: null
+        });
+        if (leg.Reply_Text || leg.Reply_DateTime) {
+          events.push({
+            id: `leg${legIdx}-enq-reply`,
+            dt: leg.Reply_DateTime || leg.Reported_DateTime,
+            action: "Replied",
+            office,
+            tone: "primary",
+            receiver: leg.Respondent_Name || "—",
+            method: leg.Report_Method || "Direct",
+            receipt: "No",
+            receiptReason: "Reply recorded",
+            comment: leg.Reply_Text || "—",
+            outcomes: null
+          });
+        }
+      } else if (this.isNilCollection(leg)) {
+        events.push({
+          id: `leg${legIdx}-nil`,
+          dt: leg.Created_DateTime,
+          action: "Nil Visit",
+          office,
+          tone: "primary",
+          receiver: "—",
+          method: "Direct",
+          receipt: "No",
+          receiptReason: "No documents to collect",
+          comment: leg.Description || "—",
+          outcomes: null
+        });
+      } else if (dir === "Round-Trip") {
+        let stops = [];
+        try {
+          const parsed = JSON.parse(leg.RoundTrip_Stops_JSON || "[]");
+          if (Array.isArray(parsed)) stops = parsed.filter(s => s && s.office);
+        } catch (e) {}
+        events.push({
+          id: `leg${legIdx}-rt-start`,
+          dt: leg.Created_DateTime,
+          action: "Prepared",
+          office: "VHSE Directorate",
+          tone: "primary",
+          receiver: leg.File_Given_By || "—",
+          method: "Direct",
+          receipt: "No",
+          receiptReason: "Round-Trip initiated",
+          comment: leg.Description || "—",
+          outcomes: null
+        });
+        stops.forEach((s, sIdx) => {
+          events.push({
+            id: `leg${legIdx}-rt-stop-${sIdx}`,
+            dt: s.dt,
+            action: s.action || "Visited",
+            office: s.office,
+            tone: "primary",
+            receiver: [s.designation, s.section].filter(Boolean).join(" • ") || "—",
+            method: "Direct",
+            receipt: "No",
+            receiptReason: "",
+            comment: s.action || "Visited",
+            outcomes: null
+          });
+        });
+        if (leg.Delivery_Status === "Returned" || leg.Stage2_Receiver_Name) {
+          events.push({
+            id: `leg${legIdx}-rt-return`,
+            dt: leg.Reported_DateTime || leg.Completed_DateTime,
+            action: "Returned",
+            office: "VHSE Directorate",
+            tone: "primary",
+            receiver: leg.Stage2_Receiver_Name || "—",
+            method: "Direct",
+            receipt: leg.Receipt_Given || "No",
+            receiptReason: leg.Receipt_No_Reason || "",
+            comment: leg.Stage2_Comments || "—",
+            outcomes: null
+          });
+        }
+      } else {
+        events.push({
+          id: `leg${legIdx}-base`,
+          dt: leg.Completed_DateTime || leg.Reported_DateTime || leg.Created_DateTime,
+          action: dir === "Inward" ? "Collected" : (leg.Delivery_Status || "Delivered"),
+          office,
+          tone: /not delivered|return|cancel/i.test(String(leg.Delivery_Status || "")) ? "warn" : "primary",
+          receiver: leg.Stage2_Receiver_Name || leg.Receiver_Name || "—",
+          method: leg.Report_Method || "Direct",
+          receipt: leg.Receipt_Given || "No",
+          receiptReason: leg.Receipt_No_Reason || "",
+          comment: leg.Stage2_Comments || leg.Not_Delivered_Reason || leg.Description || "—",
+          outcomes: null
+        });
+      }
+    });
+    return events;
+  },
+
+  tdrPrintReport() {
+    const modal = document.getElementById("deliveryReportModal");
+    if (!modal) {
+      window.print();
+      return;
     }
-    if (this.isReturnedClosed(latestLeg)) return { bg: "#fef2f2", border: "#fecaca", color: "#991b1b", title: "↩ Returned & Closed", detail: latestLeg.Not_Delivered_Reason || "Closed without re-delivery", aging: this.formatDurationLabel(originDT, latestLeg.Reported_DateTime || latestLeg.Completed_DateTime, "Total duration") };
-    if (this.isCompletedLifecycle(latestLeg)) {
-      const doneDT = latestLeg.Reported_DateTime || latestLeg.Completed_DateTime || latestLeg.Created_DateTime;
-      const doneLabel = isNil ? `Nil Visit logged (${DateTimeHelper.formatShort(doneDT) || "—"})` : latestLeg.Receipt_Given === "Not Required" ? `Reported verbally on ${DateTimeHelper.formatShort(doneDT) || "—"} (No receipt required)` : `Completed on ${DateTimeHelper.formatShort(doneDT) || "—"}`;
-      return { bg: "#f0fdf4", border: "#bbf7d0", color: "#166534", title: "✅ Completed & Reported", detail: doneLabel, aging: this.formatDurationLabel(originDT, doneDT, "Total duration") };
-    }
-    if (this.isScheduledPickup(latestLeg)) return { bg: "#eff6ff", border: "#93c5fd", color: "#1e40af", title: "🕒 Scheduled for Pickup", detail: `${latestLeg.Office_Name}${latestLeg.Not_Delivered_Reason ? ` • Last note: ${latestLeg.Not_Delivered_Reason}` : ""}`, aging: this.formatDurationLabel(originDT, "", "Open for") };
-    if (dir === "Outward" && (latestLeg.Delivery_Status === "Delivered" || latestLeg.Delivery_Status === "Returned") && !latestLeg.Receipt_Given) return { bg: "#eff6ff", border: "#93c5fd", color: "#1e40af", title: latestLeg.Delivery_Status === "Returned" ? "↩ Pending Return Handover" : "📦 Pending Reporting", detail: latestLeg.Delivery_Status === "Returned" ? "Hand returned file back to section" : "Delivered — awaiting reporting", aging: this.formatDurationLabel(latestLeg.Completed_DateTime || originDT, "", "Open for") };
-    if (dir === "Inward" && latestLeg.Delivery_Status !== "Delivered") return { bg: "#eff6ff", border: "#93c5fd", color: "#1e40af", title: this.isReturnCollection(latestLeg) ? "↩ Scheduled Return Collection" : "📥 Pending Handover", detail: `${latestLeg.Office_Name}${latestLeg.Not_Delivered_Reason ? ` • ${latestLeg.Not_Delivered_Reason}` : ""}`, aging: this.formatDurationLabel(originDT, "", "Open for") };
-    if (dir === "Enquiry" && latestLeg.Reply_Text && latestLeg.Report_Status !== "Reported") return { bg: "#eff6ff", border: "#93c5fd", color: "#1e40af", title: "🔍 Reply Received — Pending Reporting", detail: `Reply from ${latestLeg.Respondent_Name || latestLeg.Office_Name}`, aging: this.formatDurationLabel(originDT, "", "Open for") };
-    return { bg: "#eff6ff", border: "#93c5fd", color: "#1e40af", title: `🕒 Scheduled (${dir === "Inward" ? "Collection" : dir === "Enquiry" ? "Enquiry" : dir === "Round-Trip" ? "Round-Trip" : "Delivery"})`, detail: `${latestLeg.Office_Name}${latestLeg.Planned_Delivery_DT ? ` • Planned: ${DateTimeHelper.formatShort(latestLeg.Planned_Delivery_DT)}` : ""}`, aging: this.formatDurationLabel(originDT, "", "Open for") };
+    modal.classList.remove("no-print");
+    modal.classList.add("tdr-printing");
+    const cleanup = () => {
+      modal.classList.add("no-print");
+      modal.classList.remove("tdr-printing");
+      window.removeEventListener("afterprint", cleanup);
+    };
+    window.addEventListener("afterprint", cleanup);
+    window.print();
   },
 
   openReportModal(taskId) {
     const t = AppStore.deliveries.find(x => String(x.Task_ID) === String(taskId));
     if (!t) return;
+
+    const isSameTask = String(this.inspectingTaskId) === String(taskId);
     this.inspectingTaskId = taskId;
+    if (!isSameTask) {
+      this.tdrExpandedIds = new Set();
+      this.tdrComposerOpen = false;
+      this.tdrDraftItems = this.tdrBuildItemsForTask(t);
+      this.tdrSelectedMoveId = this.tdrDraftItems.length > 1 ? "partial" : "forward";
+    }
 
     const dir = t.Direction || "Outward";
-    const isNil = this.isNilCollection(t);
     const linkedLegs = (dir === "Outward" || dir === "Inward") ? this.getLinkedRelayLegs(t) : [t];
     const originLeg = linkedLegs[0] || t;
     const latestLeg = linkedLegs[linkedLegs.length - 1] || t;
     this.latestLegTaskId = latestLeg.Task_ID;
 
-    const uniqueOffices = [...new Set(linkedLegs.map(l => String(l.Office_Name || "").trim()).filter(Boolean))];
-    const isMultiLeg = linkedLegs.length > 1;
-    const heroBadge = isMultiLeg ? `<span class="badge primary">🔗 ${linkedLegs.length}-Leg Relay</span>` : this.getDirectionBadgeHTML(t);
+    const events = this.tdrBuildChronologicalEvents(linkedLegs);
+    const lastTone = events.length ? events[events.length - 1].tone : "primary";
+    const statusLabel = latestLeg.Report_Status || latestLeg.Delivery_Status || "Reported";
+    const homeOffice = "VHSE Directorate";
+    const fromOffice = dir === "Inward" ? (originLeg.Office_Name || "—") : homeOffice;
+    const toOffice = dir === "Inward" ? homeOffice : (latestLeg.Office_Name || "—");
 
-    const generalHTML = `
-      <div class="report-hero">
-        <div class="row-between">
-          <div class="row-gap" style="flex-wrap:wrap;">
-            ${heroBadge}
-            ${uniqueOffices.length > 1 ? `<span class="badge offline">Multi-Office</span>` : ""}
-            ${latestLeg.Urgency && latestLeg.Urgency !== "Normal" ? `<span class="${latestLeg.Urgency === "Very Urgent" ? "urg-pill-very" : "urg-pill-urgent"}">${latestLeg.Urgency}</span>` : ""}
-          </div>
-          <button type="button" id="btnCopyTaskReportStatus" class="btn-mini accent" style="padding:3px 8px;">📋 Copy Status</button>
-        </div>
-        <div class="report-hero-title">${latestLeg.Office_Name}${originLeg.Section ? ` — ${originLeg.Section}` : ""}</div>
-        <div class="small muted mt-6">${latestLeg.Designation ? `${latestLeg.Designation} • ` : ""}Started: ${DateTimeHelper.formatShort(originLeg.Created_DateTime) || "—"}</div>
-      </div>
-    `;
+    let flow = dir === "Enquiry" ? "Enquiry" : dir === "Inward" ? "Collection" : dir === "Round-Trip" ? "Round-Trip" : "Delivery";
+    if (this.tdrDraftItems.length > 1 && dir !== "Enquiry") flow = `Batch ${flow}`;
+    if (events.some(e => /partial/i.test(e.action))) flow += " → Partial Return";
+    else if (events.some(e => /forward/i.test(e.action))) flow += " → Forward";
+    else if (dir === "Enquiry" && events.some(e => /collected/i.test(e.action))) flow += " → Collection";
+    else if (events.some(e => /returned/i.test(e.action))) flow += " → Return";
 
-    let fileDetailsHTML = "";
+    const fileText = dir === "Enquiry"
+      ? (originLeg.Enquiry_Text || "Enquiry")
+      : (latestLeg.Items_Summary || latestLeg.Nature || "File");
+
+    const startedText = DateTimeHelper.formatShort(originLeg.Created_DateTime) || "—";
+
     const plainLines = [
-      `VHSE Tapal Status — ${latestLeg.Office_Name}${originLeg.Section ? " (" + originLeg.Section + ")" : ""}`,
-      `Started: ${DateTimeHelper.formatShort(originLeg.Created_DateTime) || "—"}`
+      `${dir} • ${statusLabel} — ${flow}`,
+      `Task ID: ${latestLeg.Task_ID}`,
+      `Route: ${fromOffice} → ${toOffice}`,
+      `File: ${fileText}`,
+      `Started: ${startedText}`,
+      "",
+      "File Movement Log:",
+      ...events.map(ev => `- ${DateTimeHelper.formatShort(ev.dt) || "—"} | ${ev.action} · ${ev.office}`)
     ];
-
-    if (isNil) {
-      fileDetailsHTML = `<div class="report-section"><div class="report-section-title">2. Visit Details</div><div class="report-item-line">Nil Visit — No documents to collect</div>${t.Description ? `<div class="small muted mt-6">${t.Description}</div>` : ""}</div>`;
-      plainLines.push(`File: Nil Visit${t.Description ? " — " + t.Description : ""}`);
-    } else if (dir === "Enquiry") {
-      let enqs = [];
-      try { enqs = JSON.parse(t.Enquiries_JSON || "[]"); } catch (e) {}
-      const validEnqs = enqs.filter(e => e && e.question);
-      const qHTML = validEnqs.length ? validEnqs.map((e, i) => `<div class="report-item-line"><strong>${i + 1}.</strong> ${e.question}</div>`).join("") : `<div class="report-item-line">1. ${t.Enquiry_Text || "—"}</div>`;
-      fileDetailsHTML = `<div class="report-section"><div class="report-section-title">2. Enquiry Details</div><div class="small muted mb-6">Enquirer: <strong>${t.Enquirer_Name || "—"}</strong></div>${qHTML}</div>`;
-      plainLines.push(`Enquirer: ${t.Enquirer_Name || "—"}`, `Enquiry: ${t.Enquiry_Text || "—"}`);
-    } else {
-      let latestItems = [];
-      try { latestItems = JSON.parse(latestLeg.Items_JSON || "[]"); } catch (e) {}
-      if (!latestItems.length) latestItems = [{ nature: latestLeg.Nature || "File", number: "", date: "", description: latestLeg.Description || "" }];
-
-      const activeNums = new Set(latestItems.map(it => String(it.number || "").trim()).filter(Boolean));
-      const previousNums = [];
-      linkedLegs.slice(0, -1).forEach(leg => {
-        try {
-          JSON.parse(leg.Items_JSON || "[]").forEach(it => {
-            const num = String(it.number || "").trim();
-            if (num && !activeNums.has(num) && !previousNums.includes(num)) previousNums.push(`${it.nature || leg.Nature || "File"} #${num}`);
-          });
-        } catch (e) {}
-      });
-
-      let atts = [];
-      try { atts = JSON.parse(latestLeg.Attachments_JSON || "[]"); } catch (e) {}
-
-      const itemsHTML = latestItems.map((it, idx) => {
-        const nat = it.nature || latestLeg.Nature || "File";
-        const num = it.number ? ` #${it.number}` : "";
-        const dtStr = this.formatItemDateDisplay(it.date);
-        const desc = it.description || (idx === 0 ? latestLeg.Description : "") || "";
-        return `<div class="report-item-line"><strong>${idx + 1}. ${nat}${num}</strong>${dtStr ? ` <span class="small muted">(${dtStr})</span>` : ""}${desc ? ` — ${desc}` : ""}</div>`;
-      }).join("");
-
-      fileDetailsHTML = `
-        <div class="report-section">
-          <div class="report-section-title">2. File Details (${latestItems.length})</div>
-          ${itemsHTML}
-          ${previousNums.length ? `<div class="small muted mt-6"><em>Previously: ${previousNums.join(", ")}</em></div>` : ""}
-          ${latestLeg.Has_Attachments === "Yes" && atts.length ? `<div class="small muted mt-6"><strong>Attachments:</strong> ${atts.map(a => `${a.nature} ${a.number}`.trim()).join(", ")}</div>` : ""}
-          ${dir === "Round-Trip" && t.File_Given_By ? `<div class="small muted mt-6"><strong>File Given By:</strong> ${t.File_Given_By}</div>` : ""}
-        </div>
-      `;
-      plainLines.push(`File: ${latestLeg.Items_Summary || latestLeg.Nature}${previousNums.length ? ` (Previously: ${previousNums.join(", ")})` : ""}`);
-    }
-
-    let movementsHTML = "";
-    plainLines.push("", "Movements (Newest First):");
-    if (isNil) {
-      movementsHTML = `<div class="report-section"><div class="report-section-title">3. Movements & Actions</div><div class="report-item-line"><strong>📥 Nil Visit</strong> — ${t.Office_Name}</div><div class="small muted">${DateTimeHelper.formatShort(t.Created_DateTime) || "—"}${t.Description ? ` • ${t.Description}` : ""}</div></div>`;
-      plainLines.push(`- Nil Visit at ${t.Office_Name} (${DateTimeHelper.formatShort(t.Created_DateTime) || "—"})`);
-    } else if (dir === "Enquiry") {
-      const enqSteps = [];
-      if (t.Report_Status === "Reported") enqSteps.push({ title: `Reported via ${t.Report_Method || "Direct"}`, dt: t.Reported_DateTime, sub: `To ${t.Enquirer_Name || "Enquirer"}` });
-      if (t.Reply_Text) enqSteps.push({ title: `Reply Received`, dt: t.Reply_DateTime, sub: `${t.Respondent_Name ? t.Respondent_Name + ": " : ""}${t.Reply_Text}` });
-      enqSteps.push({ title: "Enquiry Logged", dt: t.Created_DateTime, sub: `To ${t.Office_Name}` });
-      movementsHTML = `<div class="report-section"><div class="report-section-title">3. Movements & Actions (Newest First)</div>${enqSteps.map(st => `<div class="report-item-line" style="padding:5px 0; border-bottom:1px dashed #f1f5f9;"><strong>${st.title}</strong> <span class="small muted">• ${DateTimeHelper.formatShort(st.dt) || "—"}</span><div class="small">${st.sub}</div></div>`).join("")}${t.Stage2_Comments ? `<div class="report-note-box mt-6"><strong>Comments:</strong> ${t.Stage2_Comments}</div>` : ""}</div>`;
-      enqSteps.forEach(st => plainLines.push(`- ${st.title} (${DateTimeHelper.formatShort(st.dt) || "—"}): ${st.sub}`));
-    } else if (dir === "Round-Trip") {
-      let stops = [];
-      try { const parsed = JSON.parse(t.RoundTrip_Stops_JSON || "[]"); if (Array.isArray(parsed)) stops = parsed.filter(s => s.office); } catch (e) {}
-      const rtBlocks = [];
-      if (t.Delivery_Status === "Returned" || t.Stage2_Receiver_Name) {
-        const recSummary = t.Receipt_Given === "Not Required" ? `Verbal (No Receipt Req.)${t.Receiver_Name ? " (" + t.Receiver_Name + ")" : ""}` : `${t.Receipt_Given || "—"}${t.Receipt_Given === "Yes" && t.Receiver_Name ? " (" + t.Receiver_Name + ")" : ""}${t.Receipt_No_Reason ? " (" + t.Receipt_No_Reason + ")" : ""}`;
-        rtBlocks.push({ title: "Return to Office", dt: t.Reported_DateTime, detail: `Received by ${t.Stage2_Receiver_Name || "—"} • Receipt: ${recSummary}` });
-      }
-      [...stops].reverse().forEach((s, revIdx) => rtBlocks.push({ title: `Office #${stops.length - revIdx}: ${s.office}`, dt: s.dt, detail: [s.designation, s.section, s.action].filter(Boolean).join(" • ") || "Visited" }));
-      rtBlocks.push({ title: "Prepared for Round-Trip", dt: t.Created_DateTime, detail: `File given by ${t.File_Given_By || "—"}` });
-      movementsHTML = `<div class="report-section"><div class="report-section-title">3. Movements & Actions (Newest First)</div>${rtBlocks.map(b => `<div class="report-item-line" style="padding:5px 0; border-bottom:1px dashed #f1f5f9;"><strong>${b.title}</strong> <span class="small muted">• ${DateTimeHelper.formatShort(b.dt) || "—"}</span><div class="small muted">${b.detail}</div></div>`).join("")}${t.Stage2_Comments ? `<div class="report-note-box mt-6"><strong>Comments:</strong> ${t.Stage2_Comments}</div>` : ""}</div>`;
-      rtBlocks.forEach(b => plainLines.push(`- ${b.title} (${DateTimeHelper.formatShort(b.dt) || "—"}): ${b.detail}`));
-    } else {
-      const legsHTML = [...linkedLegs].reverse().map(leg => {
-        const isViewing = String(leg.Task_ID) === String(t.Task_ID);
-        const legDir = leg.Direction || "Outward";
-        const legNum = this.getLegNumber(leg);
-        const legTypeLabel = legDir === "Inward" ? (this.isReturnCollection(leg) ? "↩ Return Collection" : "📥 Collection") : "📤 Delivery";
-        const events = this.buildLegEventsNewestFirst(leg);
-        plainLines.push(`Leg #${legNum} (${legTypeLabel} — ${leg.Office_Name}):`);
-        events.forEach(ev => plainLines.push(`  • ${ev.label} (${DateTimeHelper.formatShort(ev.dt) || "—"})${ev.actor ? " → " + ev.actor : ""}${ev.reason ? " [Reason: " + ev.reason + "]" : ""}`));
-
-        return `
-          <div style="border:1px solid ${isViewing && isMultiLeg ? "#93c5fd" : "#e2e8f0"}; background:${isViewing && isMultiLeg ? "#f8fafc" : "#ffffff"}; border-radius:8px; padding:8px 10px; margin-bottom:8px;">
-            <div class="row-between" style="padding-bottom:5px; margin-bottom:5px; border-bottom:1px solid #f1f5f9;">
-              <span class="small" style="font-weight:800; color:#0f4c81;">${isMultiLeg ? `Leg #${legNum} • ` : ""}${legTypeLabel} — ${leg.Office_Name}</span>
-              ${isMultiLeg ? (isViewing ? `<span class="badge primary">Viewing</span>` : `<button type="button" class="btn-mini" style="padding:2px 6px;" data-inspect-dtask="${leg.Task_ID}">Select</button>`) : ""}
-            </div>
-            ${events.map(ev => `
-              <div class="report-item-line" style="padding:3px 0;">
-                <div><strong>${ev.label}</strong> <span class="small muted">• ${DateTimeHelper.formatShort(ev.dt) || "—"}</span></div>
-                ${ev.actor ? `<div class="small muted">Person: <strong>${ev.actor}</strong></div>` : ""}
-                ${ev.reason ? `<div class="small" style="color:var(--danger);">Reason: ${ev.reason}</div>` : ""}
-                ${ev.note ? `<div class="small muted">Note: ${ev.note}</div>` : ""}
-              </div>
-            `).join("")}
-          </div>
-        `;
-      }).join("");
-      movementsHTML = `<div class="report-section"><div class="report-section-title">3. Task Type, Movements & Actions (Newest First)</div>${legsHTML}</div>`;
-    }
-
-    const stMeta = this.computeCurrentStatusMeta(latestLeg, originLeg);
-    const statusHTML = `
-      <div class="report-section" style="background:${stMeta.bg}; border-color:${stMeta.border};">
-        <div class="report-section-title" style="color:${stMeta.color}; border-bottom-color:${stMeta.border};">4. Current Status</div>
-        <div style="font-weight:800; font-size:14px; color:${stMeta.color};">${stMeta.title}</div>
-        <div class="small mt-6" style="color:#334155;">${stMeta.detail}</div>
-        ${stMeta.aging ? `<div class="small muted mt-6">${stMeta.aging}</div>` : ""}
-      </div>
-    `;
-    plainLines.push("", `Current Status: ${stMeta.title} — ${stMeta.detail}${stMeta.aging ? " (" + stMeta.aging + ")" : ""}`);
     this.lastReportPlainText = plainLines.join("\n");
 
-    document.getElementById("deliveryReportBody").innerHTML = generalHTML + fileDetailsHTML + movementsHTML + statusHTML;
+    // Populate static topbar header (preserves #btnCloseDeliveryReport listener in delivery.js)
+    const dotEl = document.getElementById("tdrHeadlineDot");
+    const eyeEl = document.getElementById("tdrHeadlineEyebrow");
+    const flowEl = document.getElementById("tdrHeadlineFlow");
+    if (dotEl) dotEl.className = "tdr-status-dot " + (lastTone || "primary");
+    if (eyeEl) eyeEl.textContent = `${dir} • ${statusLabel}`;
+    if (flowEl) flowEl.textContent = flow;
 
-    const actionBox = document.getElementById("deliveryLifecycleActionBox");
+    const rowsHtml = events.map((ev, idx) => {
+      const isOpen = this.tdrExpandedIds.has(ev.id);
+      const isLatest = idx === events.length - 1;
+      const dotCls = (ev.tone === "bad" ? "bad" : ev.tone === "warn" ? "warn" : "ok") + (isLatest ? " latest" : "");
+      const outcomesHtml = ev.outcomes ? `
+        <div class="tdr-outcomes">
+          ${ev.outcomes.map(o => `
+            <div class="tdr-outcome-row">
+              <div>
+                <div style="font-weight:500;color:#0f172a;">${this.tdrEscape(o.label)}</div>
+                ${o.reason ? `<div style="font-size:11px;color:#64748b;">Reason: ${this.tdrEscape(o.reason)}</div>` : ""}
+              </div>
+              <span class="tdr-pill ${this.tdrEscape(o.status)}">${o.status === "kept" ? "Kept" : o.status === "returned" ? "Returned" : "Rejected"}</span>
+            </div>
+          `).join("")}
+        </div>` : "";
+
+      return `
+        <div class="tdr-ledger-row">
+          <div class="tdr-ledger-time">${this.tdrEscape(DateTimeHelper.formatShort(ev.dt) || "—")}</div>
+          <div class="tdr-ledger-body">
+            <span class="tdr-rail-dot ${dotCls}"></span>
+            <div class="tdr-step-header">
+              <div class="tdr-step-summary">
+                <span class="tdr-step-action">${this.tdrEscape(ev.action)}</span>
+                <span class="tdr-step-sep">·</span>
+                <span class="tdr-step-office">${this.tdrEscape(ev.office)}</span>
+              </div>
+              <button type="button" class="tdr-toggle-btn" data-tdr-toggle="${this.tdrEscape(ev.id)}">${isOpen ? "Hide −" : "Details +"}</button>
+            </div>
+            ${isOpen ? `
+              <div class="tdr-details-block">
+                <div class="tdr-detail-row"><span class="tdr-detail-k">Receiver</span><span class="tdr-detail-v">${this.tdrEscape(ev.receiver)}</span></div>
+                <div class="tdr-detail-row"><span class="tdr-detail-k">Method</span><span class="tdr-detail-v">${this.tdrEscape(ev.method)}</span></div>
+                <div class="tdr-detail-row"><span class="tdr-detail-k">Receipt</span><span class="tdr-detail-v">${this.tdrEscape(ev.receipt)}${ev.receiptReason ? ` (${this.tdrEscape(ev.receiptReason)})` : ""}</span></div>
+                <div class="tdr-detail-row"><span class="tdr-detail-k">Remarks</span><span class="tdr-detail-v">${this.tdrEscape(ev.comment)}</span></div>
+                ${outcomesHtml}
+              </div>` : ""}
+          </div>
+        </div>`;
+    }).join("");
+
+    const selMove = this.tdrMoveTypes.find(m => m.id === this.tdrSelectedMoveId) || this.tdrMoveTypes[0];
+    const showPicker = Boolean(selMove.supportsItems && this.tdrDraftItems.length > 1);
+    const pickerHtml = showPicker ? `
+      <div class="tdr-picker">
+        <div style="font-size:11.5px;font-weight:600;color:#475569;margin-bottom:6px;">Select status for each item</div>
+        ${this.tdrDraftItems.map((it, idx) => `
+          <div class="tdr-picker-row">
+            <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;">
+              <span style="font-size:12px;font-weight:500;color:#0f172a;">${this.tdrEscape(it.label)}</span>
+              <div class="tdr-tri-toggle">
+                <button type="button" class="tdr-tri-btn ${it.status === "kept" ? "active-kept" : ""}" data-tdr-item="${idx}" data-tdr-st="kept">Kept</button>
+                <button type="button" class="tdr-tri-btn ${it.status === "returned" ? "active-returned" : ""}" data-tdr-item="${idx}" data-tdr-st="returned">Returned</button>
+                <button type="button" class="tdr-tri-btn ${it.status === "rejected" ? "active-rejected" : ""}" data-tdr-item="${idx}" data-tdr-st="rejected">Rejected</button>
+              </div>
+            </div>
+            ${(it.status === "returned" || it.status === "rejected")
+              ? `<input type="text" data-tdr-reason="${idx}" value="${this.tdrEscape(it.reason)}" placeholder="Reason for ${it.status}" style="margin-top:6px;padding:5px 8px;font-size:12px;width:100%;" />`
+              : ""}
+          </div>`).join("")}
+      </div>` : "";
+
+    const addSectionHtml = this.tdrComposerOpen ? `
+      <div class="tdr-composer">
+        <div class="row-between" style="margin-bottom:10px;">
+          <span class="tdr-eyebrow">Add Movement</span>
+          <button type="button" class="btn-mini" id="btnTdrCancelMove">Cancel</button>
+        </div>
+        <div class="tdr-chip-row">
+          ${this.tdrMoveTypes.map(m => `<button type="button" class="tdr-type-chip ${m.id === this.tdrSelectedMoveId ? "selected" : ""}" data-tdr-mtype="${m.id}">${m.label}</button>`).join("")}
+        </div>
+        <div class="tdr-field-grid">
+          <input type="text" id="tdrMoveOffice" list="dOfficeList" value="${this.tdrEscape(selMove.id === "forward" ? "" : (selMove.id === "return" ? fromOffice : toOffice))}" placeholder="Office name" />
+          <input type="datetime-local" id="tdrMoveDT" value="${DateTimeHelper.nowLocalISO()}" />
+        </div>
+        <div class="tdr-field-grid">
+          <input type="text" id="tdrMoveReceiver" placeholder="Receiver / Respondent (optional)" />
+          <select id="tdrMoveMethod">
+            <option value="Direct">Direct</option>
+            <option value="Phone Call">Phone Call</option>
+            <option value="WhatsApp">WhatsApp</option>
+          </select>
+        </div>
+        <textarea id="tdrMoveComment" rows="2" placeholder="Comment / Remarks..." style="width:100%;margin-bottom:8px;"></textarea>
+        ${pickerHtml}
+        <div class="row-gap" style="justify-content:flex-end;">
+          <button type="button" class="btn btn-secondary btn-sm" id="btnTdrCancelMove2">Cancel</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btnTdrSaveMove">Save movement</button>
+        </div>
+      </div>` : `
+      <div class="tdr-confirm-bar">
+        <span>This task is already marked <strong>${this.tdrEscape(statusLabel)}</strong>. Add another movement?</span>
+        <button type="button" class="btn btn-primary btn-sm" id="btnTdrConfirmAddMove">Yes, add movement</button>
+      </div>`;
+
+    const bodyEl = document.getElementById("deliveryReportBody");
+    bodyEl.innerHTML = `
+      <section class="tdr-meta">
+        <div class="tdr-meta-row"><span class="tdr-meta-label">Route</span><span class="tdr-meta-value">${this.tdrEscape(fromOffice)} → ${this.tdrEscape(toOffice)}</span></div>
+        <div class="tdr-meta-row"><span class="tdr-meta-label">File</span><span class="tdr-meta-value">${this.tdrEscape(fileText)}</span></div>
+        <div class="tdr-meta-row"><span class="tdr-meta-label">Started</span><span class="tdr-meta-value">${this.tdrEscape(startedText)}</span></div>
+      </section>
+      <section class="tdr-movements">
+        <div class="tdr-section-head">
+          <span class="tdr-eyebrow">File Movement Log</span>
+          <span class="small muted">${events.length} ${events.length === 1 ? "step" : "steps"}</span>
+        </div>
+        <div class="tdr-ledger">${rowsHtml}</div>
+      </section>
+      <section class="tdr-add-section">${addSectionHtml}</section>
+    `;
+
+    // Expand/collapse movement steps
+    bodyEl.querySelectorAll("[data-tdr-toggle]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.tdrToggle;
+        if (this.tdrExpandedIds.has(id)) this.tdrExpandedIds.delete(id);
+        else this.tdrExpandedIds.add(id);
+        this.openReportModal(taskId);
+      });
+    });
+
+    // Guard -> Inline Composer
+    const confirmBtn = bodyEl.querySelector("#btnTdrConfirmAddMove");
+    if (confirmBtn) confirmBtn.addEventListener("click", () => { this.tdrComposerOpen = true; this.openReportModal(taskId); });
+
+    const cancel1 = bodyEl.querySelector("#btnTdrCancelMove");
+    const cancel2 = bodyEl.querySelector("#btnTdrCancelMove2");
+    if (cancel1) cancel1.addEventListener("click", () => { this.tdrComposerOpen = false; this.openReportModal(taskId); });
+    if (cancel2) cancel2.addEventListener("click", () => { this.tdrComposerOpen = false; this.openReportModal(taskId); });
+
+    // Movement type chips
+    bodyEl.querySelectorAll("[data-tdr-mtype]").forEach(chip => {
+      chip.addEventListener("click", () => {
+        this.tdrSelectedMoveId = chip.dataset.tdrMtype;
+        this.openReportModal(taskId);
+      });
+    });
+
+    // 3-way per-item status picker
+    bodyEl.querySelectorAll("[data-tdr-st]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const idx = parseInt(btn.dataset.tdrItem, 10);
+        if (this.tdrDraftItems[idx]) {
+          this.tdrDraftItems[idx].status = btn.dataset.tdrSt;
+          if (btn.dataset.tdrSt === "kept") this.tdrDraftItems[idx].reason = "";
+          this.openReportModal(taskId);
+        }
+      });
+    });
+    bodyEl.querySelectorAll("[data-tdr-reason]").forEach(inp => {
+      inp.addEventListener("input", e => {
+        const idx = parseInt(inp.dataset.tdrReason, 10);
+        if (this.tdrDraftItems[idx]) this.tdrDraftItems[idx].reason = e.target.value;
+      });
+    });
+
+    // Save movement -> persists into _relayMeta.events in RoundTrip_Stops_JSON
+    const saveBtn = bodyEl.querySelector("#btnTdrSaveMove");
+    if (saveBtn) {
+      saveBtn.addEventListener("click", async () => {
+        const office = (bodyEl.querySelector("#tdrMoveOffice").value || "").trim() || toOffice;
+        const dt = bodyEl.querySelector("#tdrMoveDT").value || DateTimeHelper.nowLocalISO();
+        const receiver = (bodyEl.querySelector("#tdrMoveReceiver").value || "").trim();
+        const method = bodyEl.querySelector("#tdrMoveMethod").value || "Direct";
+        const comment = (bodyEl.querySelector("#tdrMoveComment").value || "").trim();
+        const itemsOut = showPicker ? this.tdrDraftItems.map(it => ({ label: it.label, status: it.status, reason: it.reason })) : null;
+
+        this.appendRelayEvent(latestLeg, {
+          id: "ev-" + Date.now(),
+          attempt: this.getAttemptNumber(latestLeg),
+          outcome: selMove.verb,
+          action: selMove.verb,
+          office,
+          dt,
+          receiver,
+          method,
+          receipt: selMove.id === "note" ? "No" : "Yes",
+          receiptReason: selMove.id === "note" ? "Internal note" : "",
+          comments: comment || `${selMove.verb} · ${office}`,
+          items: itemsOut
+        });
+
+        this.upsertLocalTask(latestLeg);
+        await AppStore.pushAction("saveDelivery", latestLeg);
+        this.tdrComposerOpen = false;
+        this.renderActiveTasks();
+        this.renderUnreportedTasks();
+        this.renderHistory();
+        this.openReportModal(taskId);
+        showToast(`Saved "${selMove.verb}" · ${office} ✓`);
+      });
+    }
+
+    const footerTaskId = document.getElementById("tdrFooterTaskId");
+    if (footerTaskId) footerTaskId.textContent = latestLeg.Task_ID;
+
+    const printBtn = document.getElementById("btnPrintTaskReport");
+    if (printBtn) printBtn.onclick = () => this.tdrPrintReport();
+
+    const curLegNum = this.getLegNumber(t);
+    const isMultiLeg = linkedLegs.length > 1;
+    document.getElementById("btnRequestEditHistory").textContent = isMultiLeg ? `✎ Edit Leg #${curLegNum}` : "✎ Edit";
+    document.getElementById("btnRequestDeleteHistory").textContent = isMultiLeg ? `🗑 Delete Leg #${curLegNum}` : "🗑 Delete";
+
+    document.getElementById("deliveryLifecycleActionBox").classList.add("hidden");
     document.getElementById("resumeHeldFileBox").classList.add("hidden");
     document.getElementById("continueRelayBox").classList.add("hidden");
     document.getElementById("postDeliveryReturnBox").classList.add("hidden");
-
-    const latestDir = latestLeg.Direction || "Outward";
-    const latestIsNil = this.isNilCollection(latestLeg);
-    const latestNote = isMultiLeg && String(t.Task_ID) !== String(latestLeg.Task_ID) ? ` <span class="muted">(Applies to Latest Leg #${this.getLegNumber(latestLeg)})</span>` : "";
-
-    if (this.isHeldForCorrection(latestLeg)) {
-      actionBox.innerHTML = `<div class="small" style="font-weight:700; color:#0f4c81;">Section ready to send corrected or replacement file?${latestNote}</div><button type="button" id="btnOpenResumeHeldBox" class="btn btn-primary btn-sm">🔄 Resume / Send File →</button>`;
-      actionBox.classList.remove("hidden");
-    } else if (latestDir === "Outward" && latestLeg.Delivery_Status === "Delivered") {
-      actionBox.innerHTML = `<div class="small" style="font-weight:700; color:#0f4c81;">Follow-Up Actions${latestNote}</div><div class="row-gap"><button type="button" id="btnOpenContinueRelayBox" class="btn btn-success btn-sm" style="flex:1;">➕ Continue Relay</button><button type="button" id="btnOpenPostDeliveryReturn" class="btn btn-secondary btn-sm" style="flex:1; color:var(--danger); border-color:#fecaca;">↩ Record Rejection/Return</button></div>`;
-      actionBox.classList.remove("hidden");
-    } else if (latestDir === "Inward" && !latestIsNil && latestLeg.Delivery_Status === "Delivered") {
-      actionBox.innerHTML = `<div class="small" style="font-weight:700; color:#0f4c81;">Send this collected file/form back or onward?${latestNote}</div><button type="button" id="btnOpenContinueRelayBox" class="btn btn-success btn-sm">➕ Continue Relay (Add Next Leg) →</button>`;
-      actionBox.classList.remove("hidden");
-    } else {
-      actionBox.classList.add("hidden");
-    }
-
-    const curLegNum = this.getLegNumber(t);
-    document.getElementById("btnRequestEditHistory").textContent = isMultiLeg ? `✎ Edit Leg #${curLegNum}` : "✎ Edit";
-    document.getElementById("btnRequestDeleteHistory").textContent = isMultiLeg ? `🗑 Delete Leg #${curLegNum}` : "🗑 Delete";
     document.getElementById("deliveryEditWarningBox").classList.add("hidden");
     document.getElementById("deliveryDeleteWarningBox").classList.add("hidden");
     document.getElementById("deliveryReportFooter").classList.remove("hidden");
@@ -253,6 +493,5 @@ Object.assign(DeliveryModule, {
     await AppStore.pushAction("deleteDelivery", { Task_ID: removed.Task_ID });
     this.renderActiveTasks(); this.renderUnreportedTasks(); this.renderHistory();
     showToast(`Deleted record (${removed.Office_Name})`);
-  },
-
+  }
 });

@@ -9,6 +9,293 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./icon_192.png" />
   <link rel="apple-touch-icon" href="./icon_192.png" />
   <link rel="stylesheet" href="style.css" />
+  <style>
+    /* =========================================================================
+       QUIET LEDGER — Task Detailed Report Modal
+       ========================================================================= */
+    .tdr-modal-card {
+      max-width: 680px !important;
+      width: 100%;
+      padding: 0 !important;
+      border-radius: 10px !important;
+      overflow: hidden;
+      background: #ffffff;
+    }
+    .tdr-topbar {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 16px 22px 14px;
+      border-bottom: 1px solid #e2e8f0;
+    }
+    .tdr-eyebrow-line {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: #64748b;
+    }
+    .tdr-status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 999px;
+      background: #1d4ed8;
+      flex-shrink: 0;
+    }
+    .tdr-status-dot.warn { background: #d97706; }
+    .tdr-status-dot.bad { background: #dc2626; }
+    .tdr-flow-headline {
+      font-size: 16px;
+      font-weight: 600;
+      color: #0f172a;
+      margin-top: 2px;
+    }
+    .tdr-meta {
+      padding: 10px 22px 12px;
+      border-bottom: 1px solid #e2e8f0;
+    }
+    .tdr-meta-row {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      padding: 6px 0;
+      border-bottom: 1px solid #e2e8f0;
+      font-size: 13.5px;
+    }
+    .tdr-meta-row:last-child { border-bottom: 0; padding-bottom: 2px; }
+    .tdr-meta-label {
+      width: 68px;
+      flex-shrink: 0;
+      font-size: 12px;
+      font-weight: 500;
+      color: #64748b;
+    }
+    .tdr-meta-value { flex: 1; min-width: 0; color: #0f172a; }
+    .tdr-movements { padding: 18px 22px 8px; }
+    .tdr-section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .tdr-eyebrow {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #64748b;
+    }
+    .tdr-ledger { display: flex; flex-direction: column; }
+    .tdr-ledger-row {
+      display: grid;
+      grid-template-columns: 118px 1fr;
+    }
+    .tdr-ledger-time {
+      padding: 2px 12px 18px 0;
+      text-align: right;
+      font-size: 11.5px;
+      font-weight: 500;
+      color: #64748b;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .tdr-ledger-body {
+      position: relative;
+      border-left: 1px solid #e2e8f0;
+      padding: 0 0 18px 16px;
+      min-width: 0;
+    }
+    .tdr-ledger-row:last-child .tdr-ledger-body {
+      border-left-color: transparent;
+      padding-bottom: 8px;
+    }
+    .tdr-rail-dot {
+      position: absolute;
+      left: -4.5px;
+      top: 6px;
+      width: 8px;
+      height: 8px;
+      border-radius: 999px;
+      background: #1d4ed8;
+      border: 2px solid #1d4ed8;
+    }
+    .tdr-rail-dot.latest { box-shadow: 0 0 0 3px #eff6ff; }
+    .tdr-rail-dot.warn { background: #d97706; border-color: #d97706; }
+    .tdr-rail-dot.warn.latest { box-shadow: 0 0 0 3px #fffbeb; }
+    .tdr-rail-dot.bad { background: #dc2626; border-color: #dc2626; }
+    .tdr-rail-dot.bad.latest { box-shadow: 0 0 0 3px #fef2f2; }
+    .tdr-step-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .tdr-step-summary { flex: 1; min-width: 0; font-size: 13px; line-height: 1.4; }
+    .tdr-step-action { font-weight: 600; color: #0f172a; }
+    .tdr-step-sep { color: #64748b; padding: 0 5px; }
+    .tdr-step-office { color: #475569; }
+    .tdr-toggle-btn {
+      background: none;
+      border: 0;
+      padding: 2px 0;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      color: #1d4ed8;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .tdr-details-block {
+      margin-top: 8px;
+      padding: 10px 12px;
+      background: #f8fafc;
+      border-radius: 8px;
+      font-size: 12px;
+      color: #475569;
+    }
+    .tdr-detail-row {
+      display: flex;
+      gap: 8px;
+      padding: 3px 0;
+      border-bottom: 1px solid #e2e8f0;
+    }
+    .tdr-detail-row:last-child { border-bottom: 0; padding-bottom: 0; }
+    .tdr-detail-k { width: 88px; flex-shrink: 0; color: #64748b; font-weight: 500; }
+    .tdr-detail-v { flex: 1; min-width: 0; color: #0f172a; }
+    .tdr-outcomes {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid #e2e8f0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .tdr-outcome-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+    .tdr-pill {
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .tdr-pill.kept { color: #15803d; background: #f0fdf4; }
+    .tdr-pill.returned { color: #b45309; background: #fffbeb; }
+    .tdr-pill.rejected { color: #b91c1c; background: #fef2f2; }
+    .tdr-add-section { padding: 8px 22px 16px; }
+    .tdr-confirm-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 11px 14px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 9px;
+      font-size: 12.5px;
+      color: #475569;
+    }
+    .tdr-composer {
+      padding: 14px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 9px;
+    }
+    .tdr-chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+    .tdr-type-chip {
+      background: #fff;
+      border: 1px solid #cbd5e1;
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 11.5px;
+      font-weight: 500;
+      color: #475569;
+      cursor: pointer;
+    }
+    .tdr-type-chip.selected {
+      background: #1d4ed8;
+      border-color: #1d4ed8;
+      color: #fff;
+    }
+    .tdr-field-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px 10px;
+      margin-bottom: 8px;
+    }
+    .tdr-picker {
+      margin: 10px 0;
+      padding: 10px;
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+    }
+    .tdr-picker-row { padding: 6px 0; border-bottom: 1px solid #e2e8f0; }
+    .tdr-picker-row:last-child { border-bottom: 0; }
+    .tdr-tri-toggle { display: inline-flex; border: 1px solid #cbd5e1; border-radius: 6px; overflow: hidden; }
+    .tdr-tri-btn {
+      background: #fff;
+      border: 0;
+      border-right: 1px solid #e2e8f0;
+      padding: 3px 8px;
+      font-size: 11px;
+      color: #64748b;
+      cursor: pointer;
+    }
+    .tdr-tri-btn:last-child { border-right: 0; }
+    .tdr-tri-btn.active-kept { background: #f0fdf4; color: #15803d; font-weight: 600; }
+    .tdr-tri-btn.active-returned { background: #fffbeb; color: #b45309; font-weight: 600; }
+    .tdr-tri-btn.active-rejected { background: #fef2f2; color: #b91c1c; font-weight: 600; }
+    .tdr-footer-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 22px;
+      border-top: 1px solid #e2e8f0;
+      background: #f8fafc;
+    }
+    .tdr-task-id {
+      font-size: 11px;
+      color: #64748b;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 5px;
+      padding: 2px 7px;
+    }
+    @media (max-width: 540px) {
+      .tdr-ledger-row { grid-template-columns: 98px 1fr; }
+      .tdr-ledger-time { white-space: normal; font-size: 11px; }
+      .tdr-step-header { flex-direction: column; align-items: flex-start; gap: 2px; }
+      .tdr-field-grid { grid-template-columns: 1fr; }
+    }
+    @media print {
+      #deliveryReportModal.tdr-printing {
+        position: static !important;
+        background: #ffffff !important;
+        padding: 0 !important;
+      }
+      #deliveryReportModal.tdr-printing .tdr-modal-card {
+        max-width: 100% !important;
+        max-height: none !important;
+        box-shadow: none !important;
+        border: 0 !important;
+      }
+      #deliveryReportModal.tdr-printing .tdr-add-section,
+      #deliveryReportModal.tdr-printing .tdr-toggle-btn,
+      #deliveryReportModal.tdr-printing #btnCloseDeliveryReport,
+      #deliveryReportModal.tdr-printing #deliveryReportFooter .row-gap {
+        display: none !important;
+      }
+    }
+  </style>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 </head>
 <body>
@@ -1837,18 +2124,25 @@
     </div>
   </div>
 
-  <!-- Structured Task Detailed Report Modal -->
+  <!-- Structured Task Detailed Report Modal (Quiet Ledger) -->
   <div id="deliveryReportModal" class="modal hidden no-print">
-    <div class="modal-card" style="max-width:460px; max-height:90vh; overflow-y:auto;">
-      <div class="row-between">
-        <h3 style="margin:0;">Task Detailed Report</h3>
-        <button type="button" id="btnCloseDeliveryReport" class="btn btn-secondary btn-sm">×</button>
-      </div>
-      <div id="deliveryReportBody" class="mt-8"></div>
+    <div class="modal-card tdr-modal-card" style="max-height:92vh; overflow-y:auto;">
+      <header class="tdr-topbar">
+        <div>
+          <div class="tdr-eyebrow-line">
+            <span class="tdr-status-dot" id="tdrHeadlineDot"></span>
+            <span id="tdrHeadlineEyebrow">Task Detailed Report</span>
+          </div>
+          <div class="tdr-flow-headline" id="tdrHeadlineFlow"></div>
+        </div>
+        <button type="button" id="btnCloseDeliveryReport" class="btn btn-secondary btn-sm">Close</button>
+      </header>
 
-      <div id="deliveryLifecycleActionBox" class="som-strip hidden mt-12" style="flex-direction:column; align-items:stretch; gap:8px;"></div>
+      <div id="deliveryReportBody"></div>
 
-      <div id="resumeHeldFileBox" class="no-reason-box hidden mt-12" style="background:#eff6ff; border-color:#93c5fd;">
+      <div id="deliveryLifecycleActionBox" class="som-strip hidden" style="margin:0 22px 12px; flex-direction:column; align-items:stretch; gap:8px;"></div>
+
+      <div id="resumeHeldFileBox" class="no-reason-box hidden" style="margin:0 22px 12px; background:#eff6ff; border-color:#93c5fd;">
         <div class="small" style="font-weight:800; color:#0f4c81;">🔄 Resume / Send File</div>
         <div class="form-group" style="margin-top:6px;">
           <label>Document / Bill Status</label>
@@ -1873,7 +2167,7 @@
         </div>
       </div>
 
-      <div id="continueRelayBox" class="no-reason-box hidden mt-12" style="background:#f0fdf4; border-color:#bbf7d0;">
+      <div id="continueRelayBox" class="no-reason-box hidden" style="margin:0 22px 12px; background:#f0fdf4; border-color:#bbf7d0;">
         <div class="small" style="font-weight:800; color:#166534;">➕ Continue Relay (Add Next Leg)</div>
         <div class="form-group" style="margin-top:6px;">
           <label>Next Leg Direction</label>
@@ -1903,7 +2197,7 @@
         </div>
       </div>
 
-      <div id="postDeliveryReturnBox" class="no-reason-box hidden mt-12">
+      <div id="postDeliveryReturnBox" class="no-reason-box hidden" style="margin:0 22px 12px;">
         <div class="small" style="font-weight:800; color:var(--danger);">↩ Record Post-Delivery Return for Correction</div>
         <div class="form-group" style="margin-top:6px;">
           <label class="danger-text">Mistake / Objection Reported by Receiving Office *</label>
@@ -1922,7 +2216,7 @@
         </div>
       </div>
 
-      <div id="deliveryEditWarningBox" class="no-reason-box hidden mt-12">
+      <div id="deliveryEditWarningBox" class="no-reason-box hidden" style="margin:0 22px 12px;">
         <div class="small" style="font-weight:800; color:var(--danger);">⚠️ Warning: Completed Record</div>
         <div class="small mt-6">This task has already completed its lifecycle. Edit only if correcting a genuine mistake.</div>
         <div class="row-gap mt-8">
@@ -1930,7 +2224,7 @@
           <button type="button" id="btnCancelHistoryEditWarn" class="btn btn-secondary btn-sm">Cancel</button>
         </div>
       </div>
-      <div id="deliveryDeleteWarningBox" class="no-reason-box hidden mt-12">
+      <div id="deliveryDeleteWarningBox" class="no-reason-box hidden" style="margin:0 22px 12px;">
         <div class="small" style="font-weight:800; color:var(--danger);">🗑️ Warning: Permanently Delete This Record?</div>
         <div class="small mt-6">This will permanently remove this record from Reported history and Google Sheets. This cannot be undone.</div>
         <div class="row-gap mt-8">
@@ -1938,12 +2232,15 @@
           <button type="button" id="btnCancelHistoryDeleteWarn" class="btn btn-secondary btn-sm">Cancel</button>
         </div>
       </div>
-      <div id="deliveryReportFooter" class="row-between mt-12">
-        <div class="row-gap">
+      <div id="deliveryReportFooter" class="tdr-footer-bar">
+        <span class="tdr-task-id" id="tdrFooterTaskId"></span>
+        <div class="row-gap" style="flex-wrap:wrap;">
+          <button type="button" id="btnCopyTaskReportStatus" class="btn-mini">Copy Summary</button>
+          <button type="button" id="btnPrintTaskReport" class="btn-mini">Print</button>
           <button type="button" id="btnRequestEditHistory" class="btn btn-secondary btn-sm">✎ Edit</button>
           <button type="button" id="btnRequestDeleteHistory" class="btn btn-danger btn-sm">🗑 Delete</button>
+          <button type="button" id="btnCloseDeliveryReport2" class="btn btn-primary btn-sm">Close</button>
         </div>
-        <button type="button" id="btnCloseDeliveryReport2" class="btn btn-primary btn-sm">Close</button>
       </div>
     </div>
   </div>
