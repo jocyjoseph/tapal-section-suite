@@ -1498,6 +1498,9 @@ input[type="text"], input[type="number"], input[type="datetime-local"], input[ty
 
 /* Clean Print Mode for Task Detailed Report */
 @media print {
+  body.tdr-printing > *:not(#deliveryReportModal) {
+    display: none !important;
+  }
   body.tdr-printing .modal {
     position: static !important;
     background: #fff !important;

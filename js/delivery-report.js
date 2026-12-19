@@ -32,12 +32,14 @@ Object.assign(DeliveryModule, {
       });
     }
 
-    // Bind Unlink button inside Scheduling chain banner
+    // Bind Unlink & Cancel Edit buttons inside Scheduling banner
     const banner = document.getElementById("dChainLinkBanner");
     if (banner) {
       banner.addEventListener("click", (e) => {
         if (e.target.id === "btnUnlinkCurrentChain") {
           this.unlinkCurrentChain();
+        } else if (e.target.id === "btnCancelEditToReport") {
+          this.cancelEditToReport();
         }
       });
     }
@@ -48,14 +50,39 @@ Object.assign(DeliveryModule, {
       body.addEventListener("click", (e) => this.handleReportBodyClick(e));
     }
 
-    // Bind static footer Copy / Print buttons if present in index.html
-    const btnCopy = document.getElementById("btnTdrCopySummary");
-    if (btnCopy) {
-      btnCopy.addEventListener("click", () => this.copyReportSummaryText());
-    }
-    const btnPrint = document.getElementById("btnTdrPrint");
-    if (btnPrint) {
-      btnPrint.addEventListener("click", () => this.tdrPrintReport());
+    // Bulletproof delegated bindings for Footer buttons (Print, Copy Summary, Edit)
+    const modal = document.getElementById("deliveryReportModal");
+    if (modal) {
+      modal.addEventListener("click", (e) => {
+        const btn = e.target.closest("button");
+        if (!btn) return;
+        const id = btn.id || "";
+        const txt = (btn.textContent || "").trim().toLowerCase();
+
+        // Intercept Edit button so multi-leg chains ask which leg to edit
+        if (id === "btnRequestEditHistory") {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          this.handleEditRequestFromReport();
+          return;
+        }
+
+        // Handle Print regardless of button ID in index.html
+        if (id === "btnTdrPrint" || id === "btnPrintDeliveryReport" || id === "btnPrintReport" || txt === "print" || txt.endsWith(" print")) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          this.tdrPrintReport();
+          return;
+        }
+
+        // Handle Copy Summary regardless of button ID in index.html
+        if (id === "btnTdrCopySummary" || id === "btnCopyDeliveryReport" || txt.includes("copy summary")) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          this.copyReportSummaryText();
+          return;
+        }
+      }, true);
     }
   },
 
@@ -65,8 +92,34 @@ Object.assign(DeliveryModule, {
     const t = this.currentTask;
     if (!t) {
       banner.classList.add("hidden");
+      banner.innerHTML = "";
       return;
     }
+
+    // Reset edit-return state if user moved on to a different task
+    if (this._editingTargetTaskId && String(t.Task_ID) !== String(this._editingTargetTaskId)) {
+      this._editingTargetTaskId = null;
+      this._editingFromReportTaskId = null;
+      this._editingReturnSubView = null;
+    }
+
+    // Mode 1: Editing an existing task opened from the View modal
+    if (this._editingTargetTaskId && String(t.Task_ID) === String(this._editingTargetTaskId)) {
+      const legNum = this.getLegNumber(t);
+      const office = t.Office_Name || "Task";
+      banner.style.background = "#fffbeb";
+      banner.style.borderColor = "#fde68a";
+      banner.innerHTML = `
+        <span class="small" style="color:#92400e; font-weight:700;">
+          ✎ Editing Leg #${legNum} — ${this.escapeReportHtml(office)}
+        </span>
+        <button type="button" id="btnCancelEditToReport" class="btn-mini" style="padding:3px 9px; color:#b91c1c; border-color:#fca5a5; background:#fff;">✕ Cancel &amp; Back to View</button>
+      `;
+      banner.classList.remove("hidden");
+      return;
+    }
+
+    // Mode 2: Adding a newly linked leg to an existing chain
     const meta = this.getRelayMeta(t);
     const isLinked = meta.legNumber > 1 && meta.chainId && meta.chainId !== t.Task_ID;
     if (!isLinked) {
@@ -79,6 +132,8 @@ Object.assign(DeliveryModule, {
     const originOffice = (legs[0] && legs[0].Office_Name) || t.Office_Name || "Previous Task";
     const modeTag = meta.isForward ? "Forwarding" : (t.Direction === "Inward" ? "Collection" : t.Direction === "Enquiry" ? "Enquiry" : t.Direction === "Round-Trip" ? "Round-Trip" : "Delivery");
 
+    banner.style.background = "#eff6ff";
+    banner.style.borderColor = "#bfdbfe";
     banner.innerHTML = `
       <span class="small" style="color:#1e40af; font-weight:700;">
         🔗 Linked to ${this.escapeReportHtml(originOffice)} • Leg #${meta.legNumber} (${this.escapeReportHtml(modeTag)})
@@ -98,6 +153,59 @@ Object.assign(DeliveryModule, {
     this.saveRelayMeta(this.currentTask, meta);
     this.updateChainLinkBanner();
     showToast("Unlinked — saved as standalone task");
+  },
+
+  handleEditRequestFromReport() {
+    const ctx = this._tdrContext;
+    if (!ctx) return;
+    const { linkedLegs, t } = ctx;
+
+    if (linkedLegs.length <= 1) {
+      this.startEditFromReport(t.Task_ID);
+      return;
+    }
+
+    // Multi-leg chain: let user pick which leg to edit
+    this._tdrEditPickerOpen = true;
+    this._tdrLauncherOpen = false;
+    this._tdrNoteFormOpen = false;
+    this._tdrItemPickerMode = null;
+    this.renderQuietLedgerBody();
+
+    const bodyEl = document.getElementById("deliveryReportBody");
+    if (bodyEl) bodyEl.scrollTop = bodyEl.scrollHeight;
+  },
+
+  startEditFromReport(taskId) {
+    // Remember which sub-tab was active so Cancel returns cleanly
+    const activeBtn = document.querySelector("#view-delivery .sub-nav-btn.active");
+    const activeSub = activeBtn ? (activeBtn.dataset.dsub || activeBtn.dataset.sub || "history") : "history";
+
+    this._editingFromReportTaskId = this.inspectingTaskId;
+    this._editingTargetTaskId = String(taskId);
+    this._editingReturnSubView = activeSub;
+
+    document.getElementById("deliveryReportModal").classList.add("hidden");
+    this.loadTask(taskId, 1);
+    this.updateChainLinkBanner();
+    showToast("Editing task — use Cancel & Back to View to return");
+  },
+
+  cancelEditToReport() {
+    const returnTaskId = this._editingFromReportTaskId;
+    const returnSub = this._editingReturnSubView || "history";
+
+    this._editingFromReportTaskId = null;
+    this._editingTargetTaskId = null;
+    this._editingReturnSubView = null;
+
+    this.startNewTask(false);
+    if (typeof this.switchSubView === "function") {
+      this.switchSubView(returnSub);
+    }
+    if (returnTaskId) {
+      this.openReportModal(returnTaskId);
+    }
   },
 
   // =========================================================
@@ -142,13 +250,13 @@ Object.assign(DeliveryModule, {
     const extOffice = (leg && leg.Office_Name) ? String(leg.Office_Name).trim() : "External Office";
     const label = String((ev && (ev.outcome || ev.label)) || "").toLowerCase();
 
-    // External-office actions first (to avoid false matches on "returned at office")
+    // External-office actions first
     if (
       label.includes("at office") ||
       label.includes("rejected") ||
       label.includes("not delivered") ||
       label.includes("not collected") ||
-      label.includes("collected from") ||
+      label.includes("collected") ||
       label.includes("pickup") ||
       label.includes("nil visit") ||
       label.includes("visited office") ||
@@ -167,13 +275,13 @@ Object.assign(DeliveryModule, {
       label.includes("reported") ||
       label.includes("handed over") ||
       label.includes("returned to section") ||
+      label.includes("returned to office") ||
       label.includes("held") ||
       label.includes("resumed") ||
       label.includes("re-queued") ||
       label.includes("replaced") ||
       label.includes("cancelled") ||
-      label.includes("note logged") ||
-      label.includes("return to office")
+      label.includes("note logged")
     ) {
       return myOffice;
     }
@@ -221,6 +329,14 @@ Object.assign(DeliveryModule, {
       }
     }
     return items;
+  },
+
+  formatSingleItemLine(it, fallbackNature) {
+    const nat = (it && it.nature) || fallbackNature || "File";
+    const num = (it && it.number) ? ` #${it.number}` : "";
+    const dt = (it && it.date) ? this.formatItemDateDisplay(it.date) : "";
+    const desc = (it && it.description) ? String(it.description).trim() : "";
+    return `${nat}${num}${dt ? ` (${dt})` : ""}${desc ? ` — ${desc}` : ""}`;
   },
 
   buildChronologicalEvents(linkedLegs) {
@@ -281,7 +397,6 @@ Object.assign(DeliveryModule, {
             legNum
           });
         }
-        // Append any extra notes logged in relay events
         this.getMovementChain(leg).filter(e => e && e.outcome === "Note Logged").forEach(ev => {
           allEvents.push({
             dt: ev.dt,
@@ -362,7 +477,6 @@ Object.assign(DeliveryModule, {
           });
         });
       } else {
-        // Fallback synthesis for legacy rows without stored events
         if (dir === "Inward") {
           allEvents.push({
             dt: leg.Created_DateTime,
@@ -445,17 +559,83 @@ Object.assign(DeliveryModule, {
     return allEvents;
   },
 
-  computeQuietStatus(latestLeg) {
-    const dir = latestLeg.Direction || "Outward";
-    if (this.isCancelledTask(latestLeg)) return { label: "Cancelled", dot: "bad" };
-    if (this.isReturnedClosed(latestLeg)) return { label: "Returned & Closed", dot: "bad" };
-    if (this.isHeldForCorrection(latestLeg)) return { label: "Held for Correction", dot: "warn" };
-    if (this.isCompletedLifecycle(latestLeg)) return { label: "Reported", dot: "ok" };
-    if (this.isScheduledPickup(latestLeg)) return { label: "Scheduled Pickup", dot: "ok" };
-    if (dir === "Outward" && latestLeg.Delivery_Status === "Returned") return { label: "Returned", dot: "warn" };
-    if (dir === "Outward" && latestLeg.Delivery_Status === "Delivered") return { label: "Completed", dot: "ok" };
-    if (dir === "Enquiry" && latestLeg.Reply_Text) return { label: "Reply Received", dot: "ok" };
-    return { label: "Scheduled", dot: "ok" };
+  computeQuietStatus(latestLeg, events) {
+    const myOffice = this.getMyOfficeName();
+    const lastEv = (Array.isArray(events) && events.length) ? events[events.length - 1] : null;
+
+    if (lastEv && lastEv.action) {
+      const action = String(lastEv.action).trim();
+      const l = action.toLowerCase();
+
+      if (l.includes("cancelled")) {
+        return { label: "Cancelled", dot: "bad", promptText: "This task is Cancelled. Add another movement?" };
+      }
+      if (l.includes("returned & closed") || l.includes("closed")) {
+        return { label: "Returned & Closed", dot: "bad", promptText: "This task is marked Returned & Closed. Add another movement?" };
+      }
+      if (
+        l.includes("receipt submitted") ||
+        l.includes("reported") ||
+        l.includes("handed over") ||
+        l.includes("returned to office") ||
+        l.includes("returned to section") ||
+        l.includes("nil visit")
+      ) {
+        return { label: "Reported", dot: "ok", promptText: "This task is already marked Reported. Add another movement?" };
+      }
+      if (l.includes("collected")) {
+        return {
+          label: "Pending Handover",
+          dot: "warn",
+          promptText: `Last movement: ${action} (pending handover to ${myOffice}). Add next movement?`
+        };
+      }
+      if (l.includes("delivered") && !l.includes("not delivered")) {
+        return {
+          label: "Delivered",
+          dot: "ok",
+          promptText: `Last movement: ${action} (receipt/reporting pending). Add next movement?`
+        };
+      }
+      if (l.includes("rejected") || l.includes("not delivered") || l.includes("not collected") || l.includes("returned")) {
+        return {
+          label: "Action Needed",
+          dot: "bad",
+          promptText: `Last movement: ${action}. Schedule follow-up or add movement?`
+        };
+      }
+      if (l.includes("held")) {
+        return {
+          label: "Held for Correction",
+          dot: "warn",
+          promptText: `Last movement: ${action}. Ready to schedule next movement?`
+        };
+      }
+      if (l.includes("note logged")) {
+        return {
+          label: "Follow-up Open",
+          dot: "warn",
+          promptText: "Last movement: Note Logged. Schedule a follow-up movement?"
+        };
+      }
+      if (l.includes("reply received")) {
+        return {
+          label: "Reply Received",
+          dot: "ok",
+          promptText: "Last movement: Reply Received. Add next movement?"
+        };
+      }
+      return {
+        label: "Scheduled",
+        dot: "ok",
+        promptText: `Last movement: ${action}. Chain a follow-up movement or add a note?`
+      };
+    }
+
+    // Fallback if no events exist
+    if (this.isCancelledTask(latestLeg)) return { label: "Cancelled", dot: "bad", promptText: "This task is Cancelled. Add another movement?" };
+    if (this.isCompletedLifecycle(latestLeg)) return { label: "Reported", dot: "ok", promptText: "This task is already marked Reported. Add another movement?" };
+    return { label: "Scheduled", dot: "ok", promptText: "Chain a follow-up task or add a note?" };
   },
 
   buildFlowHeadline(linkedLegs) {
@@ -524,6 +704,9 @@ Object.assign(DeliveryModule, {
       const nat = latestLeg.Nature || items[0].nature || "Files";
       return `${items.length} ${nat}${nat.endsWith("s") ? "" : "s"}`;
     }
+    if (items.length === 1) {
+      return this.formatSingleItemLine(items[0], latestLeg.Nature);
+    }
     return latestLeg.Items_Summary || latestLeg.Nature || "File";
   },
 
@@ -540,6 +723,7 @@ Object.assign(DeliveryModule, {
     this._tdrLauncherOpen = false;
     this._tdrNoteFormOpen = false;
     this._tdrItemPickerMode = null;
+    this._tdrEditPickerOpen = false;
 
     const dir = t.Direction || "Outward";
     const linkedLegs = (dir === "Outward" || dir === "Inward") ? this.getLinkedRelayLegs(t) : [t];
@@ -560,7 +744,7 @@ Object.assign(DeliveryModule, {
     const curLegNum = this.getLegNumber(t);
     const editBtn = document.getElementById("btnRequestEditHistory");
     const delBtn = document.getElementById("btnRequestDeleteHistory");
-    if (editBtn) editBtn.textContent = isMultiLeg ? `✎ Edit Leg #${curLegNum}` : "✎ Edit";
+    if (editBtn) editBtn.textContent = isMultiLeg ? "✎ Edit Leg" : "✎ Edit";
     if (delBtn) delBtn.textContent = isMultiLeg ? `🗑 Delete Leg #${curLegNum}` : "🗑 Delete";
 
     const idLbl = document.getElementById("tdrTaskIdLabel");
@@ -576,24 +760,31 @@ Object.assign(DeliveryModule, {
     if (!ctx) return;
     const { t, linkedLegs, originLeg, latestLeg } = ctx;
     const originDir = originLeg.Direction || "Outward";
-    const status = this.computeQuietStatus(latestLeg);
+    const events = this.buildChronologicalEvents(linkedLegs);
+    const status = this.computeQuietStatus(latestLeg, events);
     const flowTitle = this.buildFlowHeadline(linkedLegs);
     const routeText = this.buildRouteSummary(linkedLegs);
     const fileText = this.buildFileSummaryText(latestLeg);
     const startedText = DateTimeHelper.formatShort(originLeg.Created_DateTime) || "—";
-    const events = this.buildChronologicalEvents(linkedLegs);
-    const isReported = this.isCompletedLifecycle(latestLeg);
     const items = this.parseLegItems(latestLeg);
 
-    // Build plain text summary for clipboard
+    // Build complete plain-text summary (including full file details)
     const plainLines = [
       `${originDir} • ${status.label} — ${flowTitle}`,
       `Route: ${routeText}`,
-      `File: ${fileText}`,
-      `Started: ${startedText}`,
-      "",
-      "Movement Log:"
+      `File: ${fileText}`
     ];
+    if (items.length > 1) {
+      items.forEach((it, i) => {
+        plainLines.push(`  ${i + 1}. ${this.formatSingleItemLine(it, latestLeg.Nature)}`);
+      });
+    }
+    if (latestLeg.Direction === "Round-Trip" && latestLeg.RoundTrip_Purpose) {
+      plainLines.push(`Purpose: ${latestLeg.RoundTrip_Purpose}`);
+    }
+    plainLines.push(`Started: ${startedText}`);
+    plainLines.push("");
+    plainLines.push("Movement Log:");
     events.forEach(ev => {
       const dtStr = DateTimeHelper.formatShort(ev.dt) || "—";
       plainLines.push(`• ${dtStr} | ${ev.action} · ${ev.office}${ev.actor ? " (" + ev.actor + ")" : ""}${ev.reason ? " [Reason: " + ev.reason + "]" : ""}${ev.note ? " — " + ev.note : ""}`);
@@ -650,7 +841,7 @@ Object.assign(DeliveryModule, {
       `;
     }).join("");
 
-    // Render File Items Breakdown (when > 1 item, collapsible or compact list)
+    // Render File Items Breakdown (when > 1 item)
     const fileItemsListHTML = items.length > 1
       ? `<div class="tdr-file-sublist">${items.map((it, i) => {
           const nat = it.nature || latestLeg.Nature || "File";
@@ -660,12 +851,36 @@ Object.assign(DeliveryModule, {
         }).join("")}</div>`
       : "";
 
-    // Render Add Movement / Chain Launcher Section
+    // Render Bottom Interactive Box (Edit Leg Picker OR Add Movement Launcher)
     let launcherHTML = "";
-    if (!this._tdrLauncherOpen) {
+    if (this._tdrEditPickerOpen) {
+      launcherHTML = `
+        <div class="tdr-launcher-card" style="background:#fffbeb; border-color:#fde68a;">
+          <div class="row-between mb-6">
+            <strong class="small" style="color:#92400e;">✎ Which leg do you want to edit?</strong>
+            <button type="button" class="tdr-link-btn" data-tdr-action="CLOSE_EDIT_PICKER">Cancel</button>
+          </div>
+          <div class="tdr-picker-list">
+            ${linkedLegs.map(leg => {
+              const lNum = this.getLegNumber(leg);
+              const meta = this.getRelayMeta(leg);
+              const lDir = leg.Direction || "Outward";
+              const typeLbl = lDir === "Inward" ? "Collection" : lDir === "Enquiry" ? "Enquiry" : lDir === "Round-Trip" ? "Round-Trip" : (meta.isForward ? "Forward" : "Delivery");
+              const dtLbl = DateTimeHelper.formatShort(leg.Created_DateTime) || "";
+              return `
+                <button type="button" class="tdr-launch-btn" style="display:flex; justify-content:space-between; align-items:center; gap:8px;" data-tdr-edit-leg="${this.escapeReportHtml(leg.Task_ID)}">
+                  <span><strong>Leg #${lNum}</strong> • ${this.escapeReportHtml(typeLbl)} — ${this.escapeReportHtml(leg.Office_Name || "Office")}</span>
+                  <span class="small muted" style="font-weight:500;">${this.escapeReportHtml(dtLbl)}</span>
+                </button>
+              `;
+            }).join("")}
+          </div>
+        </div>
+      `;
+    } else if (!this._tdrLauncherOpen) {
       launcherHTML = `
         <div class="tdr-confirm-bar">
-          <span class="tdr-confirm-text">${isReported ? "This task is already marked Reported. Add another movement?" : "Chain a follow-up task or add a note?"}</span>
+          <span class="tdr-confirm-text">${this.escapeReportHtml(status.promptText)}</span>
           <button type="button" class="tdr-btn-primary" data-tdr-action="OPEN_LAUNCHER">Yes, add movement</button>
         </div>
       `;
@@ -736,7 +951,7 @@ Object.assign(DeliveryModule, {
       `;
     }
 
-    // Leg Switcher (only shown if multi-leg so user can still pick a specific leg to Edit/Delete)
+    // Leg Switcher (shown when multi-leg)
     const legSwitcherHTML = linkedLegs.length > 1
       ? `<div class="tdr-leg-bar">
           <span class="small muted">Legs:</span>
@@ -797,6 +1012,13 @@ Object.assign(DeliveryModule, {
       return;
     }
 
+    const editLegBtn = e.target.closest("[data-tdr-edit-leg]");
+    if (editLegBtn) {
+      const legTaskId = editLegBtn.dataset.tdrEditLeg;
+      if (legTaskId) this.startEditFromReport(legTaskId);
+      return;
+    }
+
     const methodBtn = e.target.closest("[data-tdr-note-method]");
     if (methodBtn) {
       document.querySelectorAll("#tdrQuickNoteMethods .smart-chip").forEach(b => b.classList.remove("top-rank"));
@@ -813,11 +1035,15 @@ Object.assign(DeliveryModule, {
         this._tdrLauncherOpen = true;
         this._tdrNoteFormOpen = false;
         this._tdrItemPickerMode = null;
+        this._tdrEditPickerOpen = false;
         this.renderQuietLedgerBody();
       } else if (act === "CLOSE_LAUNCHER") {
         this._tdrLauncherOpen = false;
         this._tdrNoteFormOpen = false;
         this._tdrItemPickerMode = null;
+        this.renderQuietLedgerBody();
+      } else if (act === "CLOSE_EDIT_PICKER") {
+        this._tdrEditPickerOpen = false;
         this.renderQuietLedgerBody();
       } else if (act === "OPEN_NOTE") {
         this._tdrNoteFormOpen = true;
@@ -906,6 +1132,10 @@ Object.assign(DeliveryModule, {
     const ctx = this._tdrContext;
     if (!ctx) return;
     const { latestLeg, linkedLegs } = ctx;
+
+    this._editingFromReportTaskId = null;
+    this._editingTargetTaskId = null;
+    this._editingReturnSubView = null;
 
     const chainId = this.getChainId(latestLeg);
     const maxLeg = linkedLegs.reduce((m, x) => Math.max(m, this.getLegNumber(x)), 1);
@@ -1025,9 +1255,19 @@ Object.assign(DeliveryModule, {
   },
 
   tdrPrintReport() {
+    const modal = document.getElementById("deliveryReportModal");
+    const hadNoPrint = modal && modal.classList.contains("no-print");
+    if (hadNoPrint) modal.classList.remove("no-print");
     document.body.classList.add("tdr-printing");
+
+    const cleanup = () => {
+      document.body.classList.remove("tdr-printing");
+      if (hadNoPrint && modal) modal.classList.add("no-print");
+    };
+
+    window.addEventListener("afterprint", cleanup, { once: true });
     window.print();
-    setTimeout(() => document.body.classList.remove("tdr-printing"), 400);
+    setTimeout(cleanup, 1000);
   },
 
   async deleteSingleDelivery(taskId) {
