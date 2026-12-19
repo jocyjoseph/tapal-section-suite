@@ -270,6 +270,54 @@
       border-radius: 5px;
       padding: 2px 7px;
     }
+    .tdr-launcher-grid {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .tdr-launch-btn {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 6px 11px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #0f172a;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+    .tdr-launch-btn:hover {
+      background: #eff6ff;
+      border-color: #1d4ed8;
+      color: #1d4ed8;
+    }
+    .tdr-launch-btn.note-btn {
+      color: #475569;
+      background: #f8fafc;
+    }
+    .tdr-check-row {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      padding: 7px 0;
+      border-bottom: 1px solid #e2e8f0;
+    }
+    .tdr-check-row:last-child { border-bottom: 0; }
+    .tdr-chain-banner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 12px;
+      margin-bottom: 10px;
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-radius: 8px;
+      font-size: 12.5px;
+      color: #1e40af;
+    }
+
     @media (max-width: 540px) {
       .tdr-ledger-row { grid-template-columns: 98px 1fr; }
       .tdr-ledger-time { white-space: normal; font-size: 11px; }
@@ -628,7 +676,10 @@
             <button type="button" id="btnToggleExpandAllDelivery" class="btn-mini accent">Expand All</button>
           </div>
         </div>
-
+        <div id="dChainLinkBanner" class="tdr-chain-banner hidden">
+          <span id="dChainLinkText"></span>
+          <button type="button" id="btnUnlinkChainTask" class="btn-mini" style="flex-shrink:0;">Unlink</button>
+        </div>
         <section class="card" style="padding:10px 12px;">
           <div class="micro-label">Task Type</div>
           <div class="toggle-row" id="dDirectionGroup" style="display:grid; grid-template-columns: repeat(2, 1fr); gap:6px;">
@@ -2263,7 +2314,14 @@
   <div id="settingsModal" class="modal hidden no-print">
     <div class="modal-card">
       <h3>Google Sheets Connection</h3>
-      <input type="url" id="settingsApiUrl" placeholder="https://script.google.com/macros/s/.../exec" />
+      <div class="form-group" style="margin-top:8px;">
+        <label for="settingsApiUrl">Apps Script Web App URL</label>
+        <input type="url" id="settingsApiUrl" placeholder="https://script.google.com/macros/s/.../exec" />
+      </div>
+      <div class="form-group">
+        <label for="settingsMyOfficeName">My Office Name <span class="muted small">(Shown on internal steps &amp; routes)</span></label>
+        <input type="text" id="settingsMyOfficeName" placeholder="e.g. VHSE Directorate (defaults to Our Office)" />
+      </div>
       <div class="row-gap mt-12">
         <button type="button" id="btnSaveSettings" class="btn btn-primary" style="flex:1;">Save & Sync</button>
         <button type="button" id="btnCloseSettings" class="btn btn-secondary">Close</button>

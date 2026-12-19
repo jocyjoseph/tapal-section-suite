@@ -23,6 +23,7 @@ Object.assign(DeliveryModule, {
       this.currentTask.Enquiry_Text = enquiries.map((e, i) => enquiries.length > 1 ? `${i + 1}. ${e.question}` : e.question).join(" | ");
       this.currentTask.Nature = "Enquiry";
       this.currentTask.Items_Summary = this.currentTask.Enquiry_Text.slice(0, 70);
+      this.saveRelayMeta(this.currentTask, this.getRelayMeta(this.currentTask));
     } else if (direction === "Round-Trip") {
       const givenBy = document.getElementById("dFileGivenBy").value.trim();
       if (!givenBy) { showToast("Enter File Given by."); document.getElementById("dFileGivenBy").focus(); return; }
@@ -127,7 +128,13 @@ Object.assign(DeliveryModule, {
       if (!meta.events.length) {
         meta.events.push({
           attempt: meta.attemptCount,
-          outcome: isSchedPickup ? "Scheduled for Pickup" : direction === "Inward" ? "Collected from Office" : "Prepared for Delivery",
+          outcome: isSchedPickup
+            ? "Scheduled for Pickup"
+            : direction === "Inward"
+              ? "Collected from Office"
+              : meta.isForward
+                ? "Forwarding Planned"
+                : "Prepared for Delivery",
           dt: this.currentTask.Created_DateTime
         });
       }

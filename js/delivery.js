@@ -54,7 +54,7 @@ const DeliveryModule = {
   // RELAY CHAIN PERSISTENCE
   // =========================================================
   getRelayMeta(t) {
-    if (!t) return { _relayMeta: true, chainId: "", legNumber: 1, isReturnCollection: false, attemptCount: 1, events: [] };
+    if (!t) return { _relayMeta: true, chainId: "", legNumber: 1, isReturnCollection: false, isForward: false, attemptCount: 1, events: [] };
     const dir = t.Direction || "Outward";
     if (dir !== "Round-Trip" && t.RoundTrip_Stops_JSON) {
       try {
@@ -65,6 +65,7 @@ const DeliveryModule = {
             chainId: String(parsed.chainId || t.Task_ID),
             legNumber: Math.max(1, Number(parsed.legNumber || 1)),
             isReturnCollection: Boolean(parsed.isReturnCollection),
+            isForward: Boolean(parsed.isForward),
             attemptCount: Math.max(1, Number(parsed.attemptCount || 1)),
             events: Array.isArray(parsed.events) ? parsed.events : []
           };
@@ -90,6 +91,7 @@ const DeliveryModule = {
       chainId,
       legNumber,
       isReturnCollection,
+      isForward: false,
       attemptCount,
       events: legacyEvents.filter(e => e && e.outcome)
     };
@@ -102,6 +104,7 @@ const DeliveryModule = {
       chainId: String(meta.chainId || t.Task_ID),
       legNumber: Math.max(1, Number(meta.legNumber || 1)),
       isReturnCollection: Boolean(meta.isReturnCollection),
+      isForward: Boolean(meta.isForward),
       attemptCount: Math.max(1, Number(meta.attemptCount || 1)),
       events: Array.isArray(meta.events) ? meta.events : []
     };
@@ -544,6 +547,7 @@ const DeliveryModule = {
 
     this.populateForm(this.currentTask);
     this.collapseAllStages();
+    if (typeof this.updateChainBanner === "function") this.updateChainBanner();
     if (notify) showToast("Form cleared");
   },
 
@@ -559,6 +563,7 @@ const DeliveryModule = {
     this.switchSubView("entry");
     this.populateForm(this.currentTask);
     this.openStage(stageToOpen);
+    if (typeof this.updateChainBanner === "function") this.updateChainBanner();
     window.scrollTo({ top: 0, behavior: "smooth" });
   },
 
