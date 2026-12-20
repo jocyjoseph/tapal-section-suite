@@ -811,13 +811,35 @@ Object.assign(DeliveryModule, {
     return offices.join(" → ");
   },
 
+  parseEnquiryQuestions(leg) {
+    if (!leg) return [];
+    let list = [];
+    try {
+      const parsed = JSON.parse(leg.Enquiries_JSON || "[]");
+      if (Array.isArray(parsed)) {
+        list = parsed
+          .map(q => (typeof q === "string" ? q : (q && q.question) || ""))
+          .map(s => String(s).trim())
+          .filter(Boolean);
+      }
+    } catch (e) {}
+    if (!list.length && leg.Enquiry_Text && String(leg.Enquiry_Text).trim()) {
+      list = [String(leg.Enquiry_Text).trim()];
+    }
+    return list;
+  },
+
   buildFileSummaryText(latestLeg) {
     const dir = latestLeg.Direction || "Outward";
     if (this.isNilCollection(latestLeg)) {
-      return `Nil Visit${latestLeg.Description ? " — " + latestLeg.Description : ""}`;
+      return "No file";
     }
     if (dir === "Enquiry") {
-      return latestLeg.Enquiry_Text || "Enquiry";
+      const questions = this.parseEnquiryQuestions(latestLeg);
+      if (questions.length > 1) {
+        return `${questions.length} Enquiries`;
+      }
+      return questions[0] || "Enquiry";
     }
     const items = this.parseLegItems(latestLeg);
     if (items.length > 1) {
@@ -889,14 +911,21 @@ Object.assign(DeliveryModule, {
     const fileText = this.buildFileSummaryText(latestLeg);
     const startedText = DateTimeHelper.formatShort(originLeg.Created_DateTime) || "—";
     const items = this.parseLegItems(latestLeg);
+    const isEnquiryRow = (latestLeg.Direction || "Outward") === "Enquiry";
+    const metaSubjectLabel = isEnquiryRow ? "Enquiry" : "File";
+    const enquiryQuestions = isEnquiryRow ? this.parseEnquiryQuestions(latestLeg) : [];
 
-    // Build complete plain-text summary (including full file details)
+    // Build complete plain-text summary (including full file / enquiry details)
     const plainLines = [
       `${originDir} • ${status.label} — ${flowTitle}`,
       `Route: ${routeText}`,
-      `File: ${fileText}`
+      `${metaSubjectLabel}: ${fileText}`
     ];
-    if (items.length > 1) {
+    if (isEnquiryRow && enquiryQuestions.length > 1) {
+      enquiryQuestions.forEach((q, i) => {
+        plainLines.push(`  ${i + 1}. ${q}`);
+      });
+    } else if (!isEnquiryRow && items.length > 1) {
       items.forEach((it, i) => {
         plainLines.push(`  ${i + 1}. ${this.formatSingleItemLine(it, latestLeg.Nature)}`);
       });
@@ -963,15 +992,19 @@ Object.assign(DeliveryModule, {
       `;
     }).join("");
 
-    // Render File Items Breakdown (when > 1 item)
-    const fileItemsListHTML = items.length > 1
-      ? `<div class="tdr-file-sublist">${items.map((it, i) => {
-          const nat = it.nature || latestLeg.Nature || "File";
-          const num = it.number ? ` #${it.number}` : "";
-          const dt = this.formatItemDateDisplay(it.date);
-          return `<div>${i + 1}. <strong>${this.escapeReportHtml(nat + num)}</strong>${dt ? ` (${this.escapeReportHtml(dt)})` : ""}${it.description ? ` — ${this.escapeReportHtml(it.description)}` : ""}</div>`;
-        }).join("")}</div>`
-      : "";
+    // Render File Items or Multi-Enquiry Breakdown (when > 1 entry)
+    const fileItemsListHTML = (isEnquiryRow && enquiryQuestions.length > 1)
+      ? `<div class="tdr-file-sublist">${enquiryQuestions.map((q, i) =>
+          `<div>${i + 1}. ${this.escapeReportHtml(q)}</div>`
+        ).join("")}</div>`
+      : (!isEnquiryRow && items.length > 1)
+        ? `<div class="tdr-file-sublist">${items.map((it, i) => {
+            const nat = it.nature || latestLeg.Nature || "File";
+            const num = it.number ? ` #${it.number}` : "";
+            const dt = this.formatItemDateDisplay(it.date);
+            return `<div>${i + 1}. <strong>${this.escapeReportHtml(nat + num)}</strong>${dt ? ` (${this.escapeReportHtml(dt)})` : ""}${it.description ? ` — ${this.escapeReportHtml(it.description)}` : ""}</div>`;
+          }).join("")}</div>`
+        : "";
 
     // Render Bottom Interactive Box (Inline Event Editor OR Unified Edit Picker OR Add Movement Launcher)
     let launcherHTML = "";
@@ -1171,7 +1204,7 @@ Object.assign(DeliveryModule, {
             <span class="tdr-meta-val">${this.escapeReportHtml(routeText)}</span>
           </div>
           <div class="tdr-meta-row">
-            <span class="tdr-meta-label">File</span>
+            <span class="tdr-meta-label">${metaSubjectLabel}</span>
             <span class="tdr-meta-val">${this.escapeReportHtml(fileText)}${fileItemsListHTML}</span>
           </div>
           <div class="tdr-meta-row">
