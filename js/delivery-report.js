@@ -727,17 +727,24 @@ Object.assign(DeliveryModule, {
         if (s === "Receipt Submitted") return "Handed Over Receipt to";
         return s;
       };
+      const legFiles = (dir === "Inward" && !this.isNilCollection(leg))
+        ? this.parseLegItems(leg).map(it => this.formatSingleItemLine(it, leg.Nature))
+        : [];
       const stored = this.getMovementChain(leg).filter(e => e && e.outcome);
       if (stored.length) {
         stored.forEach((ev) => {
+          const dispAction = formatDisplayAction(ev.outcome);
+          const low = dispAction.toLowerCase();
+          const isColStep = dir === "Inward" && low.includes("collected") && !low.includes("not collected");
           allEvents.push({
             dt: ev.dt,
-            action: formatDisplayAction(ev.outcome),
+            action: dispAction,
             office: this.resolveEventOffice(ev, leg),
             actor: ev.receiver || "",
             reason: ev.reason || "",
             note: ev.comments || "",
             method: ev.method || "",
+            collectedFiles: isColStep ? legFiles : null,
             itemsBreakdown: Array.isArray(ev.items) ? ev.items : null,
             legNum
           });
@@ -768,6 +775,7 @@ Object.assign(DeliveryModule, {
             reason: leg.Not_Delivered_Reason || "",
             note: "",
             method: "",
+            collectedFiles: this.isScheduledPickup(leg) ? null : legFiles,
             legNum
           });
           if (leg.Completed_DateTime || leg.Stage2_Receiver_Name) {
@@ -1147,6 +1155,9 @@ Object.assign(DeliveryModule, {
       if (ev.note) detailParts.push(`<div><span class="tdr-detail-k">${this.escapeReportHtml(noteKey)}:</span> ${this.escapeReportHtml(ev.note)}</div>`);
       if (ev.refFiles && ev.refFiles.length) {
         detailParts.push(`<div><span class="tdr-detail-k">Ref. File:</span> ${this.escapeReportHtml(ev.refFiles.join(", "))}</div>`);
+      }
+      if (ev.collectedFiles && ev.collectedFiles.length) {
+        detailParts.push(`<div><span class="tdr-detail-k">Files:</span> ${this.escapeReportHtml(ev.collectedFiles.join(", "))}</div>`);
       }
       if (ev.itemsBreakdown && ev.itemsBreakdown.length) {
         detailParts.push(
