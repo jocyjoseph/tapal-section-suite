@@ -723,7 +723,8 @@ Object.assign(DeliveryModule, {
       const formatDisplayAction = (rawAction) => {
         const s = String(rawAction || "").trim();
         if (s === "Collected from Office") return "Collected from";
-        if (s === "Handed Over to Section") return "Handed Over to";
+        if (s === "Handed Over to Section") return "Handed Over Collection to";
+        if (s === "Receipt Submitted") return "Handed Over Receipt to";
         return s;
       };
       const stored = this.getMovementChain(leg).filter(e => e && e.outcome);
@@ -747,7 +748,7 @@ Object.assign(DeliveryModule, {
           if (!hasHandover && (leg.Completed_DateTime || leg.Stage2_Receiver_Name)) {
             allEvents.push({
               dt: leg.Completed_DateTime,
-              action: "Handed Over to",
+              action: "Handed Over Collection to",
               office: myOffice,
               actor: leg.Stage2_Receiver_Name || "",
               reason: "",
@@ -772,7 +773,7 @@ Object.assign(DeliveryModule, {
           if (leg.Completed_DateTime || leg.Stage2_Receiver_Name) {
             allEvents.push({
               dt: leg.Completed_DateTime,
-              action: "Handed Over to",
+              action: "Handed Over Collection to",
               office: myOffice,
               actor: leg.Stage2_Receiver_Name || "",
               reason: "",
@@ -806,7 +807,7 @@ Object.assign(DeliveryModule, {
           }
           if (leg.Receipt_Given) {
             const repAction = leg.Receipt_Given === "Yes"
-              ? "Receipt Submitted"
+              ? "Handed Over Receipt to"
               : leg.Receipt_Given === "Not Required"
                 ? "Reported (Verbal)"
                 : "Reported (No Receipt)";
