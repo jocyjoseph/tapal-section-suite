@@ -408,6 +408,13 @@
                 </div>
                 <div id="dDynamicEnquiriesWrap"></div>
               </div>
+              <div class="form-group">
+                <label>4. Reference File / Document?</label>
+                <div class="toggle-row" id="dEnquiryHasRefGroup">
+                  <button type="button" class="toggle-btn selected" data-val="No">No</button>
+                  <button type="button" class="toggle-btn" data-val="Yes">Yes</button>
+                </div>
+              </div>
             </div>
 
             <div id="dDocumentStage1Wrap">
@@ -672,7 +679,7 @@
 
             <div id="dStage2EnquiryWrap" class="hidden">
               <div class="form-group">
-                <label>1. Reply</label>
+                <label id="lblDEnquiryReply">1. Reply</label>
                 <textarea id="dReplyText" rows="3" placeholder="Enter the reply obtained..."></textarea>
               </div>
               <div class="form-group">
@@ -691,6 +698,23 @@
                   <button type="button" class="btn-mini" data-step-dt="dReplyDT" data-days="1">+1d</button>
                   <button type="button" class="btn-mini accent" data-now-dt="dReplyDT">Now</button>
                 </div>
+              </div>
+              <div class="form-group" style="padding-top:8px; border-top:1px dashed #cbd5e1;">
+                <label>3. Did this lead to a Collection?</label>
+                <div class="toggle-row" id="dEnquiryLeadColGroup">
+                  <button type="button" class="toggle-btn selected" data-val="No">No</button>
+                  <button type="button" class="toggle-btn" data-val="Yes">Yes</button>
+                </div>
+              </div>
+              <div id="dEnquiryCollectedPromptBox" class="dynamic-schema-box hidden" style="margin-top:8px;">
+                <div class="form-group" style="margin-top:0;">
+                  <label>4. Collected?</label>
+                  <div class="toggle-row" id="dEnquiryCollectedStatusGroup">
+                    <button type="button" class="toggle-btn selected" data-val="Yes">📥 Yes, Collected Now</button>
+                    <button type="button" class="toggle-btn" data-val="Schedule">🕒 No, Schedule Pickup</button>
+                  </div>
+                </div>
+                <div class="small muted mt-6">Saving will open a linked Collection task. This Enquiry stays open until the Collection is saved.</div>
               </div>
             </div>
 

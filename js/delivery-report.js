@@ -32,7 +32,7 @@ Object.assign(DeliveryModule, {
       });
     }
 
-    // Bind Unlink & Cancel Edit buttons inside Scheduling banner
+    // Bind Unlink, Cancel Edit & Cancel Conversion buttons inside Scheduling banner
     const banner = document.getElementById("dChainLinkBanner");
     if (banner) {
       banner.addEventListener("click", (e) => {
@@ -40,6 +40,8 @@ Object.assign(DeliveryModule, {
           this.unlinkCurrentChain();
         } else if (e.target.id === "btnCancelEditToReport") {
           this.cancelEditToReport();
+        } else if (e.target.id === "btnCancelEnquiryConversion") {
+          this.cancelEnquiryConversion();
         }
       });
     }
@@ -119,6 +121,22 @@ Object.assign(DeliveryModule, {
       return;
     }
 
+    // Mode 1B: Converting an unfinished Enquiry into Leg #2 Collection
+    if (this._pendingEnquiryConversion && String(t.Task_ID) === String(this._pendingEnquiryConversion.leg2TaskId)) {
+      const legNum = this.getLegNumber(t);
+      const office = t.Office_Name || "Office";
+      banner.style.background = "#eff6ff";
+      banner.style.borderColor = "#93c5fd";
+      banner.innerHTML = `
+        <span class="small" style="color:#1e40af; font-weight:700;">
+          🔗 Converting Enquiry (${this.escapeReportHtml(office)}) → Leg #${legNum} Collection
+        </span>
+        <button type="button" id="btnCancelEnquiryConversion" class="btn-mini" style="padding:3px 9px; color:#b91c1c; border-color:#fca5a5; background:#fff;">✕ Cancel</button>
+      `;
+      banner.classList.remove("hidden");
+      return;
+    }
+
     // Mode 2: Adding a newly linked leg to an existing chain
     const meta = this.getRelayMeta(t);
     const isLinked = meta.legNumber > 1 && meta.chainId && meta.chainId !== t.Task_ID;
@@ -153,6 +171,110 @@ Object.assign(DeliveryModule, {
     this.saveRelayMeta(this.currentTask, meta);
     this.updateChainLinkBanner();
     showToast("Unlinked — saved as standalone task");
+  },
+
+  launchCollectionFromEnquiry(enqTask, colStatus = "Yes") {
+    const chainId = this.getChainId(enqTask);
+    const linked = this.getLinkedRelayLegs(enqTask);
+    const maxLeg = linked.reduce((m, x) => Math.max(m, this.getLegNumber(x)), 1);
+    const nextLegNum = maxLeg + 1;
+    const newId = "TASK-" + Date.now();
+    const isSchedule = colStatus === "Schedule";
+
+    let refItems = [];
+    try {
+      const parsed = JSON.parse(enqTask.Items_JSON || "[]");
+      if (Array.isArray(parsed)) {
+        refItems = parsed.filter(it => it && (String(it.number || "").trim() || String(it.date || "").trim() || String(it.description || "").trim()));
+      }
+    } catch (e) {}
+
+    const items = refItems.length
+      ? refItems.map(it => ({ ...it }))
+      : [{ nature: "File", number: "", date: "", description: enqTask.Enquiry_Text ? enqTask.Enquiry_Text.slice(0, 80) : "" }];
+    const primaryNature = (items[0] && items[0].nature) || "File";
+
+    const nextTask = {
+      Task_ID: newId,
+      Chain_ID: chainId,
+      Leg_Number: nextLegNum,
+      Return_Collection: "",
+      Direction: "Inward",
+      Created_DateTime: "",
+      Office_Name: enqTask.Office_Name || "",
+      Designation: enqTask.Designation || "",
+      Section: enqTask.Section || "",
+      Nature: primaryNature,
+      Item_Count: items.length,
+      Nature_Mode: items.length > 1 && new Set(items.map(i => i.nature)).size > 1 ? "Various" : "Same",
+      Items_JSON: JSON.stringify(items),
+      Items_Summary: this.formatItemsSummary(items, primaryNature),
+      Description: items.map(it => it.description).filter(Boolean).join(" | "),
+      Has_Attachments: "No",
+      Attachment_Count: 0,
+      Attachments_JSON: "[]",
+      Planned_Delivery_DT: "",
+      Urgency: enqTask.Urgency || "Normal",
+      Delivery_Status: isSchedule ? "Scheduled Pickup" : "",
+      Not_Delivered_Reason: "",
+      Completed_DateTime: "",
+      Stage2_Receiver_Name: "",
+      Stage2_Comments: "",
+      Receipt_Given: "",
+      Receipt_No_Reason: "",
+      Receiver_Name: "",
+      Reported_DateTime: "",
+      Enquirer_Name: enqTask.Enquirer_Name || "",
+      Enquiry_Text: "",
+      Enquiries_JSON: JSON.stringify([{ question: "" }]),
+      Respondent_Name: "",
+      Reply_Text: "",
+      Reply_DateTime: "",
+      Report_Status: "",
+      Report_Method: "",
+      File_Given_By: "",
+      RoundTrip_Purpose: "",
+      RoundTrip_Stops_JSON: "",
+      RoundTrip_Custody: "With Me / In Transit",
+      Attempt_Count: 1,
+      Movement_Chain_JSON: "[]"
+    };
+
+    this.saveRelayMeta(nextTask, {
+      chainId,
+      legNumber: nextLegNum,
+      isReturnCollection: false,
+      isForward: false,
+      attemptCount: 1,
+      events: []
+    });
+
+    this._pendingEnquiryConversion = {
+      enquiryTaskId: String(enqTask.Task_ID),
+      leg2TaskId: newId,
+      colStatus
+    };
+
+    this.currentTask = nextTask;
+    this.natureMode = nextTask.Nature_Mode || "Same";
+    this.populateForm(this.currentTask);
+    this.setToggle("dCollectionResultToggle", isSchedule ? "Schedule" : "Docs");
+    this.applyCollectionResultUI(isSchedule ? "Schedule" : "Docs");
+    this.openStage(1);
+    this.updateChainLinkBanner();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    showToast(`Linked Leg #${nextLegNum} (${isSchedule ? "Scheduled Pickup" : "Collection"}) ready — save to complete conversion`);
+  },
+
+  cancelEnquiryConversion() {
+    const conv = this._pendingEnquiryConversion;
+    this._pendingEnquiryConversion = null;
+    if (conv && conv.enquiryTaskId) {
+      this.loadTask(conv.enquiryTaskId, 2);
+      showToast("Conversion cancelled — returned to Enquiry");
+    } else {
+      this.startNewTask(false);
+    }
   },
 
   // =========================================================
@@ -517,6 +639,17 @@ Object.assign(DeliveryModule, {
             method: leg.Report_Method || "Direct",
             legNum
           });
+        } else if (String(leg.Report_Status || "").startsWith("Converted to Collection")) {
+          allEvents.push({
+            dt: leg.Reported_DateTime || leg.Reply_DateTime,
+            action: "Converted to Collection",
+            office: leg.Office_Name || "External Office",
+            actor: "",
+            reason: "",
+            note: leg.Report_Status,
+            method: "",
+            legNum
+          });
         }
         this.getMovementChain(leg).filter(e => e && e.outcome === "Note Logged").forEach(ev => {
           allEvents.push({
@@ -870,7 +1003,7 @@ Object.assign(DeliveryModule, {
     this._tdrConfirmDeleteEvent = false;
 
     const dir = t.Direction || "Outward";
-    const linkedLegs = (dir === "Outward" || dir === "Inward") ? this.getLinkedRelayLegs(t) : [t];
+    const linkedLegs = (dir === "Outward" || dir === "Inward" || dir === "Enquiry") ? this.getLinkedRelayLegs(t) : [t];
     const originLeg = linkedLegs[0] || t;
     const latestLeg = linkedLegs[linkedLegs.length - 1] || t;
     this.latestLegTaskId = latestLeg.Task_ID;
@@ -915,6 +1048,16 @@ Object.assign(DeliveryModule, {
     const metaSubjectLabel = isEnquiryRow ? "Enquiry" : "File";
     const enquiryQuestions = isEnquiryRow ? this.parseEnquiryQuestions(latestLeg) : [];
 
+    let enqRefItems = [];
+    if (isEnquiryRow) {
+      try {
+        const parsedRef = JSON.parse(latestLeg.Items_JSON || "[]");
+        if (Array.isArray(parsedRef)) {
+          enqRefItems = parsedRef.filter(it => it && (String(it.number || "").trim() || String(it.date || "").trim() || String(it.description || "").trim()));
+        }
+      } catch (e) {}
+    }
+
     // Build complete plain-text summary (including full file / enquiry details)
     const plainLines = [
       `${originDir} • ${status.label} — ${flowTitle}`,
@@ -929,6 +1072,16 @@ Object.assign(DeliveryModule, {
       items.forEach((it, i) => {
         plainLines.push(`  ${i + 1}. ${this.formatSingleItemLine(it, latestLeg.Nature)}`);
       });
+    }
+    if (isEnquiryRow && enqRefItems.length) {
+      if (enqRefItems.length === 1) {
+        plainLines.push(`Ref. File: ${this.formatSingleItemLine(enqRefItems[0], "File")}`);
+      } else {
+        plainLines.push(`Ref. File: ${enqRefItems.length} Files`);
+        enqRefItems.forEach((it, i) => {
+          plainLines.push(`  ${i + 1}. ${this.formatSingleItemLine(it, "File")}`);
+        });
+      }
     }
     if (latestLeg.Direction === "Round-Trip" && latestLeg.RoundTrip_Purpose) {
       plainLines.push(`Purpose: ${latestLeg.RoundTrip_Purpose}`);
@@ -1187,6 +1340,19 @@ Object.assign(DeliveryModule, {
         </div>`
       : "";
 
+    const enqRefRowHTML = (isEnquiryRow && enqRefItems.length)
+      ? `<div class="tdr-meta-row">
+          <span class="tdr-meta-label">Ref. File</span>
+          <span class="tdr-meta-val">${
+            enqRefItems.length === 1
+              ? this.escapeReportHtml(this.formatSingleItemLine(enqRefItems[0], "File"))
+              : `${enqRefItems.length} Files<div class="tdr-file-sublist">${enqRefItems.map((it, i) =>
+                  `<div>${i + 1}. ${this.escapeReportHtml(this.formatSingleItemLine(it, "File"))}</div>`
+                ).join("")}</div>`
+          }</span>
+        </div>`
+      : "";
+
     const bodyEl = document.getElementById("deliveryReportBody");
     bodyEl.innerHTML = `
       <div class="tdr-sheet">
@@ -1207,6 +1373,7 @@ Object.assign(DeliveryModule, {
             <span class="tdr-meta-label">${metaSubjectLabel}</span>
             <span class="tdr-meta-val">${this.escapeReportHtml(fileText)}${fileItemsListHTML}</span>
           </div>
+          ${enqRefRowHTML}
           <div class="tdr-meta-row">
             <span class="tdr-meta-label">Started</span>
             <span class="tdr-meta-val">${this.escapeReportHtml(startedText)}</span>

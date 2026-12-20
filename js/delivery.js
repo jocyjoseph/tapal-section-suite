@@ -150,7 +150,10 @@ const DeliveryModule = {
     if (this.isCancelledTask(t) || this.isHeldForCorrection(t) || this.isReturnedClosed(t)) return true;
     const dir = t.Direction || "Outward";
     if (dir === "Inward") return t.Delivery_Status === "Delivered";
-    if (dir === "Enquiry") return Boolean(t.Reply_Text) && t.Report_Status === "Reported";
+    if (dir === "Enquiry") {
+      if (String(t.Report_Status || "").startsWith("Converted to Collection")) return true;
+      return Boolean(t.Reply_Text) && t.Report_Status === "Reported";
+    }
     if (dir === "Round-Trip") return t.Delivery_Status === "Returned" && Boolean(t.Receipt_Given);
     return t.Delivery_Status === "Delivered" && Boolean(t.Receipt_Given);
   },
@@ -259,13 +262,30 @@ const DeliveryModule = {
       : "Choose the task type";
     document.getElementById("btnNewDelivery").classList.toggle("hidden", !isExisting);
 
+    const hasEnqRef = isEnquiry && this.getToggle("dEnquiryHasRefGroup") === "Yes";
+    const attToggleGroupEl = document.getElementById("lblDAttachments")?.closest(".form-group");
+
     document.getElementById("dCollectionModeGroup").classList.toggle("hidden", !isInward || isRetCol);
     document.getElementById("dEnquiryStage1Wrap").classList.toggle("hidden", !isEnquiry);
-    document.getElementById("dDocumentStage1Wrap").classList.toggle("hidden", isEnquiry);
+    document.getElementById("dDocumentStage1Wrap").classList.toggle("hidden", isEnquiry && !hasEnqRef);
+    document.getElementById("dSectionGroup").classList.toggle("hidden", isEnquiry);
+    if (attToggleGroupEl) attToggleGroupEl.classList.toggle("hidden", isEnquiry);
 
     if (isEnquiry) {
       document.getElementById("dTitle1").textContent = "Enquiry";
-      document.getElementById("lblDUrgency").textContent = "4. Urgency Scale";
+      document.getElementById("dRtFileGivenByGroup").classList.add("hidden");
+      document.getElementById("dOfficeNameGroup").classList.add("hidden");
+      document.getElementById("dDesignationGroup").classList.add("hidden");
+      document.getElementById("dNilVisitRemarksGroup").classList.add("hidden");
+      document.getElementById("dPlannedDTGroup").classList.add("hidden");
+      document.getElementById("dAttachmentsBox").classList.add("hidden");
+      document.getElementById("dFileItemsSectionWrap").classList.toggle("hidden", !hasEnqRef);
+      if (hasEnqRef) {
+        document.getElementById("lblDNature").textContent = "Reference File / Document Nature";
+        document.getElementById("lblDItemCount").textContent = "No. of Reference Files";
+        document.getElementById("lblDItemNumbers").textContent = "Reference File Number, Date & Description";
+      }
+      document.getElementById("lblDUrgency").textContent = "5. Urgency Scale";
       document.getElementById("dUrgencyFieldGroup").classList.remove("hidden");
       document.getElementById("btnSaveDStage1").textContent = "Save Enquiry";
     } else if (isRoundTrip) {
@@ -343,8 +363,11 @@ const DeliveryModule = {
     }
 
     if (isEnquiry) {
+      const leadsCol = this.getToggle("dEnquiryLeadColGroup") === "Yes";
       document.getElementById("dTitle2").textContent = "Reply";
-      document.getElementById("btnSaveDStage2").textContent = "Save Reply";
+      document.getElementById("btnSaveDStage2").textContent = leadsCol ? "Save & Continue to Collection →" : "Save Reply";
+      const lblRep = document.getElementById("lblDEnquiryReply");
+      if (lblRep) lblRep.innerHTML = leadsCol ? `1. Reply <span class="muted small">(Optional when converting to Collection)</span>` : "1. Reply";
     } else if (isRoundTrip) {
       document.getElementById("dTitle2").textContent = "Movement";
       document.getElementById("btnSaveDStage2").textContent = "Save Movement";
@@ -547,7 +570,7 @@ const DeliveryModule = {
 
     this.populateForm(this.currentTask);
     this.collapseAllStages();
-    if (typeof this.updateChainBanner === "function") this.updateChainBanner();
+    if (typeof this.updateChainLinkBanner === "function") this.updateChainLinkBanner();
     if (notify) showToast("Form cleared");
   },
 
@@ -563,7 +586,7 @@ const DeliveryModule = {
     this.switchSubView("entry");
     this.populateForm(this.currentTask);
     this.openStage(stageToOpen);
-    if (typeof this.updateChainBanner === "function") this.updateChainBanner();
+    if (typeof this.updateChainLinkBanner === "function") this.updateChainLinkBanner();
     window.scrollTo({ top: 0, behavior: "smooth" });
   },
 
@@ -667,6 +690,17 @@ const DeliveryModule = {
       ? ""
       : (t.Delivery_Status || "");
     if (isRetCol && !s2Status) s2Status = "Delivered";
+    let parsedItems = [];
+    try { parsedItems = JSON.parse(t.Items_JSON || "[]"); } catch (e) {}
+    const hasEnqRefItems = dir === "Enquiry" && Array.isArray(parsedItems) && parsedItems.some(it =>
+      it && (String(it.number || "").trim() || String(it.date || "").trim() || String(it.description || "").trim())
+    );
+    this.setToggle("dEnquiryHasRefGroup", hasEnqRefItems ? "Yes" : "No");
+    this.setToggle("dEnquiryLeadColGroup", "No");
+    this.setToggle("dEnquiryCollectedStatusGroup", "Yes");
+    const colPromptBox = document.getElementById("dEnquiryCollectedPromptBox");
+    if (colPromptBox) colPromptBox.classList.add("hidden");
+
     this.setToggle("dStatusGroup", s2Status);
     this.applyDirectionUI(dir);
 
@@ -683,7 +717,9 @@ const DeliveryModule = {
     document.getElementById("dDesignation").value = t.Designation || "";
     document.getElementById("dSection").value = t.Section || "";
     document.getElementById("dNilVisitRemarks").value = isNil ? (t.Description || "") : "";
-    document.getElementById("dNature").value = isNil ? "File" : (t.Nature || "File");
+    document.getElementById("dNature").value = (isNil || dir === "Enquiry")
+      ? ((parsedItems[0] && parsedItems[0].nature) || "File")
+      : (t.Nature || "File");
     document.getElementById("dItemCount").value = Math.max(1, t.Item_Count || 1);
 
     let items = [];
@@ -1240,13 +1276,21 @@ const DeliveryModule = {
     this.clearQuickFillHelpers();
     const nature = document.getElementById("dNature").value.trim() || "File";
     const count = Math.max(1, Math.min(30, parseInt(document.getElementById("dItemCount").value || "1", 10)));
+    const isEnq = (this.currentTask && this.currentTask.Direction === "Enquiry");
     const isRt = (this.currentTask && this.currentTask.Direction === "Round-Trip");
     const isSched = (this.currentTask && this.currentTask.Direction === "Inward" && this.getToggle("dCollectionResultToggle") === "Schedule");
 
-    document.getElementById("lblDItemCount").textContent = `${isRt ? "4" : "5"}. No. of ${nature}`;
-    document.getElementById("lblDItemNumbers").textContent = isSched
-      ? `6. ${nature} Number, Date & Description (Optional before pickup)`
-      : `${isRt ? "5" : "6"}. ${count > 1 ? nature + " Numbers, Dates & Descriptions" : nature + " Number, Date & Description"}`;
+    if (isEnq) {
+      document.getElementById("lblDItemCount").textContent = `No. of Reference ${nature}s`;
+      document.getElementById("lblDItemNumbers").textContent = count > 1
+        ? `Reference ${nature} Numbers, Dates & Descriptions`
+        : `Reference ${nature} Number, Date & Description`;
+    } else {
+      document.getElementById("lblDItemCount").textContent = `${isRt ? "4" : "5"}. No. of ${nature}`;
+      document.getElementById("lblDItemNumbers").textContent = isSched
+        ? `6. ${nature} Number, Date & Description (Optional before pickup)`
+        : `${isRt ? "5" : "6"}. ${count > 1 ? nature + " Numbers, Dates & Descriptions" : nature + " Number, Date & Description"}`;
+    }
 
     document.getElementById("dSameVariousWrap").classList.toggle("hidden", count <= 1);
     document.getElementById("btnDModeSame").classList.toggle("selected", this.natureMode === "Same");
@@ -1355,7 +1399,7 @@ const DeliveryModule = {
       document.getElementById("dSummary1").textContent = s1Done ? `To ${t.Office_Name} (Enquirer: ${t.Enquirer_Name || "Staff"})` : "Not saved yet";
       const s2Done = Boolean(t.Reply_Text);
       document.getElementById("dSummary2").textContent = s2Done ? `Reply${t.Respondent_Name ? " by " + t.Respondent_Name : ""} (${DateTimeHelper.formatShort(t.Reply_DateTime)})` : "Pending";
-      const s3Done = t.Report_Status === "Reported";
+      const s3Done = t.Report_Status === "Reported" || String(t.Report_Status || "").startsWith("Converted to Collection");
       document.getElementById("dSummary3").textContent = t.Report_Status ? `${t.Report_Status}${t.Report_Method ? " via " + t.Report_Method : ""}` : "Pending";
       document.getElementById("dCard1").classList.toggle("completed", s1Done);
       document.getElementById("dCard2").classList.toggle("completed", s2Done);
@@ -1565,6 +1609,31 @@ const DeliveryModule = {
           document.getElementById("dEnquiryReportedDT").value = DateTimeHelper.nowLocalISO();
           this.updateAutoLabels();
         }
+      });
+    });
+
+    document.querySelectorAll("#dEnquiryHasRefGroup button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        this.setToggle("dEnquiryHasRefGroup", btn.dataset.val);
+        this.applyDirectionUI("Enquiry");
+        if (btn.dataset.val === "Yes") {
+          this.renderDynamicItems(this.collectDynamicItems());
+        }
+      });
+    });
+
+    document.querySelectorAll("#dEnquiryLeadColGroup button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        this.setToggle("dEnquiryLeadColGroup", btn.dataset.val);
+        const isYes = btn.dataset.val === "Yes";
+        document.getElementById("dEnquiryCollectedPromptBox").classList.toggle("hidden", !isYes);
+        this.applyDirectionUI("Enquiry");
+      });
+    });
+
+    document.querySelectorAll("#dEnquiryCollectedStatusGroup button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        this.setToggle("dEnquiryCollectedStatusGroup", btn.dataset.val);
       });
     });
 

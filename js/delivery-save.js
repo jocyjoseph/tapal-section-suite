@@ -17,6 +17,27 @@ Object.assign(DeliveryModule, {
       if (!toOffice) { showToast("Enter To Office Name."); document.getElementById("dEnquiryOfficeName").focus(); return; }
       if (!enquiries.length) { showToast("Enter at least 1 Enquiry."); return; }
 
+      const hasRef = this.getToggle("dEnquiryHasRefGroup") === "Yes";
+      if (hasRef) {
+        const refItems = this.collectDynamicItems();
+        const blankRefIdx = refItems.findIndex(it => !String(it.number || "").trim());
+        if (blankRefIdx !== -1) {
+          showToast(`Enter Reference File/Doc Number for Item #${blankRefIdx + 1} (or type "Unnumbered" / remove row).`);
+          const targetInp = document.querySelector(`#dDynamicItemsWrap .file-item-card[data-item-idx="${blankRefIdx}"] .d-item-number`);
+          if (targetInp) targetInp.focus();
+          return;
+        }
+        this.currentTask.Item_Count = refItems.length;
+        this.currentTask.Nature_Mode = this.natureMode;
+        this.currentTask.Items_JSON = JSON.stringify(refItems);
+        this.currentTask.Description = refItems.map(it => it.description).filter(Boolean).join(" | ");
+      } else {
+        this.currentTask.Item_Count = 0;
+        this.currentTask.Nature_Mode = "Same";
+        this.currentTask.Items_JSON = "[]";
+        this.currentTask.Description = "";
+      }
+
       this.currentTask.Enquirer_Name = enquirer;
       this.currentTask.Office_Name = toOffice;
       this.currentTask.Enquiries_JSON = JSON.stringify(enquiries);
@@ -145,11 +166,34 @@ Object.assign(DeliveryModule, {
     this.updateStageSummaries();
     await AppStore.pushAction("saveDelivery", this.currentTask);
 
+    // If this task was launched from an Enquiry ("Converted to Collection"), close Leg #1 now
+    if (this._pendingEnquiryConversion && String(this._pendingEnquiryConversion.leg2TaskId) === String(this.currentTask.Task_ID)) {
+      const conv = this._pendingEnquiryConversion;
+      this._pendingEnquiryConversion = null;
+      const enqTask = AppStore.deliveries.find(x => String(x.Task_ID) === String(conv.enquiryTaskId));
+      if (enqTask) {
+        const legNum = this.getLegNumber(this.currentTask);
+        const convDT = this.currentTask.Created_DateTime || DateTimeHelper.nowLocalISO();
+        enqTask.Report_Status = `Converted to Collection (Leg #${legNum}: ${this.currentTask.Task_ID})`;
+        enqTask.Reported_DateTime = convDT;
+        this.appendRelayEvent(enqTask, {
+          attempt: 1,
+          outcome: "Converted to Collection",
+          dt: convDT,
+          office: enqTask.Office_Name || "",
+          comments: `Linked to Leg #${legNum} (${this.currentTask.Task_ID})`
+        });
+        this.upsertLocalTask(enqTask);
+        await AppStore.pushAction("saveDelivery", enqTask);
+      }
+      if (typeof this.updateChainLinkBanner === "function") this.updateChainLinkBanner();
+    }
+
     if (direction === "Inward" && this.isScheduledPickup(this.currentTask)) {
       showToast("Pickup scheduled ✓");
       this.collapseAllStages();
       this.switchSubView("tasks");
-    } else if (direction === "Inward" && this.getLegNumber(this.currentTask) <= 1) {
+    } else if (direction === "Inward" && !this.isScheduledPickup(this.currentTask)) {
       showToast("Collection saved — moved to Completed ✓");
       this.collapseAllStages();
       this.switchSubView("unreported");
@@ -263,8 +307,19 @@ Object.assign(DeliveryModule, {
 
     if (dir === "Enquiry") {
       if (!this.currentTask.Enquiry_Text) { showToast("Save Enquiry first."); this.openStage(1); return; }
-      const reply = document.getElementById("dReplyText").value.trim();
-      if (!reply) { showToast("Enter the Reply."); document.getElementById("dReplyText").focus(); return; }
+      const leadsToCol = this.getToggle("dEnquiryLeadColGroup") === "Yes";
+      const colStatus = this.getToggle("dEnquiryCollectedStatusGroup") || "Yes";
+      let reply = document.getElementById("dReplyText").value.trim();
+
+      if (!leadsToCol && !reply) {
+        showToast("Enter the Reply.");
+        document.getElementById("dReplyText").focus();
+        return;
+      }
+      if (leadsToCol && !reply) {
+        reply = colStatus === "Schedule" ? "Scheduled for pickup" : "Document handed over for collection";
+      }
+
       this.currentTask.Reply_Text = reply;
       this.currentTask.Respondent_Name = document.getElementById("dRespondentName").value.trim();
       this.currentTask.Reply_DateTime = document.getElementById("dReplyDT").value || DateTimeHelper.nowLocalISO();
@@ -273,6 +328,11 @@ Object.assign(DeliveryModule, {
       this.upsertLocalTask(this.currentTask);
       this.updateStageSummaries();
       await AppStore.pushAction("saveDelivery", this.currentTask);
+
+      if (leadsToCol) {
+        this.launchCollectionFromEnquiry(this.currentTask, colStatus);
+        return;
+      }
 
       if (this.activeTrip && this.isItemInActiveTrip("delivery", this.currentTask.Task_ID)) {
         showToast("Reply saved ✓ Advancing trip...");
