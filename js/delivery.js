@@ -438,7 +438,7 @@ const DeliveryModule = {
       document.getElementById("dTitle2").textContent = "Reply";
       document.getElementById("btnSaveDStage2").textContent = leadsCol ? "Save & Continue to Collection →" : "Save Reply";
       const lblRep = document.getElementById("lblDEnquiryReply");
-      if (lblRep) lblRep.innerHTML = leadsCol ? `1. Reply <span class="muted small">(Optional when converting to Collection)</span>` : "1. Reply";
+      if (lblRep) lblRep.innerHTML = leadsCol ? `Reply <span class="muted small">(Optional when converting to Collection)</span>` : "Reply";
     } else if (isRoundTrip) {
       document.getElementById("dTitle2").textContent = "Movement";
       document.getElementById("btnSaveDStage2").textContent = "Save Movement";
@@ -446,15 +446,15 @@ const DeliveryModule = {
       document.getElementById("dTitle2").textContent = "Pickup at Office";
     } else if (isInward) {
       document.getElementById("dTitle2").textContent = isRetCol ? "Return Handover to Section" : "Handover";
-      document.getElementById("lblDStage2Status").textContent = "1. Handover Status";
-      document.getElementById("lblDStage2Receiver").textContent = "3. Receiver's Name (Our Office Staff)";
-      document.getElementById("dStage2ReceiverName").placeholder = "Staff in our office who received the file/doc...";
+      document.getElementById("lblDStage2Status").textContent = "Handover Status";
+      document.getElementById("lblDStage2Receiver").textContent = "Receiver's Name";
+      document.getElementById("dStage2ReceiverName").placeholder = "Staff in our office who received the file/doc";
       document.getElementById("btnSaveDStage2").textContent = isRetCol ? "Save Return Handover" : "Save Handover";
     } else {
       document.getElementById("dTitle2").textContent = attNum > 1 ? `Delivery (Attempt #${attNum})` : "Delivery";
-      document.getElementById("lblDStage2Status").textContent = "1. Delivery Outcome";
-      document.getElementById("lblDStage2Receiver").textContent = "3. Receiver's Name (At External Office)";
-      document.getElementById("dStage2ReceiverName").placeholder = "Person at external office who accepted / returned the file...";
+      document.getElementById("lblDStage2Status").textContent = "Delivery Outcome";
+      document.getElementById("lblDStage2Receiver").textContent = "Receiver's Name";
+      document.getElementById("dStage2ReceiverName").placeholder = "Person at external office who accepted the file";
       document.getElementById("btnSaveDStage2").textContent = "Save Delivery";
     }
 
@@ -561,8 +561,8 @@ const DeliveryModule = {
     if (prefix === "d") {
       document.getElementById("dReceiptNoBox").classList.toggle("hidden", !isNo);
       document.getElementById("dReceiptYesFields").classList.toggle("hidden", !isYesOrVerbal);
-      document.getElementById("lblDReceiptReceiver").textContent = isVerbal ? "2. Reported To (Staff Name)" : "2. Receipt Receiver's Name";
-      document.getElementById("dReceiverName").placeholder = isVerbal ? "Staff informed verbally..." : "Staff who received the signed receipt";
+      document.getElementById("lblDReceiptReceiver").textContent = isVerbal ? "Reported To (Staff Name)" : "Receipt Receiver's Name";
+      document.getElementById("dReceiverName").placeholder = isVerbal ? "Staff informed verbally" : "Staff who received the signed receipt";
     } else if (prefix === "rt") {
       document.getElementById("dRtReceiptNoBox").classList.toggle("hidden", !isNo);
       document.getElementById("dRtReceiptYesFields").classList.toggle("hidden", !isYesOrVerbal);
@@ -859,8 +859,10 @@ const DeliveryModule = {
 
     const showReason = s2Status === "Not Delivered" || s2Status === "Returned";
     document.getElementById("dNotDeliveredBox").classList.toggle("hidden", !showReason);
-    document.getElementById("lblDNotDelivReason").textContent = s2Status === "Returned" ? "2. Defect / Return Reason (Required)" : "2. Not Delivered Reason (Required)";
+    document.getElementById("lblDNotDelivReason").textContent = s2Status === "Returned" ? "Rejection/Return Reason" : "Not Delivered Reason";
     document.getElementById("dNotDelivReason").value = t.Not_Delivered_Reason || "";
+    const recGrp = document.getElementById("dStage2ReceiverGroup");
+    if (recGrp) recGrp.classList.toggle("hidden", s2Status === "Not Delivered");
     document.getElementById("dCompletedDT").value = DateTimeHelper.toDateTimeLocalValue(t.Completed_DateTime);
     document.getElementById("dStage2ReceiverName").value = t.Stage2_Receiver_Name || "";
     document.getElementById("dStage2Comments").value = t.Stage2_Comments || "";
@@ -1864,12 +1866,6 @@ const DeliveryModule = {
       this.renderAttachmentRows(this.collectAttachments());
     });
 
-    const setTodayHour = (hr) => {
-      const d = new Date(); d.setHours(hr, 0, 0, 0); d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
-      document.getElementById("dPlannedDT").value = d.toISOString().slice(0, 16);
-    };
-    document.getElementById("btnDPlanToday3PM").addEventListener("click", () => setTodayHour(15));
-    document.getElementById("btnDPlanToday5PM").addEventListener("click", () => setTodayHour(17));
     document.querySelectorAll("#dUrgencyGroup button").forEach(btn => btn.addEventListener("click", () => this.setToggle("dUrgencyGroup", btn.dataset.val)));
 
     document.querySelectorAll("#dStatusGroup button").forEach(btn => {
@@ -1877,7 +1873,9 @@ const DeliveryModule = {
         const val = btn.dataset.val;
         this.setToggle("dStatusGroup", val);
         document.getElementById("dNotDeliveredBox").classList.toggle("hidden", val !== "Not Delivered" && val !== "Returned");
-        document.getElementById("lblDNotDelivReason").textContent = val === "Returned" ? "2. Defect / Return Reason (Required)" : "2. Not Delivered Reason (Required)";
+        document.getElementById("lblDNotDelivReason").textContent = val === "Returned" ? "Rejection/Return Reason" : "Not Delivered Reason";
+        const recGrp = document.getElementById("dStage2ReceiverGroup");
+        if (recGrp) recGrp.classList.toggle("hidden", val === "Not Delivered");
         this.applyDirectionUI(this.currentTask.Direction || "Outward");
       });
     });

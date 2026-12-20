@@ -1,4 +1,4 @@
-const CACHE_NAME = "tapal-suite-v61";
+const CACHE_NAME = "tapal-suite-v62";
 const ASSETS = [
   "./",
   "./index.html",

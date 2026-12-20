@@ -1978,3 +1978,30 @@ input[type="text"], input[type="number"], input[type="datetime-local"], input[ty
     max-width: none;
   }
 }
+/* Match Attachments Yes/No button height to Planned Delivery Time input */
+#dsub-entry #dPlannedDT {
+  height: 38px;
+  max-width: 220px;
+}
+#dsub-entry .sched-att-toggle .toggle-btn {
+  height: 38px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Unified color scheme for all Stage 2 & Stage 3 segmented toggles */
+#dsub-entry .sched-sub-seg .toggle-btn[data-val="No"].selected,
+#dsub-entry .sched-sub-seg .toggle-btn[data-val="Not Delivered"].selected,
+#dsub-entry .sched-sub-seg .toggle-btn[data-val="Not Collected"].selected,
+#dsub-entry .sched-sub-seg .toggle-btn[data-val="Not Reported"].selected {
+  background: #fee2e2;
+  color: #b91c1c;
+  box-shadow: inset 0 0 0 1px #ef4444;
+}
+#dsub-entry .sched-sub-seg .toggle-btn[data-val="Returned"].selected {
+  background: #fef3c7;
+  color: #92400e;
+  box-shadow: inset 0 0 0 1px #f59e0b;
+}
