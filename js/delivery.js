@@ -280,9 +280,10 @@ const DeliveryModule = {
       "Round-Trip": "Round-Trip"
     };
 
+    document.getElementById("dsub-entry")?.classList.toggle("sched-new-mode", !isExisting && !this.allExpanded);
     document.getElementById("dSchedulingInstruction").textContent = isExisting
       ? `Editing ${dirTitles[dir]}: ${this.currentTask.Office_Name || "Task"}`
-      : "Choose the task type";
+      : "New Task";
     document.getElementById("btnNewDelivery").classList.toggle("hidden", !isExisting);
 
     const hasEnqRef = isEnquiry && this.getToggle("dEnquiryHasRefGroup") === "Yes";
@@ -304,11 +305,11 @@ const DeliveryModule = {
       document.getElementById("dAttachmentsBox").classList.add("hidden");
       document.getElementById("dFileItemsSectionWrap").classList.toggle("hidden", !hasEnqRef);
       if (hasEnqRef) {
-        document.getElementById("lblDNature").textContent = "Reference File / Document Nature";
-        document.getElementById("lblDItemCount").textContent = "No. of Reference Files";
-        document.getElementById("lblDItemNumbers").textContent = "Reference File Number, Date & Description";
+        document.getElementById("lblDNature").textContent = "Reference Type";
+        document.getElementById("lblDItemCount").textContent = "Count";
+        document.getElementById("lblDItemNumbers").textContent = "Reference Files";
       }
-      document.getElementById("lblDUrgency").textContent = "5. Urgency Scale";
+      document.getElementById("lblDUrgency").textContent = "Priority";
       document.getElementById("dUrgencyFieldGroup").classList.remove("hidden");
       document.getElementById("btnSaveDStage1").textContent = "Save Enquiry";
     } else if (isRoundTrip) {
@@ -318,15 +319,15 @@ const DeliveryModule = {
       document.getElementById("dDesignationGroup").classList.add("hidden");
       document.getElementById("dNilVisitRemarksGroup").classList.add("hidden");
       document.getElementById("dFileItemsSectionWrap").classList.remove("hidden");
-      document.getElementById("lblDSection").textContent = "2. Section";
-      document.getElementById("lblDNature").textContent = "3. Nature of File / Document";
-      document.getElementById("lblDItemCount").textContent = "4. No. of File / Document";
-      document.getElementById("lblDItemNumbers").textContent = "5. File Number, Date & Description";
-      document.getElementById("lblDAttachments").textContent = "6. Attachments?";
+      document.getElementById("lblDSection").textContent = "Section";
+      document.getElementById("lblDNature").textContent = "Document Type";
+      document.getElementById("lblDItemCount").textContent = "Count";
+      document.getElementById("lblDItemNumbers").textContent = "Files / Documents";
+      document.getElementById("lblDAttachments").textContent = "Attachments";
       document.getElementById("dPlannedDTGroup").classList.add("hidden");
       document.getElementById("dUrgencyFieldGroup").classList.remove("hidden");
-      document.getElementById("lblDUrgency").textContent = "7. Urgency Scale";
-      document.getElementById("btnSaveDStage1").textContent = "Save Preparation";
+      document.getElementById("lblDUrgency").textContent = "Priority";
+      document.getElementById("btnSaveDStage1").textContent = "Save Round-Trip";
     } else if (isInward) {
       this.applyCollectionResultUI(this.getToggle("dCollectionResultToggle") || "Docs");
     } else {
@@ -336,17 +337,17 @@ const DeliveryModule = {
       document.getElementById("dDesignationGroup").classList.remove("hidden");
       document.getElementById("dNilVisitRemarksGroup").classList.add("hidden");
       document.getElementById("dFileItemsSectionWrap").classList.remove("hidden");
-      document.getElementById("lblDOfficeName").textContent = "1. To Office Name";
-      document.getElementById("lblDDesignation").textContent = "2. Designation";
-      document.getElementById("lblDSection").textContent = "3. Section";
-      document.getElementById("lblDNature").textContent = "4. Nature of File / Document";
-      document.getElementById("lblDItemCount").textContent = "5. No. of File / Document";
-      document.getElementById("lblDItemNumbers").textContent = "6. File Number, Date & Description";
-      document.getElementById("lblDAttachments").textContent = "7. Attachments?";
+      document.getElementById("lblDOfficeName").textContent = "To Office";
+      document.getElementById("lblDDesignation").textContent = "Designation";
+      document.getElementById("lblDSection").textContent = "Section";
+      document.getElementById("lblDNature").textContent = "Document Type";
+      document.getElementById("lblDItemCount").textContent = "Count";
+      document.getElementById("lblDItemNumbers").textContent = "Files / Documents";
+      document.getElementById("lblDAttachments").textContent = "Attachments";
       document.getElementById("dPlannedDTGroup").classList.remove("hidden");
       document.getElementById("dUrgencyFieldGroup").classList.remove("hidden");
-      document.getElementById("lblDUrgency").textContent = "9. Urgency Scale";
-      document.getElementById("btnSaveDStage1").textContent = "Save Preparation";
+      document.getElementById("lblDUrgency").textContent = "Priority";
+      document.getElementById("btnSaveDStage1").textContent = "Save Delivery";
     }
 
     const colMode = this.getToggle("dCollectionResultToggle") || "Docs";
@@ -476,9 +477,9 @@ const DeliveryModule = {
 
     if (isNil) {
       document.getElementById("dTitle1").textContent = "Collection";
-      document.getElementById("lblDOfficeName").textContent = "1. Office Visited";
+      document.getElementById("lblDOfficeName").textContent = "Office Visited";
       document.getElementById("dDesignationGroup").classList.add("hidden");
-      document.getElementById("lblDSection").innerHTML = `2. Section / Counter Checked <span class="muted small">(Optional)</span>`;
+      document.getElementById("lblDSection").innerHTML = `Section / Counter <span class="muted small">(Optional)</span>`;
       document.getElementById("dNilVisitRemarksGroup").classList.remove("hidden");
       document.getElementById("dFileItemsSectionWrap").classList.add("hidden");
       document.getElementById("dUrgencyFieldGroup").classList.add("hidden");
@@ -486,20 +487,20 @@ const DeliveryModule = {
       document.getElementById("btnSaveDStage1").textContent = "Save Nil Visit";
     } else {
       document.getElementById("dTitle1").textContent = isRetCol ? "Return Collection" : isSched ? "Schedule Pickup" : "Collection";
-      document.getElementById("lblDOfficeName").textContent = "1. From Office Name";
+      document.getElementById("lblDOfficeName").textContent = "From Office";
       document.getElementById("dDesignationGroup").classList.remove("hidden");
-      document.getElementById("lblDDesignation").textContent = "2. Designation";
-      document.getElementById("lblDSection").textContent = "3. Receiving Section (Our Office)";
+      document.getElementById("lblDDesignation").textContent = "Designation";
+      document.getElementById("lblDSection").textContent = "Receiving Section";
       document.getElementById("dNilVisitRemarksGroup").classList.add("hidden");
       document.getElementById("dFileItemsSectionWrap").classList.remove("hidden");
-      document.getElementById("lblDNature").textContent = "4. Nature of File / Document";
-      document.getElementById("lblDItemCount").textContent = "5. No. of File / Document";
+      document.getElementById("lblDNature").textContent = "Document Type";
+      document.getElementById("lblDItemCount").textContent = "Count";
       document.getElementById("lblDItemNumbers").textContent = isSched
-        ? "6. File Number, Date & Description (Optional before pickup)"
-        : "6. File Number, Date & Description";
-      document.getElementById("lblDAttachments").textContent = "7. Attachments?";
+        ? "Expected Files (Optional before pickup)"
+        : "Files / Documents";
+      document.getElementById("lblDAttachments").textContent = "Attachments";
       document.getElementById("dUrgencyFieldGroup").classList.remove("hidden");
-      document.getElementById("lblDUrgency").textContent = "8. Urgency Scale";
+      document.getElementById("lblDUrgency").textContent = "Priority";
       document.getElementById("dCard2").classList.remove("hidden");
       document.getElementById("btnSaveDStage1").textContent = isSched ? "Schedule Pickup" : "Save Collection";
     }
@@ -620,7 +621,7 @@ const DeliveryModule = {
     };
 
     this.populateForm(this.currentTask);
-    this.collapseAllStages();
+    this.openStage(1);
     if (typeof this.updateChainLinkBanner === "function") this.updateChainLinkBanner();
     if (notify) showToast("Form cleared");
   },
@@ -643,7 +644,7 @@ const DeliveryModule = {
 
   openStage(stageNum) {
     this.allExpanded = false;
-    document.getElementById("btnToggleExpandAllDelivery").textContent = "Expand All";
+    document.getElementById("btnToggleExpandAllDelivery").textContent = "All Stages";
     const dir = this.currentTask.Direction || "Outward";
 
     if (stageNum === 1) {
@@ -704,16 +705,21 @@ const DeliveryModule = {
 
   collapseAllStages() {
     this.allExpanded = false;
-    document.getElementById("btnToggleExpandAllDelivery").textContent = "Expand All";
+    document.getElementById("btnToggleExpandAllDelivery").textContent = "All Stages";
+    const isExisting = this.currentTask && AppStore.deliveries.some(t => t.Task_ID === this.currentTask.Task_ID);
+    document.getElementById("dsub-entry")?.classList.toggle("sched-new-mode", !isExisting);
     [1, 2, 3].forEach(n => {
-      document.getElementById(`dBody${n}`).classList.add("collapsed");
-      document.getElementById(`dChev${n}`).textContent = "▶";
+      const keepOpen = !isExisting && n === 1;
+      document.getElementById(`dBody${n}`).classList.toggle("collapsed", !keepOpen);
+      document.getElementById(`dChev${n}`).textContent = keepOpen ? "▼" : "▶";
     });
   },
 
   toggleExpandAll() {
     this.allExpanded = !this.allExpanded;
-    document.getElementById("btnToggleExpandAllDelivery").textContent = this.allExpanded ? "Collapse All" : "Expand All";
+    document.getElementById("btnToggleExpandAllDelivery").textContent = this.allExpanded ? "Single Stage" : "All Stages";
+    const isExisting = this.currentTask && AppStore.deliveries.some(t => t.Task_ID === this.currentTask.Task_ID);
+    document.getElementById("dsub-entry")?.classList.toggle("sched-new-mode", !isExisting && !this.allExpanded);
     if (this.allExpanded) {
       ["dCreatedDT", "dCompletedDT", "dPickupDT", "dReportedDT", "dReplyDT", "dEnquiryReportedDT", "dRtReturnDT", "dReturnHandoverDT"].forEach(id => {
         const inp = document.getElementById(id);
@@ -723,8 +729,9 @@ const DeliveryModule = {
       this.updateAutoLabels();
     }
     [1, 2, 3].forEach(n => {
-      document.getElementById(`dBody${n}`).classList.toggle("collapsed", !this.allExpanded);
-      document.getElementById(`dChev${n}`).textContent = this.allExpanded ? "▼" : "▶";
+      const open = this.allExpanded || (!isExisting && n === 1);
+      document.getElementById(`dBody${n}`).classList.toggle("collapsed", !open);
+      document.getElementById(`dChev${n}`).textContent = open ? "▼" : "▶";
     });
   },
 
@@ -1332,15 +1339,15 @@ const DeliveryModule = {
     const isSched = (this.currentTask && this.currentTask.Direction === "Inward" && this.getToggle("dCollectionResultToggle") === "Schedule");
 
     if (isEnq) {
-      document.getElementById("lblDItemCount").textContent = `No. of Reference ${nature}s`;
+      document.getElementById("lblDItemCount").textContent = "Count";
       document.getElementById("lblDItemNumbers").textContent = count > 1
-        ? `Reference ${nature} Numbers, Dates & Descriptions`
-        : `Reference ${nature} Number, Date & Description`;
+        ? `Reference ${nature}s`
+        : `Reference ${nature}`;
     } else {
-      document.getElementById("lblDItemCount").textContent = `${isRt ? "4" : "5"}. No. of ${nature}`;
+      document.getElementById("lblDItemCount").textContent = "Count";
       document.getElementById("lblDItemNumbers").textContent = isSched
-        ? `6. ${nature} Number, Date & Description (Optional before pickup)`
-        : `${isRt ? "5" : "6"}. ${count > 1 ? nature + " Numbers, Dates & Descriptions" : nature + " Number, Date & Description"}`;
+        ? `Expected ${nature}s (Optional before pickup)`
+        : (count > 1 ? `${nature}s` : `${nature} Details`);
     }
 
     document.getElementById("dSameVariousWrap").classList.toggle("hidden", count <= 1);

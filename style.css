@@ -1584,3 +1584,218 @@ input[type="text"], input[type="number"], input[type="datetime-local"], input[ty
 .tdr-step-details > div + div {
   margin-top: 2px;
 }
+
+/* =========================================================
+   SCHEDULING TAB — QUIET LEDGER REDESIGN (#dsub-entry)
+   ========================================================= */
+#dsub-entry .sched-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+#dsub-entry .sched-mode-label {
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+#dsub-entry .sched-link-btn {
+  border: none;
+  background: transparent;
+  color: var(--primary);
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 2px 6px;
+}
+#dsub-entry .sched-link-btn:hover {
+  text-decoration: underline;
+}
+
+/* 4-Segment Task Type Bar */
+#dsub-entry .sched-seg-bar {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  background: #e2e8f0;
+  padding: 4px;
+  border-radius: 10px;
+  margin-bottom: 10px;
+}
+
+#dsub-entry .sched-seg-bar .toggle-btn {
+  border: none;
+  background: transparent;
+  color: #475569;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 8px 4px;
+  border-radius: 7px;
+  white-space: nowrap;
+  transition: all 0.15s;
+}
+
+#dsub-entry .sched-seg-bar .toggle-btn.selected {
+  background: #fff;
+  color: var(--primary);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+}
+
+/* Sub-segmented bars (Collection Mode, Same/Various, Priority) */
+#dsub-entry .sched-sub-seg {
+  display: flex;
+  gap: 4px;
+  background: #f1f5f9;
+  padding: 3px;
+  border-radius: 9px;
+  border: 1px solid #e2e8f0;
+}
+
+#dsub-entry .sched-sub-seg .toggle-btn {
+  flex: 1;
+  border: none;
+  background: transparent;
+  color: #475569;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 7px 6px;
+  border-radius: 6px;
+}
+
+#dsub-entry .sched-sub-seg .toggle-btn.selected {
+  background: #fff;
+  color: var(--primary);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+/* Priority Color Accents */
+#dsub-entry .sched-priority-bar .toggle-btn[data-val="Urgent"].selected {
+  background: #fffbeb;
+  color: #b45309;
+  box-shadow: inset 0 0 0 1px #fcd34d;
+}
+#dsub-entry .sched-priority-bar .toggle-btn[data-val="Very Urgent"].selected {
+  background: #fef2f2;
+  color: #b91c1c;
+  box-shadow: inset 0 0 0 1px #fca5a5;
+}
+
+/* Clean New-Task Mode: hide empty Stage 2/3 & Stage 1 accordion header */
+#dsub-entry.sched-new-mode #dCard2,
+#dsub-entry.sched-new-mode #dCard3 {
+  display: none !important;
+}
+#dsub-entry.sched-new-mode #dCard1 .accordion-header {
+  display: none;
+}
+#dsub-entry.sched-new-mode #dCard1 {
+  border-left: 1px solid #e2e8f0;
+}
+#dsub-entry.sched-new-mode #dCard1 .accordion-body {
+  border-top: none;
+  padding-top: 12px;
+}
+
+/* Quiet Date/Time Strip */
+#dsub-entry .sched-dt-strip {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+#dsub-entry .sched-dt-strip .auto-dt-value {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #334155;
+}
+
+/* 2-Column Paired Rows */
+#dsub-entry .sched-pair {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-top: 11px;
+}
+#dsub-entry .sched-pair > .form-group {
+  flex: 1;
+  min-width: 0;
+  margin-top: 0;
+}
+
+/* Compact Inline Yes/No Toggles (Attachments, Reference File) */
+#dsub-entry .sched-inline-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+}
+#dsub-entry .sched-compact-toggle {
+  width: 112px;
+  gap: 4px;
+  flex-shrink: 0;
+}
+#dsub-entry .sched-compact-toggle .toggle-btn {
+  padding: 5px 8px;
+  font-size: 0.76rem;
+  border-radius: 6px;
+}
+#dsub-entry .sched-compact-toggle .toggle-btn[data-val="No"].selected {
+  background: #e2e8f0;
+  color: #334155;
+  border-color: #cbd5e1;
+}
+
+/* Calmer File Item Rows & Quick Fill Bar */
+#dsub-entry .sched-qf-bar {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+#dsub-entry .file-item-card {
+  background: #fff;
+  border: none;
+  border-bottom: 1px solid #e2e8f0;
+  border-radius: 0;
+  padding: 8px 2px 10px;
+  margin-bottom: 4px;
+}
+#dsub-entry .file-item-card:last-child {
+  border-bottom: none;
+}
+#dsub-entry .file-item-card .badge.primary {
+  background: #f1f5f9;
+  color: #475569;
+  border: 1px solid #e2e8f0;
+  min-width: 24px;
+}
+
+/* Softer Form Labels Inside Scheduling */
+#dsub-entry label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #475569;
+  margin-bottom: 4px;
+}
+#dsub-entry input[type="text"],
+#dsub-entry input[type="number"],
+#dsub-entry input[type="datetime-local"],
+#dsub-entry input[type="date"],
+#dsub-entry textarea {
+  border-color: #cbd5e1;
+  background: #fff;
+}
+#dsub-entry input:focus,
+#dsub-entry textarea:focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px rgba(15, 76, 129, 0.1);
+}

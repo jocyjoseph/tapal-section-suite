@@ -332,28 +332,25 @@
       <button type="button" class="sub-nav-btn" data-dsub="history"><span>Reported</span></button>
     </div>
 
-    <div id="dsub-entry" class="dsub-panel">
+    <div id="dsub-entry" class="dsub-panel sched-new-mode">
       <div class="scroll-form-zone">
-        <div class="row-between mb-8">
-          <span id="dSchedulingInstruction" class="micro-label" style="margin:0;">Choose the task type</span>
+        <div class="sched-topbar">
+          <span id="dSchedulingInstruction" class="sched-mode-label">New Task</span>
           <div class="row-gap">
             <button type="button" id="btnNewDelivery" class="btn-mini hidden">Reset</button>
-            <button type="button" id="btnToggleExpandAllDelivery" class="btn-mini accent">Expand All</button>
+            <button type="button" id="btnToggleExpandAllDelivery" class="sched-link-btn">All Stages</button>
           </div>
         </div>
         <div id="dChainLinkBanner" class="tdr-chain-banner hidden">
           <span id="dChainLinkText"></span>
           <button type="button" id="btnUnlinkChainTask" class="btn-mini" style="flex-shrink:0;">Unlink</button>
         </div>
-        <section class="card" style="padding:10px 12px;">
-          <div class="micro-label">Task Type</div>
-          <div class="toggle-row" id="dDirectionGroup" style="display:grid; grid-template-columns: repeat(2, 1fr); gap:6px;">
-            <button type="button" class="toggle-btn selected" data-val="Outward">📤 Delivery</button>
-            <button type="button" class="toggle-btn" data-val="Inward">📥 Collection</button>
-            <button type="button" class="toggle-btn" data-val="Enquiry">🔍 Enquiry</button>
-            <button type="button" class="toggle-btn" data-val="Round-Trip">🔄 Round-Trip</button>
-          </div>
-        </section>
+        <div class="sched-seg-bar" id="dDirectionGroup">
+          <button type="button" class="toggle-btn selected" data-val="Outward">Delivery</button>
+          <button type="button" class="toggle-btn" data-val="Inward">Collection</button>
+          <button type="button" class="toggle-btn" data-val="Enquiry">Enquiry</button>
+          <button type="button" class="toggle-btn" data-val="Round-Trip">Round-Trip</button>
+        </div>
 
         <!-- STAGE 1 -->
         <section class="accordion-card" id="dCard1">
@@ -368,19 +365,18 @@
             <span class="chevron" id="dChev1">▶</span>
           </div>
           <div class="accordion-body collapsed" id="dBody1">
-            <div class="form-group hidden" id="dCollectionModeGroup" style="margin-top:0; padding-bottom:8px; border-bottom:1px dashed #cbd5e1;">
-              <label>Collection Status</label>
-              <div class="toggle-row" id="dCollectionResultToggle" style="flex-wrap:wrap;">
-                <button type="button" class="toggle-btn selected" data-val="Docs">📥 Collected</button>
-                <button type="button" class="toggle-btn" data-val="Schedule">🕒 Schedule</button>
-                <button type="button" class="toggle-btn" data-val="Nil">🚫 Nil Visit</button>
+            <div class="form-group hidden" id="dCollectionModeGroup" style="margin-top:0;">
+              <div class="sched-sub-seg" id="dCollectionResultToggle">
+                <button type="button" class="toggle-btn selected" data-val="Docs">Collected Now</button>
+                <button type="button" class="toggle-btn" data-val="Schedule">Schedule Pickup</button>
+                <button type="button" class="toggle-btn" data-val="Nil">Nil Visit</button>
               </div>
             </div>
 
             <div class="form-group">
-              <div class="auto-dt-strip">
+              <div class="auto-dt-strip sched-dt-strip">
                 <span class="auto-dt-value" id="dCreatedDTLabel">Date & Time: Now</span>
-                <button type="button" class="btn-mini" data-toggle-edit="dCreatedDTWrap">✎ Edit</button>
+                <button type="button" class="sched-link-btn" data-toggle-edit="dCreatedDTWrap">Change</button>
               </div>
               <div id="dCreatedDTWrap" class="dt-controls hidden mt-6">
                 <input type="datetime-local" id="dCreatedDT" />
@@ -392,25 +388,25 @@
 
             <div id="dEnquiryStage1Wrap" class="hidden">
               <div class="form-group">
-                <label>1. Enquirer</label>
-                <input type="text" id="dEnquirerName" placeholder="Staff / clerk requesting enquiry..." />
+                <label>Enquirer</label>
+                <input type="text" id="dEnquirerName" placeholder="Staff requesting enquiry..." />
                 <div id="dEnquirerChips" class="chip-wrap"></div>
               </div>
               <div class="form-group">
-                <label>2. To Office</label>
+                <label>To Office</label>
                 <input type="text" id="dEnquiryOfficeName" list="dOfficeList" placeholder="Select or type office name..." />
                 <div id="dEnquiryOfficeChips" class="chip-wrap"></div>
               </div>
               <div class="form-group">
                 <div class="row-between mb-6">
-                  <label style="margin:0;">3. Enquiry / ies</label>
-                  <button type="button" id="btnAddEnquiryItem" class="btn-mini accent">+ Add Enquiry</button>
+                  <label style="margin:0;">Enquiry</label>
+                  <button type="button" id="btnAddEnquiryItem" class="sched-link-btn">+ Add Another</button>
                 </div>
                 <div id="dDynamicEnquiriesWrap"></div>
               </div>
-              <div class="form-group">
-                <label>4. Reference File / Document?</label>
-                <div class="toggle-row" id="dEnquiryHasRefGroup">
+              <div class="form-group sched-inline-toggle">
+                <label style="margin:0;">Reference File?</label>
+                <div class="toggle-row sched-compact-toggle" id="dEnquiryHasRefGroup">
                   <button type="button" class="toggle-btn selected" data-val="No">No</button>
                   <button type="button" class="toggle-btn" data-val="Yes">Yes</button>
                 </div>
@@ -419,82 +415,86 @@
 
             <div id="dDocumentStage1Wrap">
               <div class="form-group hidden" id="dRtFileGivenByGroup">
-                <label>1. File Given by</label>
+                <label>File Given By</label>
                 <input type="text" id="dFileGivenBy" placeholder="Staff who handed over the file..." />
                 <div id="dFileGivenByChips" class="chip-wrap"></div>
               </div>
 
               <div class="form-group" id="dOfficeNameGroup">
-                <label id="lblDOfficeName">1. To Office Name</label>
+                <label id="lblDOfficeName">To Office</label>
                 <input type="text" id="dOfficeName" list="dOfficeList" placeholder="Select or type office name..." />
                 <div id="dOfficeChips" class="chip-wrap"></div>
               </div>
               <datalist id="dOfficeList"></datalist>
 
-              <div class="form-group" id="dDesignationGroup">
-                <label id="lblDDesignation">2. Designation</label>
-                <input type="text" id="dDesignation" list="dDesigList" placeholder="Select or type designation..." />
-                <div id="dDesigChips" class="chip-wrap"></div>
+              <div class="sched-pair">
+                <div class="form-group" id="dDesignationGroup">
+                  <label id="lblDDesignation">Designation</label>
+                  <input type="text" id="dDesignation" list="dDesigList" placeholder="Designation..." />
+                  <div id="dDesigChips" class="chip-wrap"></div>
+                </div>
+
+                <div class="form-group" id="dSectionGroup">
+                  <label id="lblDSection">Section</label>
+                  <input type="text" id="dSection" list="dSectionList" placeholder="Section..." />
+                  <div id="dSectionChips" class="chip-wrap"></div>
+                </div>
               </div>
               <datalist id="dDesigList"></datalist>
-
-              <div class="form-group" id="dSectionGroup">
-                <label id="lblDSection">3. Section</label>
-                <input type="text" id="dSection" list="dSectionList" placeholder="Select or type section..." />
-                <div id="dSectionChips" class="chip-wrap"></div>
-              </div>
               <datalist id="dSectionList"></datalist>
 
               <div class="form-group hidden" id="dNilVisitRemarksGroup">
-                <label>3. Visit Remarks / Official Contacted <span class="muted small">(Optional)</span></label>
+                <label>Visit Remarks <span class="muted small">(Optional)</span></label>
                 <input type="text" id="dNilVisitRemarks" placeholder="e.g. Checked with Tapal clerk; no pending files..." />
               </div>
 
               <div id="dFileItemsSectionWrap">
-                <div class="form-group">
-                  <label id="lblDNature">4. Nature of File / Document</label>
-                  <input type="text" id="dNature" list="dNatureList" value="File" placeholder="e.g. File, Tapal, Cheque, Bill..." />
-                  <div id="dNatureChips" class="chip-wrap"></div>
-                </div>
-                <datalist id="dNatureList"></datalist>
-
-                <div class="form-group">
-                  <label id="lblDItemCount">5. No. of File / Document</label>
-                  <div class="row-gap">
-                    <div class="stepper-row" style="max-width:160px;">
+                <div class="sched-pair">
+                  <div class="form-group" style="flex:1.25;">
+                    <label id="lblDNature">Document Type</label>
+                    <input type="text" id="dNature" list="dNatureList" value="File" placeholder="File, Tapal, Cheque..." />
+                    <div id="dNatureChips" class="chip-wrap"></div>
+                  </div>
+                  <div class="form-group" style="flex:0.85;">
+                    <label id="lblDItemCount">Count</label>
+                    <div class="stepper-row">
                       <button type="button" class="step-btn" id="btnDCountMinus">−</button>
                       <input type="number" id="dItemCount" value="1" min="1" max="30" />
                       <button type="button" class="step-btn" id="btnDCountPlus">+</button>
                     </div>
-                    <div id="dSameVariousWrap" class="toggle-row hidden" style="flex:1;">
-                      <button type="button" class="toggle-btn selected" data-dmode="Same" id="btnDModeSame">Same</button>
-                      <button type="button" class="toggle-btn" data-dmode="Various" id="btnDModeVarious">Various</button>
-                    </div>
                   </div>
                 </div>
+                <datalist id="dNatureList"></datalist>
+
+                <div id="dSameVariousWrap" class="sched-sub-seg hidden mt-6">
+                  <button type="button" class="toggle-btn selected" data-dmode="Same" id="btnDModeSame">Same Type</button>
+                  <button type="button" class="toggle-btn" data-dmode="Various" id="btnDModeVarious">Various Types</button>
+                </div>
+
                 <div class="form-group">
-                  <label id="lblDItemNumbers">6. File Number & Description</label>
+                  <label id="lblDItemNumbers">Files / Documents</label>
                   <!-- Dedicated Quick Fill Action Toolbar -->
-                  <div id="dQuickFillToolbar" class="mb-6 hidden" style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:6px 8px;">
+                  <div id="dQuickFillToolbar" class="sched-qf-bar mb-6 hidden">
                     <div class="row-gap" style="flex-wrap:wrap;">
                       <span class="small muted" style="font-weight:700;">Quick Fill:</span>
-                      <button type="button" class="btn-mini accent" data-item-action="FILL_SERIALS">⚡ Fill Serials</button>
-                      <button type="button" class="btn-mini accent" data-item-action="COPY_NUM">📋 Copy No.</button>
-                      <button type="button" class="btn-mini accent" data-item-action="COPY_DATE">📅 Copy Date</button>
-                      <button type="button" class="btn-mini accent" data-item-action="COPY_DESC">📝 Copy Desc</button>
+                      <button type="button" class="btn-mini accent" data-item-action="FILL_SERIALS">Fill Serials</button>
+                      <button type="button" class="btn-mini accent" data-item-action="COPY_NUM">Copy No.</button>
+                      <button type="button" class="btn-mini accent" data-item-action="COPY_DATE">Copy Date</button>
+                      <button type="button" class="btn-mini accent" data-item-action="COPY_DESC">Copy Desc</button>
                       <button type="button" class="btn-mini" data-item-action="INSERT_TOP">+ Top Row</button>
-                      <button type="button" id="btnOverwriteBelow" class="btn-mini hidden" style="color:#b45309; border-color:#f59e0b; background:#fffbeb;" data-item-action="OVERWRITE_BELOW">↻ Overwrite Below</button>
+                      <button type="button" id="btnOverwriteBelow" class="btn-mini hidden" style="color:#b45309; border-color:#f59e0b; background:#fffbeb;" data-item-action="OVERWRITE_BELOW">Overwrite Below</button>
                     </div>
                     <div id="dSerialSegmentBar" class="row-gap hidden mt-6" style="flex-wrap:wrap; padding-top:6px; border-top:1px dashed #cbd5e1;"></div>
                   </div>
                   <div id="dDynamicItemsWrap"></div>
                   <div id="dPatternChips" class="chip-wrap"></div>
                 </div>
-                <div class="form-group">
-                  <label id="lblDAttachments">7. Attachments?</label>
-                  <div class="toggle-row" id="dAttachToggleGroup">
-                    <button type="button" class="toggle-btn" data-val="Yes">Yes</button>
+
+                <div class="form-group sched-inline-toggle">
+                  <label id="lblDAttachments" style="margin:0;">Attachments</label>
+                  <div class="toggle-row sched-compact-toggle" id="dAttachToggleGroup">
                     <button type="button" class="toggle-btn selected" data-val="No">No</button>
+                    <button type="button" class="toggle-btn" data-val="Yes">Yes</button>
                   </div>
                 </div>
                 <div id="dAttachmentsBox" class="dynamic-schema-box hidden">
@@ -511,20 +511,23 @@
                     <div id="dAttachRowsWrap"></div>
                   </div>
                 </div>
+
                 <div class="form-group" id="dPlannedDTGroup">
-                  <label>8. Planned Delivery Time</label>
-                  <div class="dt-controls">
-                    <input type="datetime-local" id="dPlannedDT" data-allow-future="true" />
-                    <button type="button" class="btn-mini accent" id="btnDPlanToday3PM">3 PM</button>
-                    <button type="button" class="btn-mini accent" id="btnDPlanToday5PM">5 PM</button>
+                  <div class="row-between mb-6">
+                    <label style="margin:0;">Planned Time <span class="muted small">(Optional)</span></label>
+                    <div class="row-gap">
+                      <button type="button" class="btn-mini accent" id="btnDPlanToday3PM">3 PM</button>
+                      <button type="button" class="btn-mini accent" id="btnDPlanToday5PM">5 PM</button>
+                    </div>
                   </div>
+                  <input type="datetime-local" id="dPlannedDT" data-allow-future="true" />
                 </div>
               </div>
             </div>
 
             <div class="form-group" id="dUrgencyFieldGroup">
-              <label id="lblDUrgency">Urgency Scale</label>
-              <div class="toggle-row" id="dUrgencyGroup">
+              <label id="lblDUrgency">Priority</label>
+              <div class="sched-sub-seg sched-priority-bar" id="dUrgencyGroup">
                 <button type="button" class="toggle-btn selected" data-val="Normal">Normal</button>
                 <button type="button" class="toggle-btn" data-val="Urgent">Urgent</button>
                 <button type="button" class="toggle-btn" data-val="Very Urgent">Very Urgent</button>
