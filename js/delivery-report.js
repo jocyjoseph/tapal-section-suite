@@ -500,11 +500,10 @@ Object.assign(DeliveryModule, {
       label.includes("not delivered") ||
       label.includes("not collected") ||
       label.includes("collected") ||
-      label.includes("pickup") ||
+      (label.includes("pickup") && !label.includes("scheduled for pickup")) ||
       label.includes("nil visit") ||
       label.includes("visited office") ||
       label.includes("reply received") ||
-      label.includes("enquiry logged") ||
       (label.includes("delivered") && !label.includes("not delivered"))
     ) {
       return extOffice;
@@ -514,6 +513,8 @@ Object.assign(DeliveryModule, {
     if (
       label.includes("prepared") ||
       label.includes("forwarding planned") ||
+      label.includes("scheduled for pickup") ||
+      label.includes("enquiry logged") ||
       label.includes("receipt") ||
       label.includes("reported") ||
       label.includes("handed over") ||
@@ -609,7 +610,7 @@ Object.assign(DeliveryModule, {
         allEvents.push({
           dt: leg.Created_DateTime,
           action: "Enquiry Logged",
-          office: leg.Office_Name || "External Office",
+          office: myOffice,
           actor: leg.Enquirer_Name ? `Enquirer: ${leg.Enquirer_Name}` : "",
           reason: "",
           note: leg.Enquiry_Text || "",
@@ -751,7 +752,7 @@ Object.assign(DeliveryModule, {
           allEvents.push({
             dt: leg.Created_DateTime,
             action: this.isScheduledPickup(leg) ? "Scheduled for Pickup" : "Collected from Office",
-            office: leg.Office_Name || "External Office",
+            office: this.isScheduledPickup(leg) ? myOffice : (leg.Office_Name || "External Office"),
             actor: "",
             reason: leg.Not_Delivered_Reason || "",
             note: "",
