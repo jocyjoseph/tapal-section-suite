@@ -166,7 +166,7 @@ Object.assign(DeliveryModule, {
     this.updateStageSummaries();
     await AppStore.pushAction("saveDelivery", this.currentTask);
 
-    // If this task was launched from an Enquiry ("Converted to Collection"), close Leg #1 now
+    // If this task was launched from an Enquiry, log the link on Leg #1 while keeping Reporting & Handover flexible
     if (this._pendingEnquiryConversion && String(this._pendingEnquiryConversion.leg2TaskId) === String(this.currentTask.Task_ID)) {
       const conv = this._pendingEnquiryConversion;
       this._pendingEnquiryConversion = null;
@@ -174,8 +174,6 @@ Object.assign(DeliveryModule, {
       if (enqTask) {
         const legNum = this.getLegNumber(this.currentTask);
         const convDT = this.currentTask.Created_DateTime || DateTimeHelper.nowLocalISO();
-        enqTask.Report_Status = `Converted to Collection (Leg #${legNum}: ${this.currentTask.Task_ID})`;
-        enqTask.Reported_DateTime = convDT;
         this.appendRelayEvent(enqTask, {
           attempt: 1,
           outcome: "Converted to Collection",
@@ -457,13 +455,26 @@ Object.assign(DeliveryModule, {
     await AppStore.pushAction("saveDelivery", this.currentTask);
 
     if (status === "Delivered" && dir === "Inward") {
+      let alsoReportedEnq = false;
+      const linkedEnq = this.getLinkedUnreportedEnquiry(this.currentTask);
+      const chkAlsoRep = document.getElementById("chkAlsoReportLinkedEnq");
+      if (linkedEnq && chkAlsoRep && chkAlsoRep.checked) {
+        linkedEnq.Report_Status = "Reported";
+        linkedEnq.Reported_DateTime = eventDT;
+        linkedEnq.Report_Method = "Direct";
+        if (comments) linkedEnq.Stage2_Comments = comments;
+        this.upsertLocalTask(linkedEnq);
+        await AppStore.pushAction("saveDelivery", linkedEnq);
+        alsoReportedEnq = true;
+      }
+
       if (spawnFollowUpDelivery) {
         const nextLeg = await this.createRelayLegFromTask(this.currentTask, { direction: "Outward", office: this.currentTask.Office_Name, timing: "NOW" });
         showToast(`Handover saved & Leg #${this.getLegNumber(nextLeg)} Delivery queued ✓`);
         this.collapseAllStages();
         this.advanceTripAfterStopAction("delivery", this.currentTask.Task_ID, "tasks", continueTrip);
       } else {
-        showToast("Handover saved & moved to Reported ✓");
+        showToast(alsoReportedEnq ? "Handover & linked Enquiry Reporting saved ✓" : "Handover saved & moved to Reported ✓");
         this.collapseAllStages();
         this.advanceTripAfterStopAction("delivery", this.currentTask.Task_ID, "history", continueTrip);
       }
@@ -541,17 +552,47 @@ Object.assign(DeliveryModule, {
       const method = document.getElementById("dReportMethodInput").value.trim();
       if (repStatus === "Reported" && !method) { showToast("Select or enter Method of Reporting."); document.getElementById("dReportMethodInput").focus(); return; }
 
+      const linkedCol = this.getLinkedPendingCollection(this.currentTask);
+      const chkAlsoHo = document.getElementById("chkAlsoHandoverLinkedCol");
+      const doAlsoHo = repStatus === "Reported" && linkedCol && chkAlsoHo && chkAlsoHo.checked;
+      const colReceiver = (document.getElementById("dLinkedColReceiverName")?.value || "").trim();
+      if (doAlsoHo && !colReceiver) {
+        showToast("Enter Staff Name who received the collected file.");
+        document.getElementById("dLinkedColReceiverName")?.focus();
+        return;
+      }
+
+      const repDT = repStatus === "Reported" ? (document.getElementById("dEnquiryReportedDT").value || DateTimeHelper.nowLocalISO()) : "";
+      const repComments = document.getElementById("dEnquiryComments").value.trim();
+
       this.currentTask.Report_Status = repStatus;
-      this.currentTask.Reported_DateTime = repStatus === "Reported" ? (document.getElementById("dEnquiryReportedDT").value || DateTimeHelper.nowLocalISO()) : "";
+      this.currentTask.Reported_DateTime = repDT;
       this.currentTask.Report_Method = repStatus === "Reported" ? method : "";
-      this.currentTask.Stage2_Comments = document.getElementById("dEnquiryComments").value.trim();
+      this.currentTask.Stage2_Comments = repComments;
 
       this.upsertLocalTask(this.currentTask);
       this.updateStageSummaries();
       await AppStore.pushAction("saveDelivery", this.currentTask);
 
+      if (doAlsoHo) {
+        linkedCol.Delivery_Status = "Delivered";
+        linkedCol.Completed_DateTime = repDT;
+        linkedCol.Stage2_Receiver_Name = colReceiver;
+        if (repComments) linkedCol.Stage2_Comments = repComments;
+        this.appendRelayEvent(linkedCol, {
+          attempt: this.getAttemptNumber(linkedCol),
+          outcome: "Handed Over to Section",
+          dt: repDT,
+          receiver: colReceiver,
+          reason: "",
+          comments: repComments
+        });
+        this.upsertLocalTask(linkedCol);
+        await AppStore.pushAction("saveDelivery", linkedCol);
+      }
+
       if (repStatus === "Reported") {
-        showToast("Reported & moved to Reported tab ✓");
+        showToast(doAlsoHo ? "Reported & linked Collection Handed Over ✓" : "Reported & moved to Reported tab ✓");
         this.collapseAllStages();
         this.switchSubView("history");
       } else {

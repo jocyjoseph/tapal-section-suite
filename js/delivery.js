@@ -140,6 +140,29 @@ const DeliveryModule = {
         (DateTimeHelper.timestampMs(a.Created_DateTime, a.Task_ID) - DateTimeHelper.timestampMs(b.Created_DateTime, b.Task_ID)));
   },
 
+  getLinkedUnreportedEnquiry(task) {
+    if (!task || (task.Direction || "Outward") !== "Inward") return null;
+    const legs = this.getLinkedRelayLegs(task);
+    return legs.find(x =>
+      String(x.Task_ID) !== String(task.Task_ID) &&
+      (x.Direction || "Outward") === "Enquiry" &&
+      !this.isCompletedLifecycle(x)
+    ) || null;
+  },
+
+  getLinkedPendingCollection(task) {
+    if (!task || (task.Direction || "Outward") !== "Enquiry") return null;
+    const legs = this.getLinkedRelayLegs(task);
+    return legs.find(x =>
+      String(x.Task_ID) !== String(task.Task_ID) &&
+      (x.Direction || "Outward") === "Inward" &&
+      !this.isScheduledPickup(x) &&
+      !this.isNilCollection(x) &&
+      !this.isCancelledTask(x) &&
+      x.Delivery_Status !== "Delivered"
+    ) || null;
+  },
+
   isNilCollection(t) { return (t.Direction || "Outward") === "Inward" && (t.Nature === "Nil Visit" || Number(t.Item_Count) === 0) && !this.isScheduledPickup(t); },
   isCancelledTask(t) { return t.Delivery_Status === "Cancelled"; },
   isHeldForCorrection(t) { return t.Delivery_Status === "Held for Correction"; },
@@ -393,6 +416,34 @@ const DeliveryModule = {
     document.getElementById("dStage3ReturnWrap").classList.toggle("hidden", !isReturnedOutward);
     document.getElementById("dStage3EnquiryWrap").classList.toggle("hidden", !isEnquiry);
     document.getElementById("dStage3RoundTripWrap").classList.toggle("hidden", !isRoundTrip);
+
+    const linkedEnqBox = document.getElementById("dLinkedEnquiryReportBox");
+    if (linkedEnqBox) {
+      const linkedEnq = (isInward && !isSchedPickup && !isRetCol) ? this.getLinkedUnreportedEnquiry(this.currentTask) : null;
+      linkedEnqBox.classList.toggle("hidden", !linkedEnq);
+      if (linkedEnq) {
+        const chk = document.getElementById("chkAlsoReportLinkedEnq");
+        if (chk) chk.checked = true;
+        const txt = document.getElementById("dLinkedEnqSummaryText");
+        if (txt) txt.textContent = `Enquirer: ${linkedEnq.Enquirer_Name || "Staff"} • ${String(linkedEnq.Enquiry_Text || "").slice(0, 60)}`;
+      }
+    }
+
+    const linkedColBox = document.getElementById("dLinkedCollectionHandoverBox");
+    if (linkedColBox) {
+      const linkedCol = isEnquiry ? this.getLinkedPendingCollection(this.currentTask) : null;
+      linkedColBox.classList.toggle("hidden", !linkedCol);
+      if (linkedCol) {
+        const chk = document.getElementById("chkAlsoHandoverLinkedCol");
+        const recWrap = document.getElementById("dLinkedColReceiverWrap");
+        const recInp = document.getElementById("dLinkedColReceiverName");
+        const txt = document.getElementById("dLinkedColSummaryText");
+        if (chk) chk.checked = false;
+        if (recWrap) recWrap.classList.add("hidden");
+        if (recInp) recInp.value = (this.currentTask && this.currentTask.Enquirer_Name) || "";
+        if (txt) txt.textContent = `${linkedCol.Items_Summary || linkedCol.Nature || "File"} from ${linkedCol.Office_Name || "Office"}`;
+      }
+    }
 
     if (isEnquiry) {
       document.getElementById("dTitle3").textContent = "Reporting";
@@ -1636,6 +1687,14 @@ const DeliveryModule = {
         this.setToggle("dEnquiryCollectedStatusGroup", btn.dataset.val);
       });
     });
+
+    const chkLinkedCol = document.getElementById("chkAlsoHandoverLinkedCol");
+    if (chkLinkedCol) {
+      chkLinkedCol.addEventListener("change", () => {
+        const wrap = document.getElementById("dLinkedColReceiverWrap");
+        if (wrap) wrap.classList.toggle("hidden", !chkLinkedCol.checked);
+      });
+    }
 
     document.getElementById("dRoundTripStopsList").addEventListener("click", (e) => {
       if (e.target.dataset.rtaction) {

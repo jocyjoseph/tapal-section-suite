@@ -9,7 +9,14 @@ Object.assign(DeliveryModule, {
     this.renderTripPlannerCard();
     this.renderActiveTripCard();
 
-    const activeTasks = this.getSchedulableTasks();
+    const activeTasks = this.getSchedulableTasks().filter(t => {
+      const dir = t.Direction || "Outward";
+      // Already-collected Inward tasks belong in Completed (Handover), not Scheduled
+      if (dir === "Inward" && !this.isScheduledPickup(t) && !this.isReturnCollection(t) && !this.isReturnPickup(t) && !this.isNilCollection(t) && t.Delivery_Status !== "Delivered") {
+        return false;
+      }
+      return true;
+    });
     const scheduledPostage = this.getSchedulablePostage();
     const totalCount = activeTasks.length + scheduledPostage.length;
     document.getElementById("dTasksCount").textContent = totalCount;
@@ -89,8 +96,8 @@ Object.assign(DeliveryModule, {
       if (this.isCancelledTask(t) || this.isHeldForCorrection(t) || this.isReturnedClosed(t) || this.isScheduledPickup(t)) return false;
       const dir = t.Direction || "Outward";
       if (dir === "Outward" && (t.Delivery_Status === "Delivered" || t.Delivery_Status === "Returned") && !t.Receipt_Given) return true;
-      if (dir === "Inward" && this.getLegNumber(t) <= 1 && !this.isReturnCollection(t) && !this.isNilCollection(t) && t.Delivery_Status !== "Delivered") return true;
-      if (dir === "Enquiry" && t.Reply_Text && t.Report_Status !== "Reported") return true;
+      if (dir === "Inward" && !this.isReturnCollection(t) && !this.isReturnPickup(t) && !this.isNilCollection(t) && t.Delivery_Status !== "Delivered") return true;
+      if (dir === "Enquiry" && t.Reply_Text && !this.isCompletedLifecycle(t)) return true;
       return false;
     });
 
@@ -259,14 +266,30 @@ Object.assign(DeliveryModule, {
       });
     }
 
-    const merged = [
-      ...list.map(t => ({
+    // Group completed tasks by Chain_ID so multi-leg chains render as 1 combined card
+    const chainGroups = new Map();
+    list.forEach(t => {
+      const cid = this.getChainId(t);
+      if (!chainGroups.has(cid)) chainGroups.set(cid, []);
+      chainGroups.get(cid).push(t);
+    });
+
+    const groupedDeliveries = [...chainGroups.values()].map(legs => {
+      legs.sort((a, b) => (this.getLegNumber(a) - this.getLegNumber(b)) || (this.historyTimestamp(a) - this.historyTimestamp(b)));
+      const latest = legs[legs.length - 1];
+      const maxTs = legs.reduce((m, x) => Math.max(m, this.historyTimestamp(x)), 0);
+      return {
         kind: "delivery",
-        item: t,
-        ts: this.historyTimestamp(t),
-        office: String(t.Office_Name || ""),
-        nature: String(t.Nature || "")
-      })),
+        item: latest,
+        chainLegs: legs,
+        ts: maxTs,
+        office: String(latest.Office_Name || ""),
+        nature: String(latest.Nature || "")
+      };
+    });
+
+    const merged = [
+      ...groupedDeliveries,
       ...postageList.map(b => ({
         kind: "postage",
         item: b,
@@ -340,11 +363,17 @@ Object.assign(DeliveryModule, {
         row4Text = formatReceiptLine(t);
       }
 
+      const chainLegs = entry.chainLegs || [t];
+      const isChainCard = chainLegs.length > 1;
+      const badgeHTML = isChainCard
+        ? `<span class="badge primary">🔗 ${this.buildFlowHeadline(chainLegs)} (${chainLegs.length} Legs)</span>`
+        : this.getDirectionBadgeHTML(t);
+
       return `
         <div class="history-item">
           <div class="card-line">
             <div class="card-line-text">
-              ${this.getDirectionBadgeHTML(t)}
+              ${badgeHTML}
               <strong style="margin-left:4px;">${t.Office_Name}</strong>${t.Section ? ` <span class="muted small">• ${t.Section}</span>` : ""}
             </div>
             <div class="card-line-actions"><button type="button" class="btn-mini accent" data-inspect-dtask="${t.Task_ID}">View</button></div>

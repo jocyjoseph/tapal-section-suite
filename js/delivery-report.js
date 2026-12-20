@@ -730,6 +730,22 @@ Object.assign(DeliveryModule, {
             legNum
           });
         });
+        // Safety net: if an Inward leg is Delivered but handover event wasn't appended, show it
+        if (dir === "Inward" && leg.Delivery_Status === "Delivered") {
+          const hasHandover = stored.some(e => String(e.outcome || "").toLowerCase().includes("handed over"));
+          if (!hasHandover && (leg.Completed_DateTime || leg.Stage2_Receiver_Name)) {
+            allEvents.push({
+              dt: leg.Completed_DateTime,
+              action: "Handed Over to Section",
+              office: myOffice,
+              actor: leg.Stage2_Receiver_Name || "",
+              reason: "",
+              note: leg.Stage2_Comments || "",
+              method: "",
+              legNum
+            });
+          }
+        }
       } else {
         if (dir === "Inward") {
           allEvents.push({
@@ -808,6 +824,14 @@ Object.assign(DeliveryModule, {
           });
         }
       }
+    });
+
+    allEvents.forEach((ev, i) => { ev._seq = i; });
+    allEvents.sort((a, b) => {
+      const ta = DateTimeHelper.timestampMs(a.dt, "");
+      const tb = DateTimeHelper.timestampMs(b.dt, "");
+      if (ta && tb && ta !== tb) return ta - tb;
+      return a._seq - b._seq;
     });
 
     return allEvents;
