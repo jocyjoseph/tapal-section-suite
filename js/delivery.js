@@ -241,7 +241,7 @@ const DeliveryModule = {
 
   updateAutoLabels() {
     [
-      ["dCreatedDT", "dCreatedDTLabel", "Date & Time"],
+      ["dCreatedDT", "dCreatedDTLabel", ""],
       ["dCompletedDT", "dCompletedDTLabel", "Date & Time"],
       ["dPickupDT", "dPickupDTLabel", "Visit Time"],
       ["dReplyDT", "dReplyDTLabel", "Reply Time"],
@@ -252,7 +252,10 @@ const DeliveryModule = {
     ].forEach(([inpId, lblId, prefix]) => {
       const inp = document.getElementById(inpId);
       const lbl = document.getElementById(lblId);
-      if (inp && lbl) lbl.textContent = `${prefix}: ${inp.value ? DateTimeHelper.formatShort(inp.value) : "Now"}`;
+      if (inp && lbl) {
+        const val = inp.value ? DateTimeHelper.formatShort(inp.value) : "Now";
+        lbl.textContent = prefix ? `${prefix}: ${val}` : val;
+      }
     });
   },
 
@@ -305,9 +308,9 @@ const DeliveryModule = {
       document.getElementById("dAttachmentsBox").classList.add("hidden");
       document.getElementById("dFileItemsSectionWrap").classList.toggle("hidden", !hasEnqRef);
       if (hasEnqRef) {
-        document.getElementById("lblDNature").textContent = "Reference Type";
-        document.getElementById("lblDItemCount").textContent = "Count";
-        document.getElementById("lblDItemNumbers").textContent = "Reference Files";
+        document.getElementById("lblDNature").innerHTML = `Reference Type <span class="req-star">*</span>`;
+        document.getElementById("lblDItemCount").innerHTML = `Count <span class="req-star">*</span>`;
+        document.getElementById("lblDItemNumbers").innerHTML = `Reference Files <span class="req-star">*</span>`;
       }
       document.getElementById("lblDUrgency").textContent = "Priority";
       document.getElementById("dUrgencyFieldGroup").classList.remove("hidden");
@@ -320,9 +323,9 @@ const DeliveryModule = {
       document.getElementById("dNilVisitRemarksGroup").classList.add("hidden");
       document.getElementById("dFileItemsSectionWrap").classList.remove("hidden");
       document.getElementById("lblDSection").textContent = "Section";
-      document.getElementById("lblDNature").textContent = "Document Type";
-      document.getElementById("lblDItemCount").textContent = "Count";
-      document.getElementById("lblDItemNumbers").textContent = "Files / Documents";
+      document.getElementById("lblDNature").innerHTML = `Document Type <span class="req-star">*</span>`;
+      document.getElementById("lblDItemCount").innerHTML = `Count <span class="req-star">*</span>`;
+      document.getElementById("lblDItemNumbers").innerHTML = `File Details <span class="req-star">*</span>`;
       document.getElementById("lblDAttachments").textContent = "Attachments";
       document.getElementById("dPlannedDTGroup").classList.add("hidden");
       document.getElementById("dUrgencyFieldGroup").classList.remove("hidden");
@@ -337,12 +340,12 @@ const DeliveryModule = {
       document.getElementById("dDesignationGroup").classList.remove("hidden");
       document.getElementById("dNilVisitRemarksGroup").classList.add("hidden");
       document.getElementById("dFileItemsSectionWrap").classList.remove("hidden");
-      document.getElementById("lblDOfficeName").textContent = "To Office";
+      document.getElementById("lblDOfficeName").innerHTML = `To Office <span class="req-star">*</span>`;
       document.getElementById("lblDDesignation").textContent = "Designation";
       document.getElementById("lblDSection").textContent = "Section";
-      document.getElementById("lblDNature").textContent = "Document Type";
-      document.getElementById("lblDItemCount").textContent = "Count";
-      document.getElementById("lblDItemNumbers").textContent = "Files / Documents";
+      document.getElementById("lblDNature").innerHTML = `Document Type <span class="req-star">*</span>`;
+      document.getElementById("lblDItemCount").innerHTML = `Count <span class="req-star">*</span>`;
+      document.getElementById("lblDItemNumbers").innerHTML = `File Details <span class="req-star">*</span>`;
       document.getElementById("lblDAttachments").textContent = "Attachments";
       document.getElementById("dPlannedDTGroup").classList.remove("hidden");
       document.getElementById("dUrgencyFieldGroup").classList.remove("hidden");
@@ -477,7 +480,7 @@ const DeliveryModule = {
 
     if (isNil) {
       document.getElementById("dTitle1").textContent = "Collection";
-      document.getElementById("lblDOfficeName").textContent = "Office Visited";
+      document.getElementById("lblDOfficeName").innerHTML = `Office Visited <span class="req-star">*</span>`;
       document.getElementById("dDesignationGroup").classList.add("hidden");
       document.getElementById("lblDSection").innerHTML = `Section / Counter <span class="muted small">(Optional)</span>`;
       document.getElementById("dNilVisitRemarksGroup").classList.remove("hidden");
@@ -487,17 +490,17 @@ const DeliveryModule = {
       document.getElementById("btnSaveDStage1").textContent = "Save Nil Visit";
     } else {
       document.getElementById("dTitle1").textContent = isRetCol ? "Return Collection" : isSched ? "Schedule Pickup" : "Collection";
-      document.getElementById("lblDOfficeName").textContent = "From Office";
+      document.getElementById("lblDOfficeName").innerHTML = `From Office <span class="req-star">*</span>`;
       document.getElementById("dDesignationGroup").classList.remove("hidden");
       document.getElementById("lblDDesignation").textContent = "Designation";
       document.getElementById("lblDSection").textContent = "Receiving Section";
       document.getElementById("dNilVisitRemarksGroup").classList.add("hidden");
       document.getElementById("dFileItemsSectionWrap").classList.remove("hidden");
-      document.getElementById("lblDNature").textContent = "Document Type";
-      document.getElementById("lblDItemCount").textContent = "Count";
-      document.getElementById("lblDItemNumbers").textContent = isSched
+      document.getElementById("lblDNature").innerHTML = `Document Type <span class="req-star">*</span>`;
+      document.getElementById("lblDItemCount").innerHTML = `Count <span class="req-star">*</span>`;
+      document.getElementById("lblDItemNumbers").innerHTML = isSched
         ? "Expected Files (Optional before pickup)"
-        : "Files / Documents";
+        : `File Details <span class="req-star">*</span>`;
       document.getElementById("lblDAttachments").textContent = "Attachments";
       document.getElementById("dUrgencyFieldGroup").classList.remove("hidden");
       document.getElementById("lblDUrgency").textContent = "Priority";
@@ -865,7 +868,7 @@ const DeliveryModule = {
     document.getElementById("dDynamicEnquiriesWrap").innerHTML = list.map((item, idx) => `
       <div class="dynamic-item-row" style="align-items:flex-start;">
         <span class="badge primary" style="min-width:26px; text-align:center; margin-top:8px;">${idx + 1}</span>
-        <textarea class="d-enquiry-q" rows="2" placeholder="Enquiry #${idx + 1}..." style="flex:1;">${item.question || ""}</textarea>
+        <textarea class="d-enquiry-q" rows="2" placeholder="Enquiry #${idx + 1}" style="flex:1;">${item.question || ""}</textarea>
         ${list.length > 1 ? `<button type="button" class="btn-mini" data-rm-enq="${idx}" style="margin-top:6px;">×</button>` : ""}
       </div>
     `).join("");
@@ -1339,15 +1342,13 @@ const DeliveryModule = {
     const isSched = (this.currentTask && this.currentTask.Direction === "Inward" && this.getToggle("dCollectionResultToggle") === "Schedule");
 
     if (isEnq) {
-      document.getElementById("lblDItemCount").textContent = "Count";
-      document.getElementById("lblDItemNumbers").textContent = count > 1
-        ? `Reference ${nature}s`
-        : `Reference ${nature}`;
+      document.getElementById("lblDItemCount").innerHTML = `Count <span class="req-star">*</span>`;
+      document.getElementById("lblDItemNumbers").innerHTML = `${count > 1 ? `Reference ${nature}s` : `Reference ${nature}`} <span class="req-star">*</span>`;
     } else {
-      document.getElementById("lblDItemCount").textContent = "Count";
-      document.getElementById("lblDItemNumbers").textContent = isSched
+      document.getElementById("lblDItemCount").innerHTML = `Count <span class="req-star">*</span>`;
+      document.getElementById("lblDItemNumbers").innerHTML = isSched
         ? `Expected ${nature}s (Optional before pickup)`
-        : (count > 1 ? `${nature}s` : `${nature} Details`);
+        : `${count > 1 ? `${nature} Details` : `${nature} Details`} <span class="req-star">*</span>`;
     }
 
     document.getElementById("dSameVariousWrap").classList.toggle("hidden", count <= 1);
@@ -1357,6 +1358,7 @@ const DeliveryModule = {
     const qfBar = document.getElementById("dQuickFillToolbar");
     if (qfBar) qfBar.classList.toggle("hidden", count <= 1);
 
+    const isVarious = count > 1 && this.natureMode === "Various";
     const rows = [];
     for (let i = 0; i < count; i++) {
       const prev = existingItems[i] || {};
@@ -1364,22 +1366,22 @@ const DeliveryModule = {
       const natVal = prev.nature || "";
       const dateVal = prev.date || "";
       const descVal = prev.description || "";
-      const itemLabel = this.natureMode === "Various" && natVal ? natVal : nature;
+      const itemLabel = isVarious && natVal ? natVal : nature;
 
       rows.push(`
         <div class="file-item-card" data-item-idx="${i}">
-          <div class="file-item-top" style="flex-wrap:wrap;">
-            <span class="badge primary" style="min-width:26px; text-align:center;">${i + 1}</span>
-            ${count > 1 && this.natureMode === "Various"
-              ? `<input type="text" class="d-item-nature" list="dNatureList" value="${natVal}" placeholder="Nature" style="max-width:110px;" />`
+          <div class="file-item-top sched-file-row ${isVarious ? "is-various" : ""}">
+            <span class="badge primary" style="min-width:24px; text-align:center;">${i + 1}</span>
+            ${isVarious
+              ? `<input type="text" class="d-item-nature" list="dNatureList" value="${natVal}" placeholder="Type" />`
               : ""}
-            <input type="text" class="d-item-number" value="${numVal}" placeholder="${itemLabel} No. #${i + 1}" style="flex:1.4; min-width:115px;" />
-            <input type="date" class="d-item-date" value="${dateVal}" title="Document Date (Optional)" style="flex:1; min-width:120px; max-width:145px;" />
+            <input type="text" class="d-item-number" value="${numVal}" placeholder="${itemLabel} No. #${i + 1}" />
+            <input type="date" class="d-item-date" value="${dateVal}" title="Document Date (Optional)" />
+            <input type="text" class="d-item-desc" value="${descVal}" placeholder="Description (Optional)" />
             ${count > 1
-              ? `<button type="button" class="btn-mini" data-rm-item-idx="${i}" title="Remove Item #${i + 1}" style="padding:3px 8px; color:var(--danger);">×</button>`
+              ? `<button type="button" class="btn-mini" data-rm-item-idx="${i}" title="Remove Item #${i + 1}" style="padding:3px 8px; color:var(--danger); flex-shrink:0;">×</button>`
               : ""}
           </div>
-          <input type="text" class="d-item-desc" value="${descVal}" placeholder="Description for #${i + 1} (Optional)..." />
           <div style="display:flex; justify-content:flex-end; margin-top:5px;">
             <button type="button" class="btn-mini" data-insert-after-idx="${i}" style="padding:2px 8px; font-size:0.72rem;">+ Insert Below</button>
           </div>
@@ -1454,7 +1456,7 @@ const DeliveryModule = {
 
     if (dir === "Enquiry") {
       const s1Done = Boolean(t.Office_Name && t.Enquiry_Text);
-      document.getElementById("dSummary1").textContent = s1Done ? `To ${t.Office_Name} (Enquirer: ${t.Enquirer_Name || "Staff"})` : "Not saved yet";
+      document.getElementById("dSummary1").textContent = s1Done ? `To ${t.Office_Name} (Enquirer: ${t.Enquirer_Name || "Staff"})` : "Not saved";
       const s2Done = Boolean(t.Reply_Text);
       document.getElementById("dSummary2").textContent = s2Done ? `Reply${t.Respondent_Name ? " by " + t.Respondent_Name : ""} (${DateTimeHelper.formatShort(t.Reply_DateTime)})` : "Pending";
       const s3Done = t.Report_Status === "Reported" || String(t.Report_Status || "").startsWith("Converted to Collection");
@@ -1467,7 +1469,7 @@ const DeliveryModule = {
 
     if (dir === "Round-Trip") {
       const s1Done = Boolean(t.File_Given_By && t.Created_DateTime);
-      document.getElementById("dSummary1").textContent = s1Done ? `${t.Items_Summary || t.Nature} (Given by ${t.File_Given_By})` : "Not saved yet";
+      document.getElementById("dSummary1").textContent = s1Done ? `${t.Items_Summary || t.Nature} (Given by ${t.File_Given_By})` : "Not saved";
       let stops = [];
       try { const parsed = JSON.parse(t.RoundTrip_Stops_JSON || "[]"); if (Array.isArray(parsed)) stops = parsed; } catch (e) {}
       const validStops = stops.filter(s => s.office);
@@ -1485,7 +1487,7 @@ const DeliveryModule = {
     const isSched = this.isScheduledPickup(t);
     document.getElementById("dSummary1").textContent = s1Done
       ? (isNil ? `Visited ${t.Office_Name} • Nil (${DateTimeHelper.formatShort(t.Created_DateTime)})` : isSched ? `Scheduled Pickup from ${t.Office_Name} • ${t.Items_Summary || t.Nature}` : `${dir === "Inward" ? "From" : "To"} ${t.Office_Name} • ${t.Items_Summary || t.Nature} [${t.Urgency}]`)
-      : "Not saved yet";
+      : "Not saved";
     document.getElementById("dCard1").classList.toggle("completed", s1Done);
 
     const s2Done = ["Delivered", "Returned", "Held for Correction", "Returned & Closed"].includes(t.Delivery_Status);

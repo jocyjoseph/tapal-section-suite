@@ -359,7 +359,7 @@
               <span class="stage-num">1</span>
               <div>
                 <h2 id="dTitle1">Preparation</h2>
-                <div class="small muted" id="dSummary1">Not saved yet</div>
+                <div class="small muted" id="dSummary1">Not saved</div>
               </div>
             </div>
             <span class="chevron" id="dChev1">▶</span>
@@ -375,7 +375,7 @@
 
             <div class="form-group">
               <div class="auto-dt-strip sched-dt-strip">
-                <span class="auto-dt-value" id="dCreatedDTLabel">Date & Time: Now</span>
+                <span class="auto-dt-value" id="dCreatedDTLabel">Now</span>
                 <button type="button" class="sched-link-btn" data-toggle-edit="dCreatedDTWrap">Change</button>
               </div>
               <div id="dCreatedDTWrap" class="dt-controls hidden mt-6">
@@ -388,18 +388,18 @@
 
             <div id="dEnquiryStage1Wrap" class="hidden">
               <div class="form-group">
-                <label>Enquirer</label>
-                <input type="text" id="dEnquirerName" placeholder="Staff requesting enquiry..." />
+                <label>Enquirer <span class="req-star">*</span></label>
+                <input type="text" id="dEnquirerName" placeholder="Staff requesting enquiry" />
                 <div id="dEnquirerChips" class="chip-wrap"></div>
               </div>
               <div class="form-group">
-                <label>To Office</label>
-                <input type="text" id="dEnquiryOfficeName" list="dOfficeList" placeholder="Select or type office name..." />
+                <label>To Office <span class="req-star">*</span></label>
+                <input type="text" id="dEnquiryOfficeName" list="dOfficeList" placeholder="Select/Type office name" />
                 <div id="dEnquiryOfficeChips" class="chip-wrap"></div>
               </div>
               <div class="form-group">
                 <div class="row-between mb-6">
-                  <label style="margin:0;">Enquiry</label>
+                  <label style="margin:0;">Enquiry <span class="req-star">*</span></label>
                   <button type="button" id="btnAddEnquiryItem" class="sched-link-btn">+ Add Another</button>
                 </div>
                 <div id="dDynamicEnquiriesWrap"></div>
@@ -415,14 +415,14 @@
 
             <div id="dDocumentStage1Wrap">
               <div class="form-group hidden" id="dRtFileGivenByGroup">
-                <label>File Given By</label>
-                <input type="text" id="dFileGivenBy" placeholder="Staff who handed over the file..." />
+                <label>File Given By <span class="req-star">*</span></label>
+                <input type="text" id="dFileGivenBy" placeholder="Staff who handed over the file" />
                 <div id="dFileGivenByChips" class="chip-wrap"></div>
               </div>
 
               <div class="form-group" id="dOfficeNameGroup">
-                <label id="lblDOfficeName">To Office</label>
-                <input type="text" id="dOfficeName" list="dOfficeList" placeholder="Select or type office name..." />
+                <label id="lblDOfficeName">To Office <span class="req-star">*</span></label>
+                <input type="text" id="dOfficeName" list="dOfficeList" placeholder="Select/Type office name" />
                 <div id="dOfficeChips" class="chip-wrap"></div>
               </div>
               <datalist id="dOfficeList"></datalist>
@@ -430,13 +430,13 @@
               <div class="sched-pair">
                 <div class="form-group" id="dDesignationGroup">
                   <label id="lblDDesignation">Designation</label>
-                  <input type="text" id="dDesignation" list="dDesigList" placeholder="Designation..." />
+                  <input type="text" id="dDesignation" list="dDesigList" placeholder="Designation" />
                   <div id="dDesigChips" class="chip-wrap"></div>
                 </div>
 
                 <div class="form-group" id="dSectionGroup">
                   <label id="lblDSection">Section</label>
-                  <input type="text" id="dSection" list="dSectionList" placeholder="Section..." />
+                  <input type="text" id="dSection" list="dSectionList" placeholder="Section" />
                   <div id="dSectionChips" class="chip-wrap"></div>
                 </div>
               </div>
@@ -445,34 +445,33 @@
 
               <div class="form-group hidden" id="dNilVisitRemarksGroup">
                 <label>Visit Remarks <span class="muted small">(Optional)</span></label>
-                <input type="text" id="dNilVisitRemarks" placeholder="e.g. Checked with Tapal clerk; no pending files..." />
+                <input type="text" id="dNilVisitRemarks" placeholder="e.g. Checked with Tapal clerk; no pending files" />
               </div>
 
               <div id="dFileItemsSectionWrap">
-                <div class="sched-pair">
-                  <div class="form-group" style="flex:1.25;">
-                    <label id="lblDNature">Document Type</label>
-                    <input type="text" id="dNature" list="dNatureList" value="File" placeholder="File, Tapal, Cheque..." />
+                <div class="sched-pair sched-doc-row">
+                  <div class="form-group" style="flex:1.15; min-width:110px;">
+                    <label id="lblDNature">Document Type <span class="req-star">*</span></label>
+                    <input type="text" id="dNature" list="dNatureList" value="File" placeholder="File, Tapal, Cheque" />
                     <div id="dNatureChips" class="chip-wrap"></div>
                   </div>
-                  <div class="form-group" style="flex:0.85;">
-                    <label id="lblDItemCount">Count</label>
+                  <div class="form-group" style="flex:0.85; min-width:108px;">
+                    <label id="lblDItemCount">Count <span class="req-star">*</span></label>
                     <div class="stepper-row">
                       <button type="button" class="step-btn" id="btnDCountMinus">−</button>
                       <input type="number" id="dItemCount" value="1" min="1" max="30" />
                       <button type="button" class="step-btn" id="btnDCountPlus">+</button>
                     </div>
                   </div>
+                  <div id="dSameVariousWrap" class="sched-sub-seg sched-mode-inline hidden">
+                    <button type="button" class="toggle-btn selected" data-dmode="Same" id="btnDModeSame">Same</button>
+                    <button type="button" class="toggle-btn" data-dmode="Various" id="btnDModeVarious">Various</button>
+                  </div>
                 </div>
                 <datalist id="dNatureList"></datalist>
 
-                <div id="dSameVariousWrap" class="sched-sub-seg hidden mt-6">
-                  <button type="button" class="toggle-btn selected" data-dmode="Same" id="btnDModeSame">Same Type</button>
-                  <button type="button" class="toggle-btn" data-dmode="Various" id="btnDModeVarious">Various Types</button>
-                </div>
-
                 <div class="form-group">
-                  <label id="lblDItemNumbers">Files / Documents</label>
+                  <label id="lblDItemNumbers">File Details <span class="req-star">*</span></label>
                   <!-- Dedicated Quick Fill Action Toolbar -->
                   <div id="dQuickFillToolbar" class="sched-qf-bar mb-6 hidden">
                     <div class="row-gap" style="flex-wrap:wrap;">
@@ -490,13 +489,27 @@
                   <div id="dPatternChips" class="chip-wrap"></div>
                 </div>
 
-                <div class="form-group sched-inline-toggle">
-                  <label id="lblDAttachments" style="margin:0;">Attachments</label>
-                  <div class="toggle-row sched-compact-toggle" id="dAttachToggleGroup">
-                    <button type="button" class="toggle-btn selected" data-val="No">No</button>
-                    <button type="button" class="toggle-btn" data-val="Yes">Yes</button>
+                <div class="sched-pair sched-meta-pair">
+                  <div class="form-group sched-att-group">
+                    <label id="lblDAttachments">Attachments</label>
+                    <div class="toggle-row sched-compact-toggle sched-att-toggle" id="dAttachToggleGroup">
+                      <button type="button" class="toggle-btn selected" data-val="No">No</button>
+                      <button type="button" class="toggle-btn" data-val="Yes">Yes</button>
+                    </div>
+                  </div>
+
+                  <div class="form-group sched-planned-group" id="dPlannedDTGroup">
+                    <div class="row-between mb-6" style="margin-bottom:4px;">
+                      <label style="margin:0;">Planned delivery time</label>
+                      <div class="row-gap">
+                        <button type="button" class="btn-mini accent" id="btnDPlanToday3PM">3 PM</button>
+                        <button type="button" class="btn-mini accent" id="btnDPlanToday5PM">5 PM</button>
+                      </div>
+                    </div>
+                    <input type="datetime-local" id="dPlannedDT" data-allow-future="true" />
                   </div>
                 </div>
+
                 <div id="dAttachmentsBox" class="dynamic-schema-box hidden">
                   <div class="form-group" style="margin-top:0;">
                     <label>No. of Attachments</label>
@@ -510,17 +523,6 @@
                     <label>Attachment Details</label>
                     <div id="dAttachRowsWrap"></div>
                   </div>
-                </div>
-
-                <div class="form-group" id="dPlannedDTGroup">
-                  <div class="row-between mb-6">
-                    <label style="margin:0;">Planned Time <span class="muted small">(Optional)</span></label>
-                    <div class="row-gap">
-                      <button type="button" class="btn-mini accent" id="btnDPlanToday3PM">3 PM</button>
-                      <button type="button" class="btn-mini accent" id="btnDPlanToday5PM">5 PM</button>
-                    </div>
-                  </div>
-                  <input type="datetime-local" id="dPlannedDT" data-allow-future="true" />
                 </div>
               </div>
             </div>
