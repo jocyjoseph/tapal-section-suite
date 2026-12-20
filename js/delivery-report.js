@@ -181,18 +181,9 @@ Object.assign(DeliveryModule, {
     const newId = "TASK-" + Date.now();
     const isSchedule = colStatus === "Schedule";
 
-    let refItems = [];
-    try {
-      const parsed = JSON.parse(enqTask.Items_JSON || "[]");
-      if (Array.isArray(parsed)) {
-        refItems = parsed.filter(it => it && (String(it.number || "").trim() || String(it.date || "").trim() || String(it.description || "").trim()));
-      }
-    } catch (e) {}
-
-    const items = refItems.length
-      ? refItems.map(it => ({ ...it }))
-      : [{ nature: "File", number: "", date: "", description: enqTask.Enquiry_Text ? enqTask.Enquiry_Text.slice(0, 80) : "" }];
-    const primaryNature = (items[0] && items[0].nature) || "File";
+    // Keep collected files separate from the Enquiry's reference files
+    const items = [{ nature: "File", number: "", date: "", description: "" }];
+    const primaryNature = "File";
 
     const nextTask = {
       Task_ID: newId,
@@ -607,13 +598,24 @@ Object.assign(DeliveryModule, {
       }
 
       if (dir === "Enquiry") {
+        let refList = [];
+        try {
+          const parsedRef = JSON.parse(leg.Items_JSON || "[]");
+          if (Array.isArray(parsedRef)) {
+            refList = parsedRef.filter(it => it && (String(it.number || "").trim() || String(it.date || "").trim() || String(it.description || "").trim()));
+          }
+        } catch (e) {}
+
         allEvents.push({
           dt: leg.Created_DateTime,
-          action: "Enquiry Logged",
+          action: "Enquiry Logged at",
           office: myOffice,
-          actor: leg.Enquirer_Name ? `Enquirer: ${leg.Enquirer_Name}` : "",
+          actorLabel: "Enquirer",
+          actor: leg.Enquirer_Name || "",
           reason: "",
+          noteLabel: "Enquiry",
           note: leg.Enquiry_Text || "",
+          refFiles: refList.map(it => this.formatSingleItemLine(it, "File")),
           method: "",
           legNum
         });
@@ -622,8 +624,10 @@ Object.assign(DeliveryModule, {
             dt: leg.Reply_DateTime,
             action: "Reply Received",
             office: leg.Office_Name || "External Office",
+            actorLabel: "Respondent",
             actor: leg.Respondent_Name || "",
             reason: "",
+            noteLabel: "Reply",
             note: leg.Reply_Text,
             method: "",
             legNum
@@ -632,7 +636,7 @@ Object.assign(DeliveryModule, {
         if (leg.Report_Status === "Reported") {
           allEvents.push({
             dt: leg.Reported_DateTime,
-            action: "Reported",
+            action: "Reported to",
             office: myOffice,
             actor: leg.Enquirer_Name || "",
             reason: "",
@@ -716,12 +720,18 @@ Object.assign(DeliveryModule, {
       }
 
       // Standard Outward / Inward
+      const formatDisplayAction = (rawAction) => {
+        const s = String(rawAction || "").trim();
+        if (s === "Collected from Office") return "Collected from";
+        if (s === "Handed Over to Section") return "Handed Over to";
+        return s;
+      };
       const stored = this.getMovementChain(leg).filter(e => e && e.outcome);
       if (stored.length) {
         stored.forEach((ev) => {
           allEvents.push({
             dt: ev.dt,
-            action: ev.outcome,
+            action: formatDisplayAction(ev.outcome),
             office: this.resolveEventOffice(ev, leg),
             actor: ev.receiver || "",
             reason: ev.reason || "",
@@ -737,7 +747,7 @@ Object.assign(DeliveryModule, {
           if (!hasHandover && (leg.Completed_DateTime || leg.Stage2_Receiver_Name)) {
             allEvents.push({
               dt: leg.Completed_DateTime,
-              action: "Handed Over to Section",
+              action: "Handed Over to",
               office: myOffice,
               actor: leg.Stage2_Receiver_Name || "",
               reason: "",
@@ -751,7 +761,7 @@ Object.assign(DeliveryModule, {
         if (dir === "Inward") {
           allEvents.push({
             dt: leg.Created_DateTime,
-            action: this.isScheduledPickup(leg) ? "Scheduled for Pickup" : "Collected from Office",
+            action: this.isScheduledPickup(leg) ? "Scheduled for Pickup" : "Collected from",
             office: this.isScheduledPickup(leg) ? myOffice : (leg.Office_Name || "External Office"),
             actor: "",
             reason: leg.Not_Delivered_Reason || "",
@@ -762,7 +772,7 @@ Object.assign(DeliveryModule, {
           if (leg.Completed_DateTime || leg.Stage2_Receiver_Name) {
             allEvents.push({
               dt: leg.Completed_DateTime,
-              action: "Handed Over to Section",
+              action: "Handed Over to",
               office: myOffice,
               actor: leg.Stage2_Receiver_Name || "",
               reason: "",
@@ -860,7 +870,7 @@ Object.assign(DeliveryModule, {
         l.includes("returned to section") ||
         l.includes("nil visit")
       ) {
-        return { label: "Reported", dot: "ok", promptText: "This task is already marked Reported. Add another movement?" };
+        return { label: "Reported", dot: "ok", promptText: "This task is already Reported. Add another movement?" };
       }
       if (l.includes("collected")) {
         return {
@@ -912,7 +922,7 @@ Object.assign(DeliveryModule, {
     }
 
     if (this.isCancelledTask(latestLeg)) return { label: "Cancelled", dot: "bad", promptText: "This task is Cancelled. Add another movement?" };
-    if (this.isCompletedLifecycle(latestLeg)) return { label: "Reported", dot: "ok", promptText: "This task is already marked Reported. Add another movement?" };
+    if (this.isCompletedLifecycle(latestLeg)) return { label: "Reported", dot: "ok", promptText: "This task is already Reported. Add another movement?" };
     return { label: "Scheduled", dot: "ok", promptText: "Chain a follow-up task or add a note?" };
   },
 
@@ -1128,10 +1138,15 @@ Object.assign(DeliveryModule, {
       const isLast = idx === events.length - 1;
 
       const detailParts = [];
-      if (ev.actor) detailParts.push(`<div><span class="tdr-detail-k">Person:</span> ${this.escapeReportHtml(ev.actor)}</div>`);
+      const actorKey = ev.actorLabel || "Person";
+      const noteKey = ev.noteLabel || "Notes";
+      if (ev.actor) detailParts.push(`<div><span class="tdr-detail-k">${this.escapeReportHtml(actorKey)}:</span> ${this.escapeReportHtml(ev.actor)}</div>`);
       if (ev.method) detailParts.push(`<div><span class="tdr-detail-k">Method:</span> ${this.escapeReportHtml(ev.method)}</div>`);
       if (ev.reason) detailParts.push(`<div style="color:#b91c1c;"><span class="tdr-detail-k">Reason:</span> ${this.escapeReportHtml(ev.reason)}</div>`);
-      if (ev.note) detailParts.push(`<div><span class="tdr-detail-k">Notes:</span> ${this.escapeReportHtml(ev.note)}</div>`);
+      if (ev.note) detailParts.push(`<div><span class="tdr-detail-k">${this.escapeReportHtml(noteKey)}:</span> ${this.escapeReportHtml(ev.note)}</div>`);
+      if (ev.refFiles && ev.refFiles.length) {
+        detailParts.push(`<div><span class="tdr-detail-k">Ref. File:</span> ${this.escapeReportHtml(ev.refFiles.join(", "))}</div>`);
+      }
       if (ev.itemsBreakdown && ev.itemsBreakdown.length) {
         detailParts.push(
           `<div class="tdr-detail-items">${ev.itemsBreakdown.map(it =>
@@ -1284,7 +1299,7 @@ Object.assign(DeliveryModule, {
       launcherHTML = `
         <div class="tdr-confirm-bar">
           <span class="tdr-confirm-text">${this.escapeReportHtml(status.promptText)}</span>
-          <button type="button" class="tdr-btn-primary" data-tdr-action="OPEN_LAUNCHER">Yes, add movement</button>
+          <button type="button" class="tdr-btn-primary" data-tdr-action="OPEN_LAUNCHER">Add Movement</button>
         </div>
       `;
     } else if (this._tdrNoteFormOpen) {
