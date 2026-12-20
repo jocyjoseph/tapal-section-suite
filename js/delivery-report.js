@@ -622,7 +622,7 @@ Object.assign(DeliveryModule, {
         if (leg.Reply_Text) {
           allEvents.push({
             dt: leg.Reply_DateTime,
-            action: "Reply Received",
+            action: "Reply Received from",
             office: leg.Office_Name || "External Office",
             actorLabel: "Respondent",
             actor: leg.Respondent_Name || "",
@@ -1126,7 +1126,7 @@ Object.assign(DeliveryModule, {
     plainLines.push("Movement Log:");
     events.forEach(ev => {
       const dtStr = DateTimeHelper.formatShort(ev.dt) || "—";
-      plainLines.push(`• ${dtStr} | ${ev.action} · ${ev.office}${ev.actor ? " (" + ev.actor + ")" : ""}${ev.reason ? " [Reason: " + ev.reason + "]" : ""}${ev.note ? " — " + ev.note : ""}`);
+      plainLines.push(`• ${dtStr} | ${ev.action} ${ev.office}${ev.actor ? " (" + ev.actor + ")" : ""}${ev.reason ? " [Reason: " + ev.reason + "]" : ""}${ev.note ? " — " + ev.note : ""}`);
     });
     this.lastReportPlainText = plainLines.join("\n");
 
@@ -1172,7 +1172,6 @@ Object.assign(DeliveryModule, {
             <div class="tdr-step-header">
               <div class="tdr-step-summary">
                 <strong class="tdr-step-action">${this.escapeReportHtml(ev.action)}</strong>
-                <span class="tdr-step-sep">·</span>
                 <span class="tdr-step-office">${this.escapeReportHtml(ev.office)}</span>
               </div>
               <button type="button" class="tdr-toggle-btn" data-tdr-toggle="${idx}">

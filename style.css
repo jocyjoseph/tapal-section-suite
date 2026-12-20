@@ -1068,12 +1068,19 @@ input[type="text"], input[type="number"], input[type="datetime-local"], input[ty
   margin-bottom: 4px;
 }
 
-.tdr-headline {
-  margin: 0;
+#tdrHeadlineEyebrow {
   font-size: 1.1rem;
   font-weight: 800;
   color: #0f172a;
   line-height: 1.3;
+}
+
+.tdr-headline {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 500;
+  color: #334155;
+  line-height: 1.35;
 }
 
 /* Status Dots */
