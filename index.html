@@ -362,27 +362,27 @@
                 <div class="small muted" id="dSummary1">Not saved</div>
               </div>
             </div>
-            <span class="chevron" id="dChev1">▶</span>
+            <div class="row-gap sched-hdr-right">
+              <span id="dStage1HdrDT" class="sched-hdr-dt hidden">
+                <span id="dStage1DTLabel">Now</span>
+                <button type="button" class="sched-hdr-edit-btn" data-stage-dt-edit="1" title="Edit date & time" aria-label="Edit date & time">✎</button>
+              </span>
+              <span class="chevron" id="dChev1">▶</span>
+            </div>
           </div>
           <div class="accordion-body collapsed" id="dBody1">
+            <div id="dCreatedDTWrap" class="dt-controls hidden mb-8">
+              <input type="datetime-local" id="dCreatedDT" />
+              <button type="button" class="btn-mini" data-step-dt="dCreatedDT" data-days="-1">−1d</button>
+              <button type="button" class="btn-mini" data-step-dt="dCreatedDT" data-days="1">+1d</button>
+              <button type="button" class="btn-mini accent" data-now-dt="dCreatedDT">Now</button>
+            </div>
+
             <div class="form-group hidden" id="dCollectionModeGroup" style="margin-top:0;">
               <div class="sched-sub-seg" id="dCollectionResultToggle">
                 <button type="button" class="toggle-btn selected" data-val="Docs">Collected Now</button>
                 <button type="button" class="toggle-btn" data-val="Schedule">Schedule Pickup</button>
                 <button type="button" class="toggle-btn" data-val="Nil">Nil Visit</button>
-              </div>
-            </div>
-
-            <div class="form-group">
-              <div class="auto-dt-strip sched-dt-strip">
-                <span class="auto-dt-value" id="dCreatedDTLabel">Now</span>
-                <button type="button" class="sched-link-btn" data-toggle-edit="dCreatedDTWrap">Change</button>
-              </div>
-              <div id="dCreatedDTWrap" class="dt-controls hidden mt-6">
-                <input type="datetime-local" id="dCreatedDT" />
-                <button type="button" class="btn-mini" data-step-dt="dCreatedDT" data-days="-1">−1d</button>
-                <button type="button" class="btn-mini" data-step-dt="dCreatedDT" data-days="1">+1d</button>
-                <button type="button" class="btn-mini accent" data-now-dt="dCreatedDT">Now</button>
               </div>
             </div>
 
@@ -499,29 +499,29 @@
                   </div>
 
                   <div class="form-group sched-planned-group" id="dPlannedDTGroup">
-                    <div class="row-between mb-6" style="margin-bottom:4px;">
-                      <label style="margin:0;">Planned delivery time</label>
-                      <div class="row-gap">
-                        <button type="button" class="btn-mini accent" id="btnDPlanToday3PM">3 PM</button>
-                        <button type="button" class="btn-mini accent" id="btnDPlanToday5PM">5 PM</button>
-                      </div>
+                    <label>Planned delivery time</label>
+                    <div class="dt-controls sched-planned-controls">
+                      <input type="datetime-local" id="dPlannedDT" data-allow-future="true" />
+                      <button type="button" class="btn-mini accent" id="btnDPlanToday3PM">3 PM</button>
+                      <button type="button" class="btn-mini accent" id="btnDPlanToday5PM">5 PM</button>
                     </div>
-                    <input type="datetime-local" id="dPlannedDT" data-allow-future="true" />
                   </div>
                 </div>
 
                 <div id="dAttachmentsBox" class="dynamic-schema-box hidden">
-                  <div class="form-group" style="margin-top:0;">
-                    <label>No. of Attachments</label>
-                    <div class="stepper-row" style="max-width:160px;">
-                      <button type="button" class="step-btn" id="btnDAttachMinus">−</button>
-                      <input type="number" id="dAttachCount" value="1" min="1" max="20" />
-                      <button type="button" class="step-btn" id="btnDAttachPlus">+</button>
+                  <div class="sched-pair sched-attach-inline" style="margin-top:0;">
+                    <div class="form-group sched-attach-count" style="margin-top:0;">
+                      <label>No. of Attachments</label>
+                      <div class="stepper-row">
+                        <button type="button" class="step-btn" id="btnDAttachMinus">−</button>
+                        <input type="number" id="dAttachCount" value="1" min="1" max="20" />
+                        <button type="button" class="step-btn" id="btnDAttachPlus">+</button>
+                      </div>
                     </div>
-                  </div>
-                  <div class="form-group">
-                    <label>Attachment Details</label>
-                    <div id="dAttachRowsWrap"></div>
+                    <div class="form-group sched-attach-details" style="margin-top:0;">
+                      <label>Attachment Details</label>
+                      <div id="dAttachRowsWrap"></div>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -549,7 +549,13 @@
                 <div class="small muted" id="dSummary2">Pending</div>
               </div>
             </div>
-            <span class="chevron" id="dChev2">▶</span>
+            <div class="row-gap sched-hdr-right">
+              <span id="dStage2HdrDT" class="sched-hdr-dt hidden">
+                <span id="dStage2DTLabel">Now</span>
+                <button type="button" class="sched-hdr-edit-btn" data-stage-dt-edit="2" title="Edit date & time" aria-label="Edit date & time">✎</button>
+              </span>
+              <span class="chevron" id="dChev2">▶</span>
+            </div>
           </div>
           <div class="accordion-body collapsed" id="dBody2">
             <!-- SCHEDULED PICKUP STAGE 2 WRAP -->
@@ -563,17 +569,11 @@
                 </div>
               </div>
 
-              <div class="form-group">
-                <div class="auto-dt-strip">
-                  <span class="auto-dt-value" id="dPickupDTLabel">Visit Time: Now</span>
-                  <button type="button" class="btn-mini" data-toggle-edit="dPickupDTWrap">✎ Edit</button>
-                </div>
-                <div id="dPickupDTWrap" class="dt-controls hidden mt-6">
-                  <input type="datetime-local" id="dPickupDT" />
-                  <button type="button" class="btn-mini" data-step-dt="dPickupDT" data-days="-1">−1d</button>
-                  <button type="button" class="btn-mini" data-step-dt="dPickupDT" data-days="1">+1d</button>
-                  <button type="button" class="btn-mini accent" data-now-dt="dPickupDT">Now</button>
-                </div>
+              <div id="dPickupDTWrap" class="dt-controls hidden mt-6">
+                <input type="datetime-local" id="dPickupDT" />
+                <button type="button" class="btn-mini" data-step-dt="dPickupDT" data-days="-1">−1d</button>
+                <button type="button" class="btn-mini" data-step-dt="dPickupDT" data-days="1">+1d</button>
+                <button type="button" class="btn-mini accent" data-now-dt="dPickupDT">Now</button>
               </div>
 
               <!-- Sub-panel A: Collected -->
@@ -638,17 +638,11 @@
                 <input type="text" id="dNotDelivReason" placeholder="Why was it not delivered?" />
                 <div id="dNotDelivChips" class="chip-wrap"></div>
               </div>
-              <div class="form-group">
-                <div class="auto-dt-strip">
-                  <span class="auto-dt-value" id="dCompletedDTLabel">Date & Time: Now</span>
-                  <button type="button" class="btn-mini" data-toggle-edit="dCompletedDTWrap">✎ Edit</button>
-                </div>
-                <div id="dCompletedDTWrap" class="dt-controls hidden mt-6">
-                  <input type="datetime-local" id="dCompletedDT" />
-                  <button type="button" class="btn-mini" data-step-dt="dCompletedDT" data-days="-1">−1d</button>
-                  <button type="button" class="btn-mini" data-step-dt="dCompletedDT" data-days="1">+1d</button>
-                  <button type="button" class="btn-mini accent" data-now-dt="dCompletedDT">Now</button>
-                </div>
+              <div id="dCompletedDTWrap" class="dt-controls hidden mt-6">
+                <input type="datetime-local" id="dCompletedDT" />
+                <button type="button" class="btn-mini" data-step-dt="dCompletedDT" data-days="-1">−1d</button>
+                <button type="button" class="btn-mini" data-step-dt="dCompletedDT" data-days="1">+1d</button>
+                <button type="button" class="btn-mini accent" data-now-dt="dCompletedDT">Now</button>
               </div>
               <div class="form-group">
                 <label id="lblDStage2Receiver">3. Receiver's Name</label>
@@ -702,17 +696,11 @@
                 <input type="text" id="dRespondentName" placeholder="Name / designation of person who gave the reply..." />
                 <div id="dRespondentChips" class="chip-wrap"></div>
               </div>
-              <div class="form-group">
-                <div class="auto-dt-strip">
-                  <span class="auto-dt-value" id="dReplyDTLabel">Reply Time: Now</span>
-                  <button type="button" class="btn-mini" data-toggle-edit="dReplyDTWrap">✎ Edit</button>
-                </div>
-                <div id="dReplyDTWrap" class="dt-controls hidden mt-6">
-                  <input type="datetime-local" id="dReplyDT" />
-                  <button type="button" class="btn-mini" data-step-dt="dReplyDT" data-days="-1">−1d</button>
-                  <button type="button" class="btn-mini" data-step-dt="dReplyDT" data-days="1">+1d</button>
-                  <button type="button" class="btn-mini accent" data-now-dt="dReplyDT">Now</button>
-                </div>
+              <div id="dReplyDTWrap" class="dt-controls hidden mt-6">
+                <input type="datetime-local" id="dReplyDT" />
+                <button type="button" class="btn-mini" data-step-dt="dReplyDT" data-days="-1">−1d</button>
+                <button type="button" class="btn-mini" data-step-dt="dReplyDT" data-days="1">+1d</button>
+                <button type="button" class="btn-mini accent" data-now-dt="dReplyDT">Now</button>
               </div>
               <div class="form-group" style="padding-top:8px; border-top:1px dashed #cbd5e1;">
                 <label>3. Did this lead to a Collection?</label>
@@ -755,7 +743,13 @@
                 <div class="small muted" id="dSummary3">Pending</div>
               </div>
             </div>
-            <span class="chevron" id="dChev3">▶</span>
+            <div class="row-gap sched-hdr-right">
+              <span id="dStage3HdrDT" class="sched-hdr-dt hidden">
+                <span id="dStage3DTLabel">Now</span>
+                <button type="button" class="sched-hdr-edit-btn" data-stage-dt-edit="3" title="Edit date & time" aria-label="Edit date & time">✎</button>
+              </span>
+              <span class="chevron" id="dChev3">▶</span>
+            </div>
           </div>
           <div class="accordion-body collapsed" id="dBody3">
             <!-- RETURN / REJECTION HANDOVER WRAP -->
@@ -769,17 +763,11 @@
                 <input type="text" id="dReturnSectionReceiver" placeholder="Staff or section clerk who took back the file..." />
                 <div id="dReturnSectionChips" class="chip-wrap"></div>
               </div>
-              <div class="form-group">
-                <div class="auto-dt-strip">
-                  <span class="auto-dt-value" id="dReturnHandoverDTLabel">Return Handover Time: Now</span>
-                  <button type="button" class="btn-mini" data-toggle-edit="dReturnHandoverDTWrap">✎ Edit</button>
-                </div>
-                <div id="dReturnHandoverDTWrap" class="dt-controls hidden mt-6">
-                  <input type="datetime-local" id="dReturnHandoverDT" />
-                  <button type="button" class="btn-mini" data-step-dt="dReturnHandoverDT" data-days="-1">−1d</button>
-                  <button type="button" class="btn-mini" data-step-dt="dReturnHandoverDT" data-days="1">+1d</button>
-                  <button type="button" class="btn-mini accent" data-now-dt="dReturnHandoverDT">Now</button>
-                </div>
+              <div id="dReturnHandoverDTWrap" class="dt-controls hidden mt-6">
+                <input type="datetime-local" id="dReturnHandoverDT" />
+                <button type="button" class="btn-mini" data-step-dt="dReturnHandoverDT" data-days="-1">−1d</button>
+                <button type="button" class="btn-mini" data-step-dt="dReturnHandoverDT" data-days="1">+1d</button>
+                <button type="button" class="btn-mini accent" data-now-dt="dReturnHandoverDT">Now</button>
               </div>
               <div class="form-group">
                 <label>2. Next Action for This File *</label>
@@ -806,6 +794,12 @@
                 <span class="som-strip-title" id="dBatchReportText">Batch Reporting</span>
                 <button type="button" id="btnCancelBatchReport" class="btn-mini">Single Mode</button>
               </div>
+              <div id="dReportedDTWrap" class="dt-controls hidden mb-8">
+                <input type="datetime-local" id="dReportedDT" />
+                <button type="button" class="btn-mini" data-step-dt="dReportedDT" data-days="-1">−1d</button>
+                <button type="button" class="btn-mini" data-step-dt="dReportedDT" data-days="1">+1d</button>
+                <button type="button" class="btn-mini accent" data-now-dt="dReportedDT">Now</button>
+              </div>
               <div class="form-group">
                 <label>1. Given the Receipt?</label>
                 <div class="toggle-row" id="dReceiptGivenGroup" style="flex-wrap:wrap;">
@@ -825,22 +819,16 @@
                   <input type="text" id="dReceiverName" placeholder="Staff who received the signed receipt" />
                   <div id="dReceiverChips" class="chip-wrap"></div>
                 </div>
-                <div class="form-group">
-                  <div class="auto-dt-strip">
-                    <span class="auto-dt-value" id="dReportedDTLabel">Receipt Time: Now</span>
-                    <button type="button" class="btn-mini" data-toggle-edit="dReportedDTWrap">✎ Edit</button>
-                  </div>
-                  <div id="dReportedDTWrap" class="dt-controls hidden mt-6">
-                    <input type="datetime-local" id="dReportedDT" />
-                    <button type="button" class="btn-mini" data-step-dt="dReportedDT" data-days="-1">−1d</button>
-                    <button type="button" class="btn-mini" data-step-dt="dReportedDT" data-days="1">+1d</button>
-                    <button type="button" class="btn-mini accent" data-now-dt="dReportedDT">Now</button>
-                  </div>
-                </div>
               </div>
             </div>
 
             <div id="dStage3EnquiryWrap" class="hidden">
+              <div id="dEnquiryReportedDTWrap" class="dt-controls hidden mb-8">
+                <input type="datetime-local" id="dEnquiryReportedDT" />
+                <button type="button" class="btn-mini" data-step-dt="dEnquiryReportedDT" data-days="-1">−1d</button>
+                <button type="button" class="btn-mini" data-step-dt="dEnquiryReportedDT" data-days="1">+1d</button>
+                <button type="button" class="btn-mini accent" data-now-dt="dEnquiryReportedDT">Now</button>
+              </div>
               <div class="form-group">
                 <label>1. Report Status</label>
                 <div class="toggle-row" id="dEnquiryReportStatusGroup">
@@ -849,18 +837,6 @@
                 </div>
               </div>
               <div id="dEnquiryReportedDetails" class="hidden">
-                <div class="form-group">
-                  <div class="auto-dt-strip">
-                    <span class="auto-dt-value" id="dEnquiryReportedDTLabel">Reporting Time: Now</span>
-                    <button type="button" class="btn-mini" data-toggle-edit="dEnquiryReportedDTWrap">✎ Edit</button>
-                  </div>
-                  <div id="dEnquiryReportedDTWrap" class="dt-controls hidden mt-6">
-                    <input type="datetime-local" id="dEnquiryReportedDT" />
-                    <button type="button" class="btn-mini" data-step-dt="dEnquiryReportedDT" data-days="-1">−1d</button>
-                    <button type="button" class="btn-mini" data-step-dt="dEnquiryReportedDT" data-days="1">+1d</button>
-                    <button type="button" class="btn-mini accent" data-now-dt="dEnquiryReportedDT">Now</button>
-                  </div>
-                </div>
                 <div class="form-group">
                   <label>2. Method of Reporting</label>
                   <input type="text" id="dReportMethodInput" placeholder="Direct, Phone Call, SMS, WhatsApp..." />
@@ -899,17 +875,11 @@
                 <input type="text" id="dRtDocReceiverName" placeholder="Staff who received the returned file/doc..." />
                 <div id="dRtDocReceiverChips" class="chip-wrap"></div>
               </div>
-              <div class="form-group">
-                <div class="auto-dt-strip">
-                  <span class="auto-dt-value" id="dRtReturnDTLabel">Return Time: Now</span>
-                  <button type="button" class="btn-mini" data-toggle-edit="dRtReturnDTWrap">✎ Edit</button>
-                </div>
-                <div id="dRtReturnDTWrap" class="dt-controls hidden mt-6">
-                  <input type="datetime-local" id="dRtReturnDT" />
-                  <button type="button" class="btn-mini" data-step-dt="dRtReturnDT" data-days="-1">−1d</button>
-                  <button type="button" class="btn-mini" data-step-dt="dRtReturnDT" data-days="1">+1d</button>
-                  <button type="button" class="btn-mini accent" data-now-dt="dRtReturnDT">Now</button>
-                </div>
+              <div id="dRtReturnDTWrap" class="dt-controls hidden mt-6">
+                <input type="datetime-local" id="dRtReturnDT" />
+                <button type="button" class="btn-mini" data-step-dt="dRtReturnDT" data-days="-1">−1d</button>
+                <button type="button" class="btn-mini" data-step-dt="dRtReturnDT" data-days="1">+1d</button>
+                <button type="button" class="btn-mini accent" data-now-dt="dRtReturnDT">Now</button>
               </div>
               <div class="form-group">
                 <label>2. Receipt Received?</label>

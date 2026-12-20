@@ -239,22 +239,66 @@ const DeliveryModule = {
     }).join("");
   },
 
+  getActiveStageDTInfo(stageNum) {
+    const t = this.currentTask || {};
+    const dir = t.Direction || "Outward";
+    if (stageNum === 1) {
+      return { inpId: "dCreatedDT", wrapId: "dCreatedDTWrap", savedVal: t.Created_DateTime || "" };
+    }
+    if (stageNum === 2) {
+      if (dir === "Round-Trip") return null;
+      if (this.isScheduledPickup(t)) return { inpId: "dPickupDT", wrapId: "dPickupDTWrap", savedVal: "" };
+      if (dir === "Enquiry") return { inpId: "dReplyDT", wrapId: "dReplyDTWrap", savedVal: t.Reply_DateTime || "" };
+      return { inpId: "dCompletedDT", wrapId: "dCompletedDTWrap", savedVal: t.Completed_DateTime || "" };
+    }
+    if (stageNum === 3) {
+      if (dir === "Inward") return null;
+      if (dir === "Enquiry") return { inpId: "dEnquiryReportedDT", wrapId: "dEnquiryReportedDTWrap", savedVal: t.Reported_DateTime || "" };
+      if (dir === "Round-Trip") return { inpId: "dRtReturnDT", wrapId: "dRtReturnDTWrap", savedVal: t.Reported_DateTime || "" };
+      if (t.Delivery_Status === "Returned" || this.getToggle("dStatusGroup") === "Returned") {
+        return { inpId: "dReturnHandoverDT", wrapId: "dReturnHandoverDTWrap", savedVal: t.Reported_DateTime || "" };
+      }
+      return { inpId: "dReportedDT", wrapId: "dReportedDTWrap", savedVal: t.Reported_DateTime || "" };
+    }
+    return null;
+  },
+
+  cleanupClosedStageDT(stageNum) {
+    const info = this.getActiveStageDTInfo(stageNum);
+    if (!info) return;
+    const inp = document.getElementById(info.inpId);
+    const wrap = document.getElementById(info.wrapId);
+    if (wrap) wrap.classList.add("hidden");
+    if (inp) {
+      // Wipe unsaved timestamp when leaving stage; restore saved time if already saved
+      inp.value = info.savedVal ? DateTimeHelper.toDateTimeLocalValue(info.savedVal) : "";
+    }
+  },
+
   updateAutoLabels() {
-    [
-      ["dCreatedDT", "dCreatedDTLabel", ""],
-      ["dCompletedDT", "dCompletedDTLabel", "Date & Time"],
-      ["dPickupDT", "dPickupDTLabel", "Visit Time"],
-      ["dReplyDT", "dReplyDTLabel", "Reply Time"],
-      ["dReportedDT", "dReportedDTLabel", "Reporting Time"],
-      ["dEnquiryReportedDT", "dEnquiryReportedDTLabel", "Reporting Time"],
-      ["dRtReturnDT", "dRtReturnDTLabel", "Return Time"],
-      ["dReturnHandoverDT", "dReturnHandoverDTLabel", "Return Handover Time"]
-    ].forEach(([inpId, lblId, prefix]) => {
-      const inp = document.getElementById(inpId);
-      const lbl = document.getElementById(lblId);
-      if (inp && lbl) {
-        const val = inp.value ? DateTimeHelper.formatShort(inp.value) : "Now";
-        lbl.textContent = prefix ? `${prefix}: ${val}` : val;
+    [1, 2, 3].forEach(stageNum => {
+      const hdrDT = document.getElementById(`dStage${stageNum}HdrDT`);
+      const lbl = document.getElementById(`dStage${stageNum}DTLabel`);
+      const body = document.getElementById(`dBody${stageNum}`);
+      if (!hdrDT || !lbl) return;
+
+      const info = this.getActiveStageDTInfo(stageNum);
+      const isOpen = body && !body.classList.contains("collapsed");
+      if (!info) {
+        hdrDT.classList.add("hidden");
+        return;
+      }
+
+      const inp = document.getElementById(info.inpId);
+      const hasSaved = Boolean(info.savedVal);
+      if (isOpen || hasSaved) {
+        const val = (inp && inp.value)
+          ? DateTimeHelper.formatShort(inp.value)
+          : (hasSaved ? DateTimeHelper.formatShort(info.savedVal) : "Now");
+        lbl.textContent = val;
+        hdrDT.classList.remove("hidden");
+      } else {
+        hdrDT.classList.add("hidden");
       }
     });
   },
@@ -698,12 +742,13 @@ const DeliveryModule = {
       }
     }
 
-    this.updateAutoLabels();
     [1, 2, 3].forEach(n => {
       const open = n === stageNum;
       document.getElementById(`dBody${n}`).classList.toggle("collapsed", !open);
       document.getElementById(`dChev${n}`).textContent = open ? "▼" : "▶";
+      if (!open) this.cleanupClosedStageDT(n);
     });
+    this.updateAutoLabels();
   },
 
   collapseAllStages() {
@@ -715,7 +760,9 @@ const DeliveryModule = {
       const keepOpen = !isExisting && n === 1;
       document.getElementById(`dBody${n}`).classList.toggle("collapsed", !keepOpen);
       document.getElementById(`dChev${n}`).textContent = keepOpen ? "▼" : "▶";
+      if (!keepOpen) this.cleanupClosedStageDT(n);
     });
+    this.updateAutoLabels();
   },
 
   toggleExpandAll() {
@@ -729,13 +776,14 @@ const DeliveryModule = {
         if (inp && !inp.value) inp.value = DateTimeHelper.nowLocalISO();
         if (inp) inp.max = DateTimeHelper.nowLocalISO();
       });
-      this.updateAutoLabels();
     }
     [1, 2, 3].forEach(n => {
       const open = this.allExpanded || (!isExisting && n === 1);
       document.getElementById(`dBody${n}`).classList.toggle("collapsed", !open);
       document.getElementById(`dChev${n}`).textContent = open ? "▼" : "▶";
+      if (!open) this.cleanupClosedStageDT(n);
     });
+    this.updateAutoLabels();
   },
 
   populateForm(t) {
@@ -1429,9 +1477,9 @@ const DeliveryModule = {
     for (let i = 0; i < count; i++) {
       const prev = existingAtts[i] || {};
       rows.push(`
-        <div class="dynamic-item-row">
-          <span class="badge offline" style="min-width:26px; text-align:center;">${i + 1}</span>
-          <input type="text" class="d-att-nature" list="dNatureList" value="${prev.nature || ""}" placeholder="Nature (e.g. Cheque, Bill)" style="max-width:140px;" />
+        <div class="dynamic-item-row sched-att-row">
+          <span class="badge primary" style="min-width:22px; text-align:center;">${i + 1}</span>
+          <input type="text" class="d-att-nature" list="dNatureList" value="${prev.nature || ""}" placeholder="Nature" />
           <input type="text" class="d-att-number" value="${prev.number || ""}" placeholder="No. / Ref" />
         </div>
       `);
@@ -1585,6 +1633,22 @@ const DeliveryModule = {
         const body = document.getElementById(`dBody${n}`);
         if (!body.classList.contains("collapsed") && !this.allExpanded) this.collapseAllStages();
         else this.openStage(n);
+      });
+    });
+
+    document.querySelectorAll("[data-stage-dt-edit]").forEach(btn => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const stageNum = parseInt(btn.dataset.stageDtEdit, 10);
+        const body = document.getElementById(`dBody${stageNum}`);
+        if (body && body.classList.contains("collapsed")) {
+          this.openStage(stageNum);
+        }
+        const info = this.getActiveStageDTInfo(stageNum);
+        if (!info) return;
+        const wrap = document.getElementById(info.wrapId);
+        if (wrap) wrap.classList.toggle("hidden");
+        this.updateAutoLabels();
       });
     });
 
@@ -1888,6 +1952,7 @@ const DeliveryModule = {
 
     document.getElementById("view-delivery").addEventListener("click", (e) => {
       if (e.target.dataset.toggleEdit) { document.getElementById(e.target.dataset.toggleEdit).classList.toggle("hidden"); this.updateAutoLabels(); }
+      if (e.target.dataset.stepDt || e.target.dataset.nowDt) { setTimeout(() => this.updateAutoLabels(), 0); }
       if (e.target.dataset.loadDtask) this.loadTask(e.target.dataset.loadDtask, parseInt(e.target.dataset.dopenStage || "1", 10));
       if (e.target.dataset.cancelDtask) this.openCancelTaskModal(e.target.dataset.cancelDtask);
       if (e.target.dataset.inspectDtask) this.openReportModal(e.target.dataset.inspectDtask);
