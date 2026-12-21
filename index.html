@@ -2058,6 +2058,7 @@
         <button type="button" id="bsBtnZoom" class="bs-ctrl-btn" disabled>1x</button>
         <button type="button" id="bsBtnLens" class="bs-ctrl-btn hidden">Lens</button>
         <button type="button" id="bsBtnPhoto" class="bs-ctrl-btn">Photo</button>
+        <button type="button" id="bsBtnToggleCam" class="bs-ctrl-btn is-cam-stop">Close Cam</button>
         <input type="file" id="bsPhotoInput" class="hidden" accept="image/*" capture="environment" />
       </div>
 
@@ -2074,7 +2075,7 @@
       <div id="bsScanListWrap" class="bs-list-wrap">
         <div class="bs-list-head">
           <span>Scanned <span id="bsScanCount" class="bs-count">0</span></span>
-          <span class="bs-list-note">India Post S10 only</span>
+          <button type="button" id="bsSortToggle" class="bs-sort-btn" title="Switch between barcode serial order and scan order">Sort: Serial ↑</button>
         </div>
         <div class="bs-list-scroll">
           <div id="bsEmptyState" class="bs-empty">Point at a Speed Post, Registered, or Parcel sticker</div>

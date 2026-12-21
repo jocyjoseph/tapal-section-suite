@@ -2531,3 +2531,64 @@ input[type="text"], input[type="number"], input[type="datetime-local"], input[ty
   .bs-viewport { height: 205px; }
   .bs-aim-box { width: 90%; height: 68px; }
 }
+
+.bs-controls { gap: 5px; }
+.bs-ctrl-btn { padding: 7px 6px; font-size: 0.75rem; }
+
+.bs-ctrl-btn.is-cam-stop {
+  color: var(--danger);
+  border-color: #fecaca;
+  background: #fff5f5;
+  flex: 1.25;
+}
+
+.bs-ctrl-btn.is-cam-open {
+  color: #fff;
+  border-color: var(--primary);
+  background: var(--primary);
+  flex: 1.6;
+}
+
+.bs-shell.is-cam-closed .bs-viewport {
+  display: none;
+}
+
+.bs-shell.is-cam-closed #bsBtnTorch,
+.bs-shell.is-cam-closed #bsBtnZoom,
+.bs-shell.is-cam-closed #bsBtnLens {
+  display: none !important;
+}
+
+.bs-sort-btn {
+  border: 1px solid var(--border);
+  background: #f8fafc;
+  color: var(--primary);
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 0.71rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.bs-scan-item {
+  gap: 10px;
+}
+
+.bs-scan-item.is-latest {
+  background: #f0fdf4;
+}
+
+.bs-item-num {
+  min-width: 24px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--muted);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.bs-scan-item .bs-item-main {
+  flex: 1;
+}

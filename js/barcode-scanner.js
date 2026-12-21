@@ -7,6 +7,9 @@ const CODE39_CONFIRM_WINDOW_MS = 1200;
 let initialized = false;
 let isOpen = false;
 let mode = 'batch';
+let sortMode = 'serial';
+let lastAddedCode = '';
+let camClosedByUser = false;
 let batchItems = [];
 let singleItem = null;
 let existingCodes = new Set();
@@ -41,6 +44,7 @@ function bindDomRefs() {
     'bsBtnZoom',
     'bsBtnLens',
     'bsBtnPhoto',
+    'bsBtnToggleCam',
     'bsPhotoInput',
     'bsDiagToggle',
     'bsDiagPanel',
@@ -50,6 +54,7 @@ function bindDomRefs() {
     'bsDiagRaw',
     'bsScanListWrap',
     'bsScanCount',
+    'bsSortToggle',
     'bsEmptyState',
     'bsScanList',
     'bsSinglePreview',
@@ -67,6 +72,8 @@ function bindDomRefs() {
   ids.forEach((id) => {
     el[id] = document.getElementById(id);
   });
+  el.bsShell = el.barcodeScannerModal?.querySelector('.bs-shell') || null;
+  el.bsListScroll = el.bsScanListWrap?.querySelector('.bs-list-scroll') || null;
 }
 
 function classifyPostageBucket(code) {
@@ -152,10 +159,19 @@ function applyCameraUI(running, caps = {}, idleMsg = 'Tap to resume camera') {
   el.bsBtnZoom.textContent = '1x';
   el.bsBtnZoom.classList.remove('is-on');
   el.bsBtnLens.classList.toggle('hidden', !running || !caps.hasMultipleRear);
+
+  if (el.bsBtnToggleCam) {
+    el.bsBtnToggleCam.textContent = running ? 'Close Cam' : 'Open Camera';
+    el.bsBtnToggleCam.classList.toggle('is-cam-stop', running);
+    el.bsBtnToggleCam.classList.toggle('is-cam-open', !running);
+  }
+  el.bsShell?.classList.toggle('is-cam-closed', !running && camClosedByUser);
 }
 
 async function startCamera() {
   if (!isOpen) return;
+  camClosedByUser = false;
+  el.bsShell?.classList.remove('is-cam-closed');
   unlockAudio();
   setStatus('Opening camera', 'active');
   try {
@@ -169,7 +185,8 @@ async function startCamera() {
   }
 }
 
-function stopCamera(idleMsg = 'Tap to resume camera') {
+function stopCamera(idleMsg = 'Tap to resume camera', collapse = false) {
+  camClosedByUser = collapse;
   engine?.stop();
   applyCameraUI(false, {}, idleMsg);
 }
@@ -197,10 +214,10 @@ function setMode(nextMode) {
   updateApplyButton();
 
   if (isOpen) {
-    if (isBatch && !engine.running) {
+    if (isBatch && !engine.running && !camClosedByUser) {
       startCamera();
     } else if (!isBatch && singleItem && engine.running) {
-      stopCamera('Captured. Tap Rescan for another');
+      stopCamera('Captured. Tap Rescan for another', false);
     }
   }
 }
@@ -218,16 +235,34 @@ function renderSinglePreview() {
   el.bsSingleRescan.classList.remove('hidden');
 }
 
-function renderBatch() {
-  const count = batchItems.length;
+function getDisplayedBatchItems() {
+  if (sortMode === 'serial') {
+    return [...batchItems].sort((a, b) => a.code.localeCompare(b.code));
+  }
+  return batchItems;
+}
+
+function updateSortButton() {
+  if (!el.bsSortToggle) return;
+  el.bsSortToggle.textContent = sortMode === 'serial' ? 'Sort: Serial ↑' : 'Sort: Scan Order';
+}
+
+function renderBatch(scrollToLatest = false) {
+  const items = getDisplayedBatchItems();
+  const count = items.length;
   el.bsScanCount.textContent = String(count);
+  updateSortButton();
   el.bsEmptyState.classList.toggle('hidden', count > 0);
   el.bsScanList.innerHTML = '';
 
   const frag = document.createDocumentFragment();
-  for (const item of batchItems) {
+  items.forEach((item, idx) => {
     const li = document.createElement('li');
-    li.className = 'bs-scan-item';
+    li.className = item.code === lastAddedCode ? 'bs-scan-item is-latest' : 'bs-scan-item';
+
+    const numEl = document.createElement('span');
+    numEl.className = 'bs-item-num';
+    numEl.textContent = String(idx + 1);
 
     const main = document.createElement('div');
     main.className = 'bs-item-main';
@@ -264,16 +299,25 @@ function renderBatch() {
     removeBtn.setAttribute('aria-label', `Remove ${item.code}`);
     removeBtn.textContent = '×';
     removeBtn.addEventListener('click', () => {
+      if (lastAddedCode === item.code) lastAddedCode = '';
       batchItems = batchItems.filter((row) => row.code !== item.code);
-      renderBatch();
+      renderBatch(false);
       updateApplyButton();
     });
 
-    li.append(main, removeBtn);
+    li.append(numEl, main, removeBtn);
     frag.appendChild(li);
-  }
+  });
   el.bsScanList.appendChild(frag);
   updateApplyButton();
+
+  if (scrollToLatest && el.bsListScroll) {
+    if (sortMode === 'scan') {
+      el.bsListScroll.scrollTop = el.bsListScroll.scrollHeight;
+    } else {
+      el.bsScanList.querySelector('.is-latest')?.scrollIntoView({ block: 'nearest' });
+    }
+  }
 }
 
 function handleDecodedRead({ rawValue, format, source }) {
@@ -364,8 +408,9 @@ function handleDecodedRead({ rawValue, format, source }) {
     return;
   }
 
-  batchItems.unshift(entry);
-  renderBatch();
+  batchItems.push(entry);
+  lastAddedCode = entry.code;
+  renderBatch(true);
   flash('ok');
   beep('ok');
   vibrate(50);
@@ -379,6 +424,7 @@ function handleDecodedRead({ rawValue, format, source }) {
 
 function closeModal() {
   isOpen = false;
+  camClosedByUser = false;
   engine.stop();
   applyCameraUI(false, {}, 'Camera stopped');
   el.bsDiscardBar.classList.add('hidden');
@@ -406,7 +452,7 @@ function applyAndClose() {
       ? singleItem
         ? [singleItem.code]
         : []
-      : [...batchItems].reverse().map((item) => item.code);
+      : getDisplayedBatchItems().map((item) => item.code);
 
   if (!codes.length) return;
   const cb = onApplyCallback;
@@ -494,7 +540,7 @@ function ensureInit() {
   el.bsPhotoInput.addEventListener('change', async (ev) => {
     const file = ev.target.files?.[0];
     if (!file || !isOpen) return;
-    stopCamera('Tap to resume camera');
+    stopCamera('Tap to resume camera', camClosedByUser);
     setStatus('Reading photo', 'active');
     try {
       const reads = await engine.decodeImageFile(file);
@@ -508,6 +554,27 @@ function ensureInit() {
     } catch (err) {
       setStatus(err.message || 'Could not decode photo', 'error');
     }
+  });
+
+  el.bsBtnToggleCam.addEventListener('click', () => {
+    if (!isOpen) return;
+    if (engine.running) {
+      const count = mode === 'batch' ? batchItems.length : singleItem ? 1 : 0;
+      stopCamera('Camera closed', true);
+      setStatus(
+        count > 0
+          ? `Camera closed. Review ${count} barcode${count === 1 ? '' : 's'} below`
+          : 'Camera closed',
+        'idle'
+      );
+    } else {
+      startCamera();
+    }
+  });
+
+  el.bsSortToggle.addEventListener('click', () => {
+    sortMode = sortMode === 'serial' ? 'scan' : 'serial';
+    renderBatch(false);
   });
 
   el.bsDiagToggle.addEventListener('click', () => {
@@ -538,6 +605,10 @@ window.BarcodeScanner = {
 
     batchItems = [];
     singleItem = null;
+    sortMode = 'serial';
+    lastAddedCode = '';
+    camClosedByUser = false;
+    el.bsShell?.classList.remove('is-cam-closed');
     recentCodeMap.clear();
     pendingConfirm = { code: '', at: 0 };
 
