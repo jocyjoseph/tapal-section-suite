@@ -1849,15 +1849,6 @@ input[type="text"], input[type="number"], input[type="datetime-local"], input[ty
   #dsub-entry .sched-file-row .d-item-desc {
     flex: 1 1 100%;
   }
-  #dsub-entry .sched-meta-pair {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  #dsub-entry .sched-att-group,
-  #dsub-entry .sched-planned-group {
-    flex: 1 1 100% !important;
-    width: 100%;
-  }
 }
 
 /* High-Contrast Field Labels Inside Scheduling (Placeholder color untouched) */
@@ -1981,7 +1972,8 @@ input[type="text"], input[type="number"], input[type="datetime-local"], input[ty
 /* Match Attachments Yes/No button height to Planned Delivery Time input */
 #dsub-entry #dPlannedDT {
   height: 38px;
-  max-width: 220px;
+  max-width: 185px;
+  padding: 0 8px;
 }
 #dsub-entry .sched-att-toggle .toggle-btn {
   height: 38px;
@@ -1989,6 +1981,18 @@ input[type="text"], input[type="number"], input[type="datetime-local"], input[ty
   display: inline-flex;
   align-items: center;
   justify-content: center;
+}
+
+@media (max-width: 540px) {
+  #dsub-entry .sched-att-group {
+    flex: 0 0 98px !important;
+    min-width: 94px;
+  }
+  #dsub-entry #dPlannedDT {
+    font-size: 0.85rem;
+    padding: 0 7px;
+    max-width: 185px;
+  }
 }
 
 /* Unified color scheme for all Stage 2 & Stage 3 segmented toggles */
