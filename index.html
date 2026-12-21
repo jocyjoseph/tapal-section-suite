@@ -622,7 +622,7 @@
 
             <div id="dStage2StandardWrap">
               <div class="form-group">
-                <label id="lblDStage2Status">Delivery Status</label>
+                <label id="lblDStage2Status">Delivery Outcome <span class="req-star">*</span></label>
                 <div class="toggle-row sched-sub-seg" id="dStatusGroup">
                   <button type="button" class="toggle-btn" data-val="Delivered">Delivered</button>
                   <button type="button" class="toggle-btn" data-val="Not Delivered">Not Delivered</button>
@@ -630,7 +630,7 @@
                 </div>
               </div>
               <div id="dNotDeliveredBox" class="no-reason-box hidden">
-                <label class="danger-text" id="lblDNotDelivReason">Not Delivered Reason</label>
+                <label class="danger-text" id="lblDNotDelivReason">Not Delivered Reason <span class="req-star">*</span></label>
                 <input type="text" id="dNotDelivReason" placeholder="Why was it not delivered?" />
                 <div id="dNotDelivChips" class="chip-wrap"></div>
               </div>
@@ -641,7 +641,7 @@
                 <button type="button" class="btn-mini accent" data-now-dt="dCompletedDT">Now</button>
               </div>
               <div class="form-group" id="dStage2ReceiverGroup">
-                <label id="lblDStage2Receiver">Receiver's Name</label>
+                <label id="lblDStage2Receiver">Receiver's Name <span class="req-star">*</span></label>
                 <input type="text" id="dStage2ReceiverName" placeholder="Person at external office who accepted the file" />
                 <div id="dStage2ReceiverChips" class="chip-wrap"></div>
               </div>
@@ -750,12 +750,12 @@
           <div class="accordion-body collapsed" id="dBody3">
             <!-- RETURN / REJECTION HANDOVER WRAP -->
             <div id="dStage3ReturnWrap" class="hidden">
-              <div class="no-reason-box" style="margin-top:0; margin-bottom:10px;">
+              <div class="no-reason-box hidden" style="margin-top:0; margin-bottom:10px;">
                 <div class="small" style="font-weight:800; color:var(--danger);">File Returned / Rejected for Correction</div>
                 <div class="small mt-6" id="dReturnDefectBanner"></div>
               </div>
               <div class="form-group">
-                <label>File Returned To (Section / Staff Name)</label>
+                <label>File Returned to <span class="req-star">*</span></label>
                 <input type="text" id="dReturnSectionReceiver" placeholder="Staff or section clerk who took back the file" />
                 <div id="dReturnSectionChips" class="chip-wrap"></div>
               </div>
@@ -766,7 +766,7 @@
                 <button type="button" class="btn-mini accent" data-now-dt="dReturnHandoverDT">Now</button>
               </div>
               <div class="form-group">
-                <label>Next Action for This File</label>
+                <label>Next Action <span class="req-star">*</span></label>
                 <div class="call-outcome-grid" id="dReturnNextActionGroup">
                   <button type="button" class="call-outcome-btn selected" data-rnext="HOLD">
                     <span>Hold with Section for Correction (Send Later)</span>
@@ -797,7 +797,7 @@
                 <button type="button" class="btn-mini accent" data-now-dt="dReportedDT">Now</button>
               </div>
               <div class="form-group">
-                <label>Given the Receipt?</label>
+                <label>Given the Receipt? <span class="req-star">*</span></label>
                 <div class="toggle-row sched-sub-seg" id="dReceiptGivenGroup">
                   <button type="button" class="toggle-btn" data-val="Yes">Yes</button>
                   <button type="button" class="toggle-btn" data-val="Not Required">Verbal Report</button>
@@ -805,13 +805,13 @@
                 </div>
               </div>
               <div id="dReceiptNoBox" class="no-reason-box hidden">
-                <label class="danger-text">Reason Why Receipt Was Not Given</label>
+                <label class="danger-text">Reason <span class="req-star">*</span></label>
                 <input type="text" id="dReceiptNoReason" placeholder="Enter reason" />
                 <div id="dReceiptNoChips" class="chip-wrap"></div>
               </div>
               <div id="dReceiptYesFields" class="hidden">
                 <div class="form-group">
-                  <label id="lblDReceiptReceiver">Receipt Receiver's Name</label>
+                  <label id="lblDReceiptReceiver">Receiver's Name <span class="req-star">*</span></label>
                   <input type="text" id="dReceiverName" placeholder="Staff who received the signed receipt" />
                   <div id="dReceiverChips" class="chip-wrap"></div>
                 </div>

@@ -451,10 +451,16 @@ const DeliveryModule = {
       document.getElementById("dStage2ReceiverName").placeholder = "Staff in our office who received the file/doc";
       document.getElementById("btnSaveDStage2").textContent = isRetCol ? "Save Return Handover" : "Save Handover";
     } else {
+      const s2Val = this.getToggle("dStatusGroup") || (this.currentTask && this.currentTask.Delivery_Status) || "";
+      const isRetOutcome = s2Val === "Returned";
       document.getElementById("dTitle2").textContent = attNum > 1 ? `Delivery (Attempt #${attNum})` : "Delivery";
-      document.getElementById("lblDStage2Status").textContent = "Delivery Outcome";
-      document.getElementById("lblDStage2Receiver").textContent = "Receiver's Name";
-      document.getElementById("dStage2ReceiverName").placeholder = "Person at external office who accepted the file";
+      document.getElementById("lblDStage2Status").innerHTML = `Delivery Outcome <span class="req-star">*</span>`;
+      document.getElementById("lblDStage2Receiver").innerHTML = isRetOutcome
+        ? `Rejected/Returned by <span class="req-star">*</span>`
+        : `Receiver's Name <span class="req-star">*</span>`;
+      document.getElementById("dStage2ReceiverName").placeholder = isRetOutcome
+        ? "Person at external office who rejected/returned the file"
+        : "Person at external office who accepted the file";
       document.getElementById("btnSaveDStage2").textContent = "Save Delivery";
     }
 
@@ -561,8 +567,10 @@ const DeliveryModule = {
     if (prefix === "d") {
       document.getElementById("dReceiptNoBox").classList.toggle("hidden", !isNo);
       document.getElementById("dReceiptYesFields").classList.toggle("hidden", !isYesOrVerbal);
-      document.getElementById("lblDReceiptReceiver").textContent = isVerbal ? "Reported To (Staff Name)" : "Receipt Receiver's Name";
-      document.getElementById("dReceiverName").placeholder = isVerbal ? "Staff informed verbally" : "Staff who received the signed receipt";
+      document.getElementById("lblDReceiptReceiver").innerHTML = isVerbal
+        ? `Reported to <span class="req-star">*</span>`
+        : `Receiver's Name <span class="req-star">*</span>`;
+      document.getElementById("dReceiverName").placeholder = isVerbal ? "Staff name" : "Staff who received the signed receipt";
     } else if (prefix === "rt") {
       document.getElementById("dRtReceiptNoBox").classList.toggle("hidden", !isNo);
       document.getElementById("dRtReceiptYesFields").classList.toggle("hidden", !isYesOrVerbal);
@@ -859,7 +867,9 @@ const DeliveryModule = {
 
     const showReason = s2Status === "Not Delivered" || s2Status === "Returned";
     document.getElementById("dNotDeliveredBox").classList.toggle("hidden", !showReason);
-    document.getElementById("lblDNotDelivReason").textContent = s2Status === "Returned" ? "Rejection/Return Reason" : "Not Delivered Reason";
+    document.getElementById("lblDNotDelivReason").innerHTML = s2Status === "Returned"
+      ? `Rejection/Return Reason <span class="req-star">*</span>`
+      : `Not Delivered Reason <span class="req-star">*</span>`;
     document.getElementById("dNotDelivReason").value = t.Not_Delivered_Reason || "";
     const recGrp = document.getElementById("dStage2ReceiverGroup");
     if (recGrp) recGrp.classList.toggle("hidden", s2Status === "Not Delivered");
@@ -1425,7 +1435,7 @@ const DeliveryModule = {
             ${isVarious
               ? `<input type="text" class="d-item-nature" list="dNatureList" value="${natVal}" placeholder="Type" />`
               : ""}
-            <input type="text" class="d-item-number" value="${numVal}" placeholder="${itemLabel} No. #${i + 1}" />
+            <input type="text" class="d-item-number" value="${numVal}" placeholder="${itemLabel} No." />
             <input type="date" class="d-item-date" value="${dateVal}" title="Document Date (Optional)" />
             <input type="text" class="d-item-desc" value="${descVal}" placeholder="Description (Optional)" />
             ${count > 1
@@ -1873,7 +1883,9 @@ const DeliveryModule = {
         const val = btn.dataset.val;
         this.setToggle("dStatusGroup", val);
         document.getElementById("dNotDeliveredBox").classList.toggle("hidden", val !== "Not Delivered" && val !== "Returned");
-        document.getElementById("lblDNotDelivReason").textContent = val === "Returned" ? "Rejection/Return Reason" : "Not Delivered Reason";
+        document.getElementById("lblDNotDelivReason").innerHTML = val === "Returned"
+          ? `Rejection/Return Reason <span class="req-star">*</span>`
+          : `Not Delivered Reason <span class="req-star">*</span>`;
         const recGrp = document.getElementById("dStage2ReceiverGroup");
         if (recGrp) recGrp.classList.toggle("hidden", val === "Not Delivered");
         this.applyDirectionUI(this.currentTask.Direction || "Outward");
