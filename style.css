@@ -1802,6 +1802,9 @@ input[type="text"], input[type="number"], input[type="datetime-local"], input[ty
   padding: 8px 2px 10px;
   margin-bottom: 4px;
 }
+#dsub-entry .file-item-card:first-child {
+  padding-top: 0;
+}
 #dsub-entry .file-item-card:last-child {
   border-bottom: none;
 }
