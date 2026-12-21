@@ -115,10 +115,14 @@
 
             <div class="form-group">
               <div class="row-between mb-6">
-                <label style="margin:0;">Barcodes (Import LoMag or Manual)</label>
+                <label style="margin:0;">Barcodes</label>
                 <div class="row-gap">
+                  <button type="button" id="btnScanBarcodes" class="btn-mini primary btn-icon">
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M4 6h2v12H4V6zm3 0h1v12H7V6zm3 0h2v12h-2V6zm4 0h1v12h-1V6zm2 0h2v12h-2V6zm3 0h1v12h-1V6z"/></svg>
+                    <span>Scan</span>
+                  </button>
                   <input type="file" id="lomagFileInput" accept=".xls,.xlsx,.csv,.txt" class="hidden" />
-                  <button type="button" id="btnImportLoMag" class="btn-mini accent">📂 Import LoMag (.xls)</button>
+                  <button type="button" id="btnImportLoMag" class="btn-mini">Import .xls</button>
                 </div>
               </div>
               <div class="scanner-compact">
@@ -2013,6 +2017,94 @@
     </div>
   </div>
 
+  <!-- Full-Viewport India Post Barcode Scanner Overlay -->
+  <div id="barcodeScannerModal" class="bs-overlay hidden no-print" role="dialog" aria-modal="true" aria-label="Scan Barcodes">
+    <div class="bs-shell">
+      <div class="bs-header">
+        <div class="bs-header-left">
+          <strong class="bs-title">Scan Barcodes</strong>
+          <span id="bsBatchPill" class="bs-batch-pill hidden"></span>
+        </div>
+        <button type="button" id="bsCloseBtn" class="bs-close-btn" aria-label="Close scanner">×</button>
+      </div>
+
+      <div class="bs-seg-wrap">
+        <div class="bs-seg-bar" role="tablist" aria-label="Scan mode">
+          <button type="button" id="bsModeBatch" class="bs-seg-btn is-active" role="tab" aria-selected="true">Batch</button>
+          <button type="button" id="bsModeSingle" class="bs-seg-btn" role="tab" aria-selected="false">Single</button>
+        </div>
+      </div>
+
+      <div id="bsViewport" class="bs-viewport">
+        <video id="bsVideo" playsinline muted autoplay></video>
+        <div class="bs-aim-layer" aria-hidden="true">
+          <div class="bs-aim-box">
+            <span class="bs-scan-line"></span>
+          </div>
+          <span class="bs-aim-hint">Align barcode horizontally inside frame</span>
+        </div>
+        <div id="bsFlash" class="bs-flash"></div>
+        <div id="bsIdleOverlay" class="bs-idle-overlay">
+          <span id="bsIdleText">Starting camera</span>
+        </div>
+      </div>
+
+      <div id="bsStatus" class="bs-status" data-tone="idle">
+        <span id="bsStatusText">Opening camera</span>
+      </div>
+
+      <div class="bs-controls">
+        <button type="button" id="bsBtnTorch" class="bs-ctrl-btn" disabled>Torch</button>
+        <button type="button" id="bsBtnZoom" class="bs-ctrl-btn" disabled>1x</button>
+        <button type="button" id="bsBtnLens" class="bs-ctrl-btn hidden">Lens</button>
+        <button type="button" id="bsBtnPhoto" class="bs-ctrl-btn">Photo</button>
+        <input type="file" id="bsPhotoInput" class="hidden" accept="image/*" capture="environment" />
+      </div>
+
+      <div class="bs-diag-wrap">
+        <button type="button" id="bsDiagToggle" class="bs-diag-toggle" aria-expanded="false">Diagnostics</button>
+        <div id="bsDiagPanel" class="bs-diag-panel hidden">
+          <div class="bs-diag-row"><span>Engine</span><strong id="bsDiagEngine">Not started</strong></div>
+          <div class="bs-diag-row"><span>Resolution</span><strong id="bsDiagRes">-</strong></div>
+          <div class="bs-diag-row"><span>Camera</span><strong id="bsDiagCam">-</strong></div>
+          <div class="bs-diag-row"><span>Last raw</span><strong id="bsDiagRaw">None yet</strong></div>
+        </div>
+      </div>
+
+      <div id="bsScanListWrap" class="bs-list-wrap">
+        <div class="bs-list-head">
+          <span>Scanned <span id="bsScanCount" class="bs-count">0</span></span>
+          <span class="bs-list-note">India Post S10 only</span>
+        </div>
+        <div class="bs-list-scroll">
+          <div id="bsEmptyState" class="bs-empty">Point at a Speed Post, Registered, or Parcel sticker</div>
+          <ul id="bsScanList" class="bs-scan-list"></ul>
+        </div>
+      </div>
+
+      <div id="bsSinglePreview" class="bs-single-wrap hidden">
+        <div class="bs-single-label">Captured Barcode</div>
+        <div id="bsSingleCode" class="bs-single-code">Waiting for scan</div>
+        <div id="bsSingleMeta" class="bs-single-meta">Point camera at a barcode sticker</div>
+        <button type="button" id="bsSingleRescan" class="bs-ctrl-btn hidden">Rescan</button>
+      </div>
+
+      <div id="bsDiscardBar" class="bs-discard-bar hidden">
+        <span id="bsDiscardText">Discard scanned barcodes?</span>
+        <div class="bs-discard-actions">
+          <button type="button" id="bsBtnDiscardCancel" class="bs-ctrl-btn">Keep</button>
+          <button type="button" id="bsBtnDiscardConfirm" class="bs-ctrl-btn is-danger">Discard</button>
+        </div>
+      </div>
+
+      <div class="bs-footer">
+        <button type="button" id="bsBtnCancel" class="bs-foot-btn bs-foot-cancel">Cancel</button>
+        <button type="button" id="bsBtnApply" class="bs-foot-btn bs-foot-apply" disabled>Add Barcodes</button>
+      </div>
+    </div>
+    <div id="bsToast" class="bs-toast hidden" role="status" aria-live="polite"></div>
+  </div>
+
   <div id="toast" class="toast hidden no-print"></div>
 
   <script src="js/config.js"></script>
@@ -2027,6 +2119,7 @@
   <script src="js/address.js"></script>
   <script src="js/address-calls.js"></script>
   <script src="js/address-print.js"></script>
+  <script type="module" src="js/barcode-scanner.js"></script>
 
   <script>
     if ("serviceWorker" in navigator) {

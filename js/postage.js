@@ -180,6 +180,52 @@ const PostageModule = {
     document.getElementById("pTotalDisplay").textContent = s + r + o;
   },
 
+  openBarcodeScanner() {
+    if (!window.BarcodeScanner || typeof window.BarcodeScanner.open !== "function") {
+      showToast("Barcode scanner module failed to load. Hard refresh and retry.");
+      return;
+    }
+
+    const somNum = document.getElementById("pSomNumber").value.trim() || this.currentBatch.SOM_Number || "";
+    const { speed, reg } = this.getBarcodeArrays();
+    const existingCodes = [...speed, ...reg].map(c => c.toUpperCase());
+
+    const historyMap = new Map();
+    (AppStore.batches || []).forEach(b => {
+      if (String(b.Batch_ID) === String(this.currentBatch.Batch_ID)) return;
+      const codes = [b.Speed_Barcodes, b.Registered_Barcodes]
+        .filter(Boolean)
+        .join(",")
+        .split(",")
+        .map(s => s.trim().toUpperCase())
+        .filter(Boolean);
+      codes.forEach(c => {
+        if (!historyMap.has(c)) historyMap.set(c, b.SOM_Number || "?");
+      });
+    });
+
+    window.BarcodeScanner.open({
+      title: somNum ? `SOM #${somNum}` : "",
+      mode: "batch",
+      existingCodes,
+      historyMap,
+      onApply: (codes) => {
+        let addedCount = 0;
+        let duplicateCount = 0;
+        codes.forEach(code => {
+          const ok = this.addBarcodeToCurrentBatch(code, "AUTO", true);
+          if (ok) addedCount++;
+          else duplicateCount++;
+        });
+        if (addedCount > 0) {
+          showToast(`Added ${addedCount} barcode(s)${duplicateCount ? ` (${duplicateCount} skipped)` : ""}`);
+        } else if (duplicateCount > 0) {
+          showToast(`All ${duplicateCount} barcode(s) were already in this batch.`);
+        }
+      }
+    });
+  },
+
   // =========================================================
   // LOMAG EXCEL IMPORT + MANUAL BARCODE ENTRY
   // =========================================================
@@ -799,6 +845,10 @@ const PostageModule = {
     });
     ["pSpeedPosts", "pRegParcels", "pOrdPosts"].forEach(id => {
       document.getElementById(id).addEventListener("input", () => this.recalcTotal());
+    });
+
+    document.getElementById("btnScanBarcodes").addEventListener("click", () => {
+      this.openBarcodeScanner();
     });
 
     const lomagInp = document.getElementById("lomagFileInput");
