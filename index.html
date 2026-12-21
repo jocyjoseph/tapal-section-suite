@@ -684,11 +684,11 @@
 
             <div id="dStage2EnquiryWrap" class="hidden">
               <div class="form-group">
-                <label id="lblDEnquiryReply">Reply</label>
+                <label id="lblDEnquiryReply">Reply <span class="req-star">*</span></label>
                 <textarea id="dReplyText" rows="3" placeholder="Enter the reply obtained"></textarea>
               </div>
               <div class="form-group">
-                <label>Respondent</label>
+                <label>Respondent <span class="req-star">*</span></label>
                 <input type="text" id="dRespondentName" placeholder="Name / designation of person who gave the reply" />
                 <div id="dRespondentChips" class="chip-wrap"></div>
               </div>
@@ -699,7 +699,7 @@
                 <button type="button" class="btn-mini accent" data-now-dt="dReplyDT">Now</button>
               </div>
               <div class="form-group sched-inline-toggle">
-                <label style="margin:0;">Did this lead to a Collection?</label>
+                <label style="margin:0;">Did this lead to a Collection? <span class="req-star">*</span></label>
                 <div class="toggle-row sched-compact-toggle" id="dEnquiryLeadColGroup">
                   <button type="button" class="toggle-btn selected" data-val="No">No</button>
                   <button type="button" class="toggle-btn" data-val="Yes">Yes</button>
@@ -826,7 +826,7 @@
                 <button type="button" class="btn-mini accent" data-now-dt="dEnquiryReportedDT">Now</button>
               </div>
               <div class="form-group">
-                <label>Report Status</label>
+                <label>Report Status <span class="req-star">*</span></label>
                 <div class="toggle-row sched-sub-seg" id="dEnquiryReportStatusGroup">
                   <button type="button" class="toggle-btn" data-val="Reported">Reported</button>
                   <button type="button" class="toggle-btn" data-val="Not Reported">Not Reported</button>
@@ -834,7 +834,7 @@
               </div>
               <div id="dEnquiryReportedDetails" class="hidden">
                 <div class="form-group">
-                  <label>Method of Reporting</label>
+                  <label>Method of Reporting <span class="req-star">*</span></label>
                   <input type="text" id="dReportMethodInput" placeholder="Direct, Phone Call, SMS, WhatsApp" />
                   <div class="chip-wrap" id="dReportMethodGroup">
                     <button type="button" class="smart-chip" data-rmethod="Direct">Direct</button>
@@ -860,7 +860,7 @@
               </div>
 
               <div class="form-group">
-                <label>Comments</label>
+                <label id="lblDEnquiryComments">Comments</label>
                 <input type="text" id="dEnquiryComments" placeholder="Reporting notes" />
               </div>
             </div>

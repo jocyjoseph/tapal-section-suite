@@ -301,6 +301,14 @@ const DeliveryModule = {
         hdrDT.classList.add("hidden");
       }
     });
+    this.syncEnquiryCommentStar();
+  },
+
+  syncEnquiryCommentStar() {
+    const lbl = document.getElementById("lblDEnquiryComments");
+    if (!lbl) return;
+    const isNotRep = this.getToggle("dEnquiryReportStatusGroup") === "Not Reported";
+    lbl.innerHTML = isNotRep ? `Comments <span class="req-star">*</span>` : "Comments";
   },
 
   // =========================================================
@@ -438,16 +446,19 @@ const DeliveryModule = {
       document.getElementById("dTitle2").textContent = "Reply";
       document.getElementById("btnSaveDStage2").textContent = leadsCol ? "Save & Continue to Collection →" : "Save Reply";
       const lblRep = document.getElementById("lblDEnquiryReply");
-      if (lblRep) lblRep.innerHTML = leadsCol ? `Reply <span class="muted small">(Optional when converting to Collection)</span>` : "Reply";
+      if (lblRep) lblRep.innerHTML = `Reply <span class="req-star">*</span>`;
     } else if (isRoundTrip) {
       document.getElementById("dTitle2").textContent = "Movement";
       document.getElementById("btnSaveDStage2").textContent = "Save Movement";
     } else if (isSchedPickup) {
       document.getElementById("dTitle2").textContent = "Pickup at Office";
     } else if (isInward) {
+      const s2Val = this.getToggle("dStatusGroup") || (this.currentTask && this.currentTask.Delivery_Status) || "";
       document.getElementById("dTitle2").textContent = isRetCol ? "Return Handover to Section" : "Handover";
       document.getElementById("lblDStage2Status").textContent = "Handover Status";
-      document.getElementById("lblDStage2Receiver").textContent = "Receiver's Name";
+      document.getElementById("lblDStage2Receiver").innerHTML = s2Val === "Returned"
+        ? "Receiver's Name"
+        : `Receiver's Name <span class="req-star">*</span>`;
       document.getElementById("dStage2ReceiverName").placeholder = "Staff in our office who received the file/doc";
       document.getElementById("btnSaveDStage2").textContent = isRetCol ? "Save Return Handover" : "Save Handover";
     } else {
@@ -1661,6 +1672,12 @@ const DeliveryModule = {
         const wrap = document.getElementById(info.wrapId);
         if (wrap) wrap.classList.toggle("hidden");
         this.updateAutoLabels();
+      });
+    });
+
+    document.querySelectorAll("#dEnquiryReportStatusGroup button").forEach(btn => {
+      btn.addEventListener("click", () => {
+        setTimeout(() => this.syncEnquiryCommentStar(), 0);
       });
     });
 
