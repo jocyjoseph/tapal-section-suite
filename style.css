@@ -1975,6 +1975,11 @@ input[type="text"], input[type="number"], input[type="datetime-local"], input[ty
   max-width: 185px;
   padding: 0 8px;
 }
+#dsub-entry .sched-att-toggle {
+  width: 100%;
+  max-width: 100%;
+  gap: 4px;
+}
 #dsub-entry .sched-att-toggle .toggle-btn {
   height: 38px;
   padding: 0 8px;
@@ -1985,10 +1990,16 @@ input[type="text"], input[type="number"], input[type="datetime-local"], input[ty
 
 @media (max-width: 540px) {
   #dsub-entry .sched-att-group {
-    flex: 0 0 98px !important;
-    min-width: 94px;
+    flex: 0 0 116px !important;
+    min-width: 108px;
+  }
+  #dsub-entry .sched-planned-group {
+    flex: 0 1 185px !important;
+    min-width: 0;
+    margin-left: auto;
   }
   #dsub-entry #dPlannedDT {
+    width: 100%;
     font-size: 0.85rem;
     padding: 0 7px;
     max-width: 185px;
