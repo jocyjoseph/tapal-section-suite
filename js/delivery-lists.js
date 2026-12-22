@@ -77,6 +77,7 @@ Object.assign(DeliveryModule, {
             </div>
           </div>
           ${this.buildItemLinesHTML(t)}
+          ${this.buildTaskScanBarHTML(t)}
           ${(isRetCol || this.isReturnPickup(t) || isSchedPickup) && t.Not_Delivered_Reason ? `<div class="exception-pill">Reason: ${t.Not_Delivered_Reason}</div>` : ""}
           <div class="row-between mt-8">
             <div class="row-gap">
@@ -141,6 +142,7 @@ Object.assign(DeliveryModule, {
             <div class="card-line-actions"><button type="button" class="btn-mini accent" data-inspect-dtask="${t.Task_ID}">View</button></div>
           </div>
           ${this.buildItemLinesHTML(t)}
+          ${this.buildTaskScanBarHTML(t)}
           <div class="card-line small muted"><span class="card-line-text">${row3Text}</span></div>
           <div class="row-between mt-8">
             <button type="button" class="btn-mini" data-load-dtask="${t.Task_ID}" data-dopen-stage="1">Edit</button>
@@ -379,6 +381,7 @@ Object.assign(DeliveryModule, {
             <div class="card-line-actions"><button type="button" class="btn-mini accent" data-inspect-dtask="${t.Task_ID}">View</button></div>
           </div>
           ${this.buildItemLinesHTML(t)}
+          ${this.buildTaskScanBarHTML(t)}
           <div class="card-line small muted"><span class="card-line-text">${row3Text}</span></div>
           ${row4Text ? `<div class="card-line small muted"><span class="card-line-text">${row4Text}</span></div>` : ""}
         </div>`;

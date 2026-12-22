@@ -9,6 +9,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="./icon_192.png" />
   <link rel="apple-touch-icon" href="./icon_192.png" />
   <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="doc-capture.css" />
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 </head>
 <body>
@@ -415,6 +416,7 @@
                   <button type="button" class="toggle-btn" data-val="Yes">Yes</button>
                 </div>
               </div>
+              <div id="dcEnquiryRefBar" class="dc-inline-bar hidden"></div>
             </div>
 
             <div id="dDocumentStage1Wrap">
@@ -453,6 +455,7 @@
               </div>
 
               <div id="dFileItemsSectionWrap">
+                <div id="dcStage1Bar" class="dc-inline-bar"></div>
                 <div class="sched-pair sched-doc-row">
                   <div class="form-group" style="flex:1.15; min-width:110px;">
                     <label id="lblDNature">Document Type <span class="req-star">*</span></label>
@@ -578,6 +581,7 @@
 
               <!-- Sub-panel A: Collected -->
               <div id="dPickupCollectedFields">
+                <div id="dcPickupBar" class="dc-inline-bar"></div>
                 <div class="form-group">
                   <div class="row-between mb-6">
                     <label style="margin:0;">Collected File / Document Details</label>
@@ -2106,6 +2110,145 @@
     <div id="bsToast" class="bs-toast hidden" role="status" aria-live="polite"></div>
   </div>
 
+  <!-- Document Capture & Split-Screen Review Overlay -->
+  <div id="docCaptureModal" class="dc-overlay hidden no-print" role="dialog" aria-modal="true" aria-label="Document Scans">
+    <div class="dc-shell">
+      <div class="dc-header">
+        <div class="dc-header-left">
+          <strong id="dcTitle" class="dc-header-title">Document Scans</strong>
+          <span id="dcScopePill" class="dc-scope-pill">Collection</span>
+        </div>
+        <div class="dc-header-right">
+          <button type="button" id="dcCloseBtn" class="dc-close-btn" aria-label="Close document scanner">×</button>
+        </div>
+      </div>
+
+      <div class="dc-mode-wrap">
+        <div class="dc-seg-bar" role="tablist" aria-label="Document scanner mode">
+          <button type="button" id="dcModeCapture" class="dc-seg-btn" role="tab">Capture</button>
+          <button type="button" id="dcModeReview" class="dc-seg-btn is-active" role="tab">Review &amp; Enter</button>
+        </div>
+      </div>
+
+      <div id="dcCapturePane" class="dc-capture-pane hidden">
+        <div id="dcReplaceBanner" class="dc-replace-banner hidden">
+          <span id="dcReplaceText">Replacing page</span>
+          <button type="button" id="dcBtnCancelReplace" class="dc-nav-btn">Cancel</button>
+        </div>
+
+        <div id="dcViewport" class="dc-viewport">
+          <video id="dcVideo" playsinline muted autoplay></video>
+          <div class="dc-frame-guide" aria-hidden="true">
+            <span class="dc-frame-hint">Keep File No. &amp; Subject inside frame</span>
+          </div>
+          <div id="dcCaptureBadge" class="dc-capture-badge">Next shutter saves File 1</div>
+          <div id="dcIdleOverlay" class="dc-idle-overlay">
+            <span id="dcIdleText">Tap here to start camera</span>
+          </div>
+          <div id="dcFlash" class="dc-flash"></div>
+        </div>
+
+        <div class="dc-cam-ctrls">
+          <button type="button" id="dcBtnTorch" class="dc-cam-btn" disabled>Torch</button>
+          <button type="button" id="dcBtnZoom" class="dc-cam-btn" disabled>1x</button>
+          <button type="button" id="dcBtnLens" class="dc-cam-btn hidden">Lens</button>
+          <button type="button" id="dcBtnColor" class="dc-cam-btn">Color</button>
+          <button type="button" id="dcBtnPhoto" class="dc-cam-btn">Photo</button>
+          <button type="button" id="dcBtnUpload" class="dc-cam-btn">Upload</button>
+        </div>
+
+        <div class="dc-shutter-bar">
+          <div class="dc-shutter-left">
+            <button type="button" id="dcBtnUndo" class="dc-sub-act" disabled>Undo</button>
+            <span id="dcLastFileLabel" class="dc-last-label">No scans yet</span>
+          </div>
+          <button type="button" id="dcBtnShutter" class="dc-shutter-btn" aria-label="Capture file cover">Snap</button>
+          <div class="dc-shutter-right">
+            <button type="button" id="dcBtnAddPage" class="dc-sub-act" disabled>+ Page</button>
+            <button type="button" id="dcBtnGoReview" class="dc-sub-act is-primary">Review (0)</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="dcReviewPane" class="dc-review-pane">
+        <div class="dc-viewer-wrap">
+          <div id="dcViewerStage" class="dc-viewer-stage">
+            <img id="dcPreviewImg" class="hidden" alt="Captured document preview" />
+            <div id="dcViewerEmpty" class="dc-viewer-empty">
+              <span id="dcViewerEmptyMsg">No scan yet. Use Capture on mobile or Upload Images.</span>
+              <button type="button" id="dcRetryFetchBtn" class="dc-tool-btn hidden">Retry</button>
+            </div>
+          </div>
+          <div class="dc-viewer-tools">
+            <button type="button" id="dcBtnZoomOut" class="dc-tool-btn" disabled>−</button>
+            <span id="dcZoomLabel" class="dc-zoom-label">100%</span>
+            <button type="button" id="dcBtnZoomIn" class="dc-tool-btn" disabled>+</button>
+            <button type="button" id="dcBtnRotate" class="dc-tool-btn" disabled>Rotate</button>
+            <button type="button" id="dcBtnPreviewBw" class="dc-tool-btn" disabled>B&amp;W</button>
+            <button type="button" id="dcBtnRetake" class="dc-tool-btn" disabled>Replace</button>
+            <button type="button" id="dcBtnAddMorePage" class="dc-tool-btn" disabled>+ Page</button>
+            <button type="button" id="dcBtnRemovePage" class="dc-tool-btn is-danger" disabled>Drop Pg</button>
+          </div>
+          <div id="dcPageStrip" class="dc-page-strip"></div>
+        </div>
+
+        <div class="dc-form-wrap">
+          <div class="dc-file-nav">
+            <div class="dc-nav-group">
+              <button type="button" id="dcBtnPrevFile" class="dc-nav-btn" disabled>◀</button>
+              <span id="dcFilePos" class="dc-file-pos">No files</span>
+              <button type="button" id="dcBtnNextFile" class="dc-nav-btn" disabled>▶</button>
+            </div>
+            <span id="dcFileStatusPill" class="dc-pill is-local">Empty</span>
+          </div>
+
+          <div class="dc-field-pair">
+            <div class="dc-field">
+              <label for="dcFieldDocType">Document Type</label>
+              <input type="text" id="dcFieldDocType" list="dNatureList" placeholder="File, Tapal" disabled />
+            </div>
+            <div class="dc-field">
+              <label for="dcFieldFileDate">File Date</label>
+              <input type="date" id="dcFieldFileDate" disabled />
+            </div>
+          </div>
+
+          <div class="dc-field">
+            <label for="dcFieldFileNo">File No. <span class="req-star">*</span></label>
+            <input type="text" id="dcFieldFileNo" placeholder="Required to unlock delete" disabled />
+          </div>
+
+          <div class="dc-field">
+            <label for="dcFieldDesc">Description / Subject <span class="req-star">*</span></label>
+            <textarea id="dcFieldDesc" rows="3" placeholder="Brief subject — required to unlock delete" disabled></textarea>
+          </div>
+
+          <div class="dc-lock-row">
+            <button type="button" id="dcBtnRetain" class="dc-retain-btn" disabled>Keep</button>
+            <button type="button" id="dcBtnDeleteScan" class="dc-delete-btn" disabled>Delete Locked</button>
+          </div>
+          <div id="dcDeleteHint" class="dc-delete-hint"></div>
+
+          <div class="dc-review-actions">
+            <button type="button" id="dcBtnAddUploadInReview" class="dc-act-btn is-primary">Upload Images</button>
+            <button type="button" id="dcBtnDeleteDone" class="dc-act-btn is-danger" disabled>Delete Done</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="dc-footer">
+        <span id="dcFooterStatus" class="dc-footer-status">No scanned images attached yet</span>
+        <button type="button" id="dcBtnDone" class="dc-done-btn">Done</button>
+      </div>
+    </div>
+
+    <input type="file" id="dcPhotoInput" class="hidden" accept="image/*" capture="environment" />
+    <input type="file" id="dcUploadInput" class="hidden" accept="image/*" multiple />
+    <input type="file" id="dcReplaceInput" class="hidden" accept="image/*" capture="environment" />
+    <input type="file" id="dcAddPageInput" class="hidden" accept="image/*" capture="environment" />
+    <div id="dcToast" class="dc-toast hidden" role="status" aria-live="polite"></div>
+  </div>
+
   <div id="toast" class="toast hidden no-print"></div>
 
   <script src="js/config.js"></script>
@@ -2121,6 +2264,7 @@
   <script src="js/address-calls.js"></script>
   <script src="js/address-print.js"></script>
   <script type="module" src="js/barcode-scanner.js"></script>
+  <script type="module" src="js/doc-capture.js"></script>
 
   <script>
     if ("serviceWorker" in navigator) {

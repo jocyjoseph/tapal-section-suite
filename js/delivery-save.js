@@ -20,7 +20,7 @@ Object.assign(DeliveryModule, {
       const hasRef = this.getToggle("dEnquiryHasRefGroup") === "Yes";
       if (hasRef) {
         const refItems = this.collectDynamicItems();
-        const blankRefIdx = refItems.findIndex(it => !String(it.number || "").trim());
+        const blankRefIdx = refItems.findIndex(it => !String(it.number || "").trim() && !this.itemHasActiveScan(it));
         if (blankRefIdx !== -1) {
           showToast(`Enter Reference File/Doc Number for Item #${blankRefIdx + 1} (or type "Unnumbered" / remove row).`);
           const targetInp = document.querySelector(`#dDynamicItemsWrap .file-item-card[data-item-idx="${blankRefIdx}"] .d-item-number`);
@@ -50,7 +50,7 @@ Object.assign(DeliveryModule, {
       if (!givenBy) { showToast("Enter File Given by."); document.getElementById("dFileGivenBy").focus(); return; }
       const nature = document.getElementById("dNature").value.trim() || "File";
       const items = this.collectDynamicItems();
-      const blankRtIdx = items.findIndex(it => !String(it.number || "").trim());
+      const blankRtIdx = items.findIndex(it => !String(it.number || "").trim() && !this.itemHasActiveScan(it));
       if (blankRtIdx !== -1) {
         showToast(`Enter File/Doc Number for Item #${blankRtIdx + 1} (or type "Unnumbered" / remove row).`);
         const targetInp = document.querySelector(`#dDynamicItemsWrap .file-item-card[data-item-idx="${blankRtIdx}"] .d-item-number`);
@@ -112,7 +112,7 @@ Object.assign(DeliveryModule, {
       const nature = document.getElementById("dNature").value.trim() || "File";
       const items = this.collectDynamicItems();
       if (!isSchedPickup) {
-        const blankIdx = items.findIndex(it => !String(it.number || "").trim());
+        const blankIdx = items.findIndex(it => !String(it.number || "").trim() && !this.itemHasActiveScan(it));
         if (blankIdx !== -1) {
           showToast(`Enter File/Doc Number for Item #${blankIdx + 1} (or type "Unnumbered" / remove row).`);
           const targetInp = document.querySelector(`#dDynamicItemsWrap .file-item-card[data-item-idx="${blankIdx}"] .d-item-number`);

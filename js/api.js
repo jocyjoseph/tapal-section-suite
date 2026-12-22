@@ -4,6 +4,7 @@ const AppStore = {
   barcodes: [],
   deliveries: [],
   addresses: [],
+  docScans: [],
   onDataUpdatedCallbacks: [],
   isSyncing: false,
   UNSYNCED_KEYS_STORAGE: "tapal_unsynced_records_v1",
@@ -22,6 +23,7 @@ const AppStore = {
         this.batches = data.batches || [];
         this.barcodes = data.barcodes || [];
         this.deliveries = data.deliveries || [];
+        this.docScans = Array.isArray(data.docScans) ? data.docScans : [];
         this.addresses = (data.addresses && data.addresses.length) ? data.addresses : [...SAMPLE_ADDRESSES];
       } catch (e) {
         this.addresses = [...SAMPLE_ADDRESSES];
@@ -57,7 +59,8 @@ const AppStore = {
       batches: this.batches,
       barcodes: this.barcodes,
       deliveries: this.deliveries,
-      addresses: this.addresses
+      addresses: this.addresses,
+      docScans: this.docScans
     }));
   },
 
@@ -230,6 +233,10 @@ const AppStore = {
 
         this.saveUnsyncedRegistry(reg);
 
+        if (Array.isArray(data.docScans)) {
+          this.docScans = data.docScans;
+        }
+
         if (data.addresses && data.addresses.length > 0) {
           this.addresses = data.addresses.map((a, idx) => ({
             District_Sl: String(a.District_Sl || ""),
@@ -257,6 +264,9 @@ const AppStore = {
 
         this.saveCache();
         this.notify();
+        if (window.DocCapture && typeof window.DocCapture.onAppSynced === "function") {
+          window.DocCapture.onAppSynced();
+        }
         if (badge) {
           badge.textContent = "Synced ✓";
           badge.className = "badge online";

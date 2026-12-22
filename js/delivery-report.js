@@ -1429,6 +1429,15 @@ Object.assign(DeliveryModule, {
             <span class="tdr-meta-label">Started</span>
             <span class="tdr-meta-val">${this.escapeReportHtml(startedText)}</span>
           </div>
+          ${(() => {
+            const sum = this.getTaskScanSummary(t);
+            if (!sum.totalScans) return "";
+            const lbl = sum.pendingFiles > 0
+              ? `${sum.scannedFiles} file(s) • ${sum.pendingFiles} pending`
+              : `${sum.totalScans} page(s) across ${sum.scannedFiles} file(s)`;
+            const btnText = sum.pendingFiles > 0 ? "Review Scans" : "View Scans";
+            return `<div class="tdr-meta-row no-print"><span class="tdr-meta-label">Scans</span><span class="tdr-meta-val" style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;"><span>${this.escapeReportHtml(lbl)}</span><button type="button" class="btn-mini accent" data-open-docscans="${this.escapeReportHtml(t.Task_ID)}">${btnText}</button></span></div>`;
+          })()}
         </div>
 
         ${legSwitcherHTML}
@@ -1446,6 +1455,12 @@ Object.assign(DeliveryModule, {
   },
 
   async handleReportBodyClick(e) {
+    const scanBtn = e.target.closest("[data-open-docscans]");
+    if (scanBtn && window.DocCapture && typeof window.DocCapture.openForTask === "function") {
+      window.DocCapture.openForTask(scanBtn.dataset.openDocscans, "review");
+      return;
+    }
+
     const toggleBtn = e.target.closest("[data-tdr-toggle]");
     if (toggleBtn) {
       const idx = parseInt(toggleBtn.dataset.tdrToggle, 10);

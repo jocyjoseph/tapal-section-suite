@@ -235,8 +235,85 @@ const DeliveryModule = {
       const dtStr = this.formatItemDateDisplay(it.date);
       const itemDesc = String(it.description !== undefined ? it.description : legacyDesc).trim();
       const filePart = `${num ? `${nat} #${num}` : nat}${dtStr ? ` (${dtStr})` : ""}`;
-      return `<div class="card-line small"><span class="card-line-text">${idx + 1}. ${filePart}${itemDesc ? " - " + itemDesc : ""}</span></div>`;
+      const scans = this.getActiveItemScans(it);
+      const scanBadge = scans.length
+        ? (this.isItemScanLocked(it)
+            ? `<span class="dc-mini-badge is-pending">Scan ${scans.length}p • Pending</span>`
+            : `<span class="dc-mini-badge">Scan ${scans.length}p</span>`)
+        : "";
+      return `<div class="card-line small"><span class="card-line-text">${idx + 1}. ${filePart}${itemDesc ? " - " + itemDesc : ""}${scanBadge}</span></div>`;
     }).join("");
+  },
+
+  encodeDocMeta(it) {
+    const meta = {
+      docFileId: (it && it.docFileId) ? String(it.docFileId) : "",
+      scans: Array.isArray(it && it.scans) ? it.scans.filter(s => s && s.scanId) : [],
+      retained: Boolean(it && it.retained),
+      scanDeleted: Boolean(it && it.scanDeleted)
+    };
+    return JSON.stringify(meta)
+      .replace(/&/g, "&amp;")
+      .replace(/"/g, "&quot;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+  },
+
+  decodeDocMeta(cardEl) {
+    try {
+      const raw = cardEl?.dataset?.docMeta;
+      if (!raw) return { docFileId: "", scans: [], retained: false, scanDeleted: false };
+      const parsed = JSON.parse(raw);
+      return {
+        docFileId: String(parsed.docFileId || ""),
+        scans: Array.isArray(parsed.scans) ? parsed.scans.filter(s => s && s.scanId) : [],
+        retained: Boolean(parsed.retained),
+        scanDeleted: Boolean(parsed.scanDeleted)
+      };
+    } catch (e) {
+      return { docFileId: "", scans: [], retained: false, scanDeleted: false };
+    }
+  },
+
+  getActiveItemScans(it) {
+    return Array.isArray(it && it.scans) ? it.scans.filter(s => s && s.scanId) : [];
+  },
+
+  itemHasActiveScan(it) {
+    return this.getActiveItemScans(it).length > 0;
+  },
+
+  isItemScanLocked(it) {
+    if (!this.itemHasActiveScan(it)) return false;
+    return !String(it.number || "").trim() || !String(it.description || "").trim();
+  },
+
+  getTaskScanSummary(t) {
+    let items = [];
+    try { items = JSON.parse((t && t.Items_JSON) || "[]"); } catch (e) {}
+    if (!Array.isArray(items)) return { totalScans: 0, scannedFiles: 0, pendingFiles: 0 };
+    let totalScans = 0;
+    let scannedFiles = 0;
+    let pendingFiles = 0;
+    items.forEach(it => {
+      const scans = this.getActiveItemScans(it);
+      if (scans.length) {
+        totalScans += scans.length;
+        scannedFiles += 1;
+        if (this.isItemScanLocked(it)) pendingFiles += 1;
+      }
+    });
+    return { totalScans, scannedFiles, pendingFiles };
+  },
+
+  buildTaskScanBarHTML(t) {
+    const sum = this.getTaskScanSummary(t);
+    if (!sum.totalScans) return "";
+    const pill = sum.pendingFiles > 0
+      ? `<span class="dc-pill is-pending">${sum.pendingFiles} Pending Details</span>`
+      : `<span class="dc-pill is-ready">${sum.totalScans} Scan(s)</span>`;
+    const btnLbl = sum.pendingFiles > 0 ? "Review Scans" : "View Scans";
+    return `<div class="dc-card-scan-row">${pill}<button type="button" class="btn-mini accent" data-open-docscans="${t.Task_ID}">${btnLbl}</button></div>`;
   },
 
   getActiveStageDTInfo(stageNum) {
@@ -603,10 +680,14 @@ const DeliveryModule = {
   renderPickupItems(existingItems = []) {
     const defaultNature = (this.currentTask && this.currentTask.Nature) || "File";
     const list = existingItems.length ? existingItems : [{ nature: defaultNature, number: "", date: "", description: "" }];
-    document.getElementById("dPickupItemsWrap").innerHTML = list.map((it, idx) => `
-      <div class="file-item-card pickup-item-card" data-pitem-idx="${idx}">
+    document.getElementById("dPickupItemsWrap").innerHTML = list.map((it, idx) => {
+      const scanCnt = this.getActiveItemScans(it).length;
+      const scanTag = scanCnt ? `<span class="dc-mini-badge ${this.isItemScanLocked(it) ? "is-pending" : ""}" style="margin-left:0;">Scan ${scanCnt}p</span>` : "";
+      return `
+      <div class="file-item-card pickup-item-card" data-pitem-idx="${idx}" data-doc-meta="${this.encodeDocMeta(it)}">
         <div class="file-item-top" style="flex-wrap:wrap;">
           <span class="badge primary" style="min-width:26px; text-align:center;">${idx + 1}</span>
+          ${scanTag}
           <input type="text" class="p-item-nature" list="dNatureList" value="${it.nature || defaultNature}" placeholder="Nature" style="max-width:105px;" />
           <input type="text" class="p-item-number" value="${it.number || ""}" placeholder="No. #${idx + 1}" style="flex:1.4; min-width:110px;" />
           <input type="date" class="p-item-date" value="${it.date || ""}" style="flex:1; min-width:120px; max-width:145px;" />
@@ -617,17 +698,26 @@ const DeliveryModule = {
           <button type="button" class="btn-mini" data-insert-pitem-after="${idx}" style="padding:2px 8px; font-size:0.72rem;">+ Insert Below</button>
         </div>
       </div>
-    `).join("");
+    `;
+    }).join("");
+    if (window.DocCapture && typeof window.DocCapture.refresh === "function") window.DocCapture.refresh();
   },
 
   collectPickupItems() {
     const defaultNature = (this.currentTask && this.currentTask.Nature) || "File";
-    return [...document.querySelectorAll("#dPickupItemsWrap .pickup-item-card")].map(c => ({
-      nature: c.querySelector(".p-item-nature").value.trim() || defaultNature,
-      number: c.querySelector(".p-item-number").value.trim(),
-      date: c.querySelector(".p-item-date").value.trim(),
-      description: c.querySelector(".p-item-desc").value.trim()
-    }));
+    return [...document.querySelectorAll("#dPickupItemsWrap .pickup-item-card")].map(c => {
+      const meta = this.decodeDocMeta(c);
+      return {
+        nature: c.querySelector(".p-item-nature").value.trim() || defaultNature,
+        number: c.querySelector(".p-item-number").value.trim(),
+        date: c.querySelector(".p-item-date").value.trim(),
+        description: c.querySelector(".p-item-desc").value.trim(),
+        docFileId: meta.docFileId,
+        scans: meta.scans,
+        retained: meta.retained,
+        scanDeleted: meta.scanDeleted
+      };
+    });
   },
 
   // =========================================================
@@ -821,7 +911,12 @@ const DeliveryModule = {
     let parsedItems = [];
     try { parsedItems = JSON.parse(t.Items_JSON || "[]"); } catch (e) {}
     const hasEnqRefItems = dir === "Enquiry" && Array.isArray(parsedItems) && parsedItems.some(it =>
-      it && (String(it.number || "").trim() || String(it.date || "").trim() || String(it.description || "").trim())
+      it && (
+        String(it.number || "").trim() ||
+        String(it.date || "").trim() ||
+        String(it.description || "").trim() ||
+        this.itemHasActiveScan(it)
+      )
     );
     this.setToggle("dEnquiryHasRefGroup", hasEnqRefItems ? "Yes" : "No");
     this.setToggle("dEnquiryLeadColGroup", "No");
@@ -929,6 +1024,7 @@ const DeliveryModule = {
     this.updateAutoLabels();
     this.updateStageSummaries();
     this.refreshLearnedOptions();
+    if (window.DocCapture && typeof window.DocCapture.refresh === "function") window.DocCapture.refresh();
   },
 
   // =========================================================
@@ -1439,10 +1535,14 @@ const DeliveryModule = {
       const descVal = prev.description || "";
       const itemLabel = isVarious && natVal ? natVal : nature;
 
+      const scanCnt = this.getActiveItemScans(prev).length;
+      const scanTag = scanCnt ? `<span class="dc-mini-badge ${this.isItemScanLocked(prev) ? "is-pending" : ""}" style="margin-left:0;">Scan ${scanCnt}p</span>` : "";
+
       rows.push(`
-        <div class="file-item-card" data-item-idx="${i}">
+        <div class="file-item-card" data-item-idx="${i}" data-doc-meta="${this.encodeDocMeta(prev)}">
           <div class="file-item-top sched-file-row ${isVarious ? "is-various" : ""}">
             <span class="badge primary" style="min-width:24px; text-align:center;">${i + 1}</span>
+            ${scanTag}
             ${isVarious
               ? `<input type="text" class="d-item-nature" list="dNatureList" value="${natVal}" placeholder="Type" />`
               : ""}
@@ -1469,17 +1569,23 @@ const DeliveryModule = {
       `);
     }
     document.getElementById("dDynamicItemsWrap").innerHTML = rows.join("");
+    if (window.DocCapture && typeof window.DocCapture.refresh === "function") window.DocCapture.refresh();
   },
 
   collectDynamicItems() {
     const defaultNature = document.getElementById("dNature").value.trim() || "File";
     return [...document.querySelectorAll("#dDynamicItemsWrap .file-item-card")].map(card => {
       const natInp = card.querySelector(".d-item-nature");
+      const meta = this.decodeDocMeta(card);
       return {
         nature: (natInp && natInp.value.trim()) ? natInp.value.trim() : defaultNature,
         number: card.querySelector(".d-item-number").value.trim(),
         date: card.querySelector(".d-item-date").value.trim(),
-        description: card.querySelector(".d-item-desc").value.trim()
+        description: card.querySelector(".d-item-desc").value.trim(),
+        docFileId: meta.docFileId,
+        scans: meta.scans,
+        retained: meta.retained,
+        scanDeleted: meta.scanDeleted
       };
     });
   },
@@ -1721,6 +1827,10 @@ const DeliveryModule = {
       if (e.target.dataset.rmPitem !== undefined) {
         const idx = parseInt(e.target.dataset.rmPitem, 10);
         const list = this.collectPickupItems();
+        if (list[idx] && this.isItemScanLocked(list[idx])) {
+          showToast("Enter File No. & Description (or delete scan in Review) before removing this row.");
+          return;
+        }
         if (list.length > 1) { list.splice(idx, 1); this.renderPickupItems(list); }
       }
       if (e.target.dataset.insertPitemAfter !== undefined) {
@@ -1771,6 +1881,8 @@ const DeliveryModule = {
         this.applyDirectionUI("Enquiry");
         if (btn.dataset.val === "Yes") {
           this.renderDynamicItems(this.collectDynamicItems());
+        } else if (window.DocCapture && typeof window.DocCapture.refresh === "function") {
+          window.DocCapture.refresh();
         }
       });
     });
@@ -1836,10 +1948,26 @@ const DeliveryModule = {
     });
     document.getElementById("btnDCountMinus").addEventListener("click", () => {
       const inp = document.getElementById("dItemCount");
-      inp.value = Math.max(1, parseInt(inp.value || "1", 10) - 1);
-      this.renderDynamicItems(this.collectDynamicItems());
+      const currentItems = this.collectDynamicItems();
+      const next = Math.max(1, parseInt(inp.value || "1", 10) - 1);
+      if (next < currentItems.length && this.isItemScanLocked(currentItems[currentItems.length - 1])) {
+        showToast("Last row has a locked scan. Enter File No. & Description first.");
+        return;
+      }
+      inp.value = next;
+      this.renderDynamicItems(currentItems);
     });
-    document.getElementById("dItemCount").addEventListener("input", () => this.renderDynamicItems(this.collectDynamicItems()));
+    document.getElementById("dItemCount").addEventListener("input", () => {
+      const inp = document.getElementById("dItemCount");
+      const currentItems = this.collectDynamicItems();
+      const target = Math.max(1, Math.min(30, parseInt(inp.value || "1", 10)));
+      if (target < currentItems.length && currentItems.slice(target).some(it => this.isItemScanLocked(it))) {
+        inp.value = String(currentItems.length);
+        showToast("Cannot shrink count past rows holding locked scans.");
+        return;
+      }
+      this.renderDynamicItems(currentItems);
+    });
     document.getElementById("btnDModeSame").addEventListener("click", () => { this.natureMode = "Same"; this.renderDynamicItems(this.collectDynamicItems()); });
     document.getElementById("btnDModeVarious").addEventListener("click", () => { this.natureMode = "Various"; this.renderDynamicItems(this.collectDynamicItems()); });
 
@@ -1858,6 +1986,11 @@ const DeliveryModule = {
         const idx = parseInt(e.target.dataset.rmItemIdx, 10);
         const card = e.target.closest(".file-item-card");
         if (!card) return;
+        const rowItems = this.collectDynamicItems();
+        if (rowItems[idx] && this.isItemScanLocked(rowItems[idx])) {
+          showToast("Enter File No. & Description (or delete scan in Review) before removing this row.");
+          return;
+        }
         const hasText = card.querySelector(".d-item-number").value.trim() || card.querySelector(".d-item-date").value.trim() || card.querySelector(".d-item-desc").value.trim();
         if (!hasText) {
           this.removeDynamicItemAt(idx);
@@ -1983,6 +2116,11 @@ const DeliveryModule = {
       if (e.target.dataset.loadDtask) this.loadTask(e.target.dataset.loadDtask, parseInt(e.target.dataset.dopenStage || "1", 10));
       if (e.target.dataset.cancelDtask) this.openCancelTaskModal(e.target.dataset.cancelDtask);
       if (e.target.dataset.inspectDtask) this.openReportModal(e.target.dataset.inspectDtask);
+      const docScanBtn = e.target.closest("[data-open-docscans]");
+      if (docScanBtn && window.DocCapture && typeof window.DocCapture.openForTask === "function") {
+        window.DocCapture.openForTask(docScanBtn.dataset.openDocscans, "review");
+        return;
+      }
       if (e.target.dataset.loadPbatch && typeof PostageModule !== "undefined") PostageModule.loadBatch(e.target.dataset.loadPbatch, parseInt(e.target.dataset.pstage || "1", 10));
       if (e.target.dataset.inspectPbatch && typeof PostageModule !== "undefined") PostageModule.openReportModal(e.target.dataset.inspectPbatch);
 

@@ -1,8 +1,9 @@
-const CACHE_NAME = "tapal-suite-v67";
+const CACHE_NAME = "tapal-suite-v68";
 const ASSETS = [
   "./",
   "./index.html",
   "./style.css",
+  "./doc-capture.css",
   "./manifest.json",
   "./icon_192.png",
   "./icon_512.png",
@@ -17,7 +18,12 @@ const ASSETS = [
   "./js/delivery-report.js",
   "./js/delivery-lists.js",
   "./js/delivery-relay.js",
-  "./js/delivery-save.js"
+  "./js/delivery-save.js",
+  "./js/india-post-validator.js",
+  "./js/barcode-engine.js",
+  "./js/barcode-scanner.js",
+  "./js/doc-capture-store.js",
+  "./js/doc-capture.js"
 ];
 
 self.addEventListener("install", (e) => {
@@ -38,7 +44,7 @@ self.addEventListener("activate", (e) => {
 
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
-  if (e.request.url.includes("script.google.com")) return;
+  if (e.request.url.includes("script.google.com") || e.request.url.includes("script.googleusercontent.com")) return;
   e.respondWith(
     fetch(e.request)
       .then((res) => {
