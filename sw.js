@@ -1,4 +1,4 @@
-const CACHE_NAME = "tapal-suite-v68";
+const CACHE_NAME = "tapal-suite-v69";
 const ASSETS = [
   "./",
   "./index.html",
@@ -44,12 +44,16 @@ self.addEventListener("activate", (e) => {
 
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
-  if (e.request.url.includes("script.google.com") || e.request.url.includes("script.googleusercontent.com")) return;
+  const url = new URL(e.request.url);
+  if (url.protocol !== "http:" && url.protocol !== "https:") return;
+  if (url.hostname.includes("script.google.com") || url.hostname.includes("script.googleusercontent.com")) return;
   e.respondWith(
     fetch(e.request)
       .then((res) => {
-        const clone = res.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(e.request, clone));
+        if (res.ok && url.origin === self.location.origin) {
+          const clone = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(e.request, clone));
+        }
         return res;
       })
       .catch(() => caches.match(e.request))
