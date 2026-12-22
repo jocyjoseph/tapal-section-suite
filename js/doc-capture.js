@@ -14,6 +14,7 @@ let items = [];
 let activeFileIdx = 0;
 let activePageIdx = 0;
 let replaceTarget = null; // { fileIdx, pageIdx } | null
+let addPageTargetIdx = null; // number | null
 let sessionUndoStack = []; // [{ docFileId, scanId, createdRow }]
 let captureColorMode = 'color';
 let previewBw = false;
@@ -412,8 +413,14 @@ async function addCapturedEncodedPage(encoded, opts = {}) {
 
   let createdRow = false;
   let fIdx;
-  if (asExtraPage && items.length > 0) {
-    fIdx = targetFileIdx !== null ? Math.max(0, Math.min(targetFileIdx, items.length - 1)) : items.length - 1;
+  const effectiveExtraIdx = asExtraPage
+    ? (addPageTargetIdx !== null ? addPageTargetIdx : targetFileIdx)
+    : addPageTargetIdx;
+
+  if ((asExtraPage || addPageTargetIdx !== null) && items.length > 0) {
+    fIdx = effectiveExtraIdx !== null
+      ? Math.max(0, Math.min(effectiveExtraIdx, items.length - 1))
+      : items.length - 1;
     const f = items[fIdx];
     if (!f.docFileId) f.docFileId = DocCaptureStore.makeFileId();
     const meta = await storeNewPageRecord(encoded, f.docFileId, f.scans.length);
@@ -421,6 +428,7 @@ async function addCapturedEncodedPage(encoded, opts = {}) {
     f.scanDeleted = false;
     activeFileIdx = fIdx;
     activePageIdx = f.scans.length - 1;
+    addPageTargetIdx = null;
     sessionUndoStack.push({ docFileId: f.docFileId, scanId: meta.scanId, createdRow: false });
     writeItemsToCurrentContext(true);
     updateCaptureHud();
@@ -887,6 +895,7 @@ function setMode(nextMode) {
 function openOverlay(initialMode, jumpIdx) {
   sessionUndoStack = [];
   replaceTarget = null;
+  addPageTargetIdx = null;
   activeFileIdx = jumpIdx !== null ? jumpIdx : Math.max(0, items.length - 1);
   activePageIdx = 0;
   el.dcScopePill.textContent = contextLabel;
@@ -943,6 +952,7 @@ function closeModal() {
   flushTaskSaveNow();
   isOpen = false;
   replaceTarget = null;
+  addPageTargetIdx = null;
   stopCamera();
   revokePreviewUrl();
   el.docCaptureModal.classList.add('hidden');
@@ -1036,11 +1046,18 @@ function bindEvents() {
   el.dcIdleOverlay.addEventListener('click', () => {
     if (mode === 'capture') startCamera();
   });
-  el.dcBtnShutter.addEventListener('click', () => handleShutter(false));
-  el.dcBtnAddPage.addEventListener('click', () => handleShutter(true));
+  el.dcBtnShutter.addEventListener('click', () => {
+    addPageTargetIdx = null;
+    handleShutter(false);
+  });
+  el.dcBtnAddPage.addEventListener('click', () => {
+    addPageTargetIdx = Math.max(0, Math.min(activeFileIdx, items.length - 1));
+    handleShutter(true);
+  });
   el.dcBtnUndo.addEventListener('click', handleUndoLast);
   el.dcBtnCancelReplace.addEventListener('click', () => {
     replaceTarget = null;
+    addPageTargetIdx = null;
     updateCaptureHud();
   });
 
@@ -1101,7 +1118,7 @@ function bindEvents() {
     if (!file) return;
     try {
       const encoded = await DocCaptureStore.processFileToBlob(file, captureColorMode);
-      await addCapturedEncodedPage(encoded, { asExtraPage: false });
+      await addCapturedEncodedPage(encoded, { asExtraPage: addPageTargetIdx !== null });
       if (mode === 'review') renderReview();
     } catch (_) {
       toast('Could not process photo');
@@ -1115,7 +1132,7 @@ function bindEvents() {
     for (const file of list) {
       try {
         const encoded = await DocCaptureStore.processFileToBlob(file, captureColorMode);
-        await addCapturedEncodedPage(encoded, { asExtraPage: false });
+        await addCapturedEncodedPage(encoded, { asExtraPage: addPageTargetIdx !== null });
         added += 1;
       } catch (_) {}
     }

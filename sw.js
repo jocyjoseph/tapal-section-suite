@@ -44,13 +44,13 @@ self.addEventListener("activate", (e) => {
 
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
-  const url = new URL(e.request.url);
-  if (url.protocol !== "http:" && url.protocol !== "https:") return;
-  if (url.hostname.includes("script.google.com") || url.hostname.includes("script.googleusercontent.com")) return;
+  const reqUrl = new URL(e.request.url);
+  if (reqUrl.protocol !== "http:" && reqUrl.protocol !== "https:") return;
+  if (reqUrl.hostname.includes("script.google.com") || reqUrl.hostname.includes("script.googleusercontent.com")) return;
   e.respondWith(
     fetch(e.request)
       .then((res) => {
-        if (res.ok && url.origin === self.location.origin) {
+        if (res.ok && reqUrl.origin === self.location.origin) {
           const clone = res.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(e.request, clone));
         }
