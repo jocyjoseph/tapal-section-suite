@@ -428,7 +428,6 @@ async function addCapturedEncodedPage(encoded, opts = {}) {
     f.scanDeleted = false;
     activeFileIdx = fIdx;
     activePageIdx = f.scans.length - 1;
-    addPageTargetIdx = null;
     sessionUndoStack.push({ docFileId: f.docFileId, scanId: meta.scanId, createdRow: false });
     writeItemsToCurrentContext(true);
     updateCaptureHud();
