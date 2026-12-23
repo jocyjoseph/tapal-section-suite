@@ -429,6 +429,7 @@ async function addCapturedEncodedPage(encoded, opts = {}) {
     f.scanDeleted = false;
     activeFileIdx = fIdx;
     activePageIdx = f.scans.length - 1;
+    addPageTargetIdx = null;
     sessionUndoStack.push({ docFileId: f.docFileId, scanId: meta.scanId, createdRow: false });
     writeItemsToCurrentContext(true);
     updateCaptureHud();
@@ -518,6 +519,7 @@ async function handleUndoLast() {
   }
   activeFileIdx = Math.max(0, Math.min(activeFileIdx, Math.max(0, items.length - 1)));
   activePageIdx = 0;
+  addPageTargetIdx = null;
   writeItemsToCurrentContext(true);
   updateCaptureHud();
   toast('Undid last capture');
@@ -532,6 +534,8 @@ function updateCaptureHud() {
   const lastIdx = total - 1;
   const last = lastIdx >= 0 ? items[lastIdx] : null;
   const reuseBlank = total === 1 && isRowEmpty(items[0]);
+  const armedIdx = addPageTargetIdx !== null && items[addPageTargetIdx] ? addPageTargetIdx : null;
+  const armedFile = armedIdx !== null ? items[armedIdx] : null;
 
   el.dcReplaceBanner.classList.toggle('hidden', !replaceTarget);
   if (replaceTarget) {
@@ -539,13 +543,17 @@ function updateCaptureHud() {
   }
   el.dcCaptureBadge.textContent = replaceTarget
     ? 'Tap shutter to replace blurry page'
-    : reuseBlank
-      ? 'Next shutter saves File 1'
-      : `Last: File ${total} (${last?.scans.length || 0} pg) • Next: File ${total + 1}`;
+    : armedFile
+      ? `Next shutter adds Page ${armedFile.scans.length + 1} to File ${armedIdx + 1}`
+      : reuseBlank
+        ? 'Next shutter saves File 1'
+        : `Last: File ${total} (${last?.scans.length || 0} pg) • Next: File ${total + 1}`;
   el.dcLastFileLabel.textContent = reuseBlank
     ? 'No scans yet'
     : `File ${total}: ${last?.scans.length || 0} pg`;
   el.dcBtnAddPage.disabled = reuseBlank || Boolean(replaceTarget) || !last?.scans.length;
+  el.dcBtnAddPage.classList.toggle('is-on', armedIdx !== null);
+  el.dcBtnAddPage.textContent = armedIdx !== null ? 'Cancel +Pg' : '+ Page';
   el.dcBtnUndo.disabled = sessionUndoStack.length === 0;
   el.dcBtnGoReview.textContent = `Review (${getScannedFileCount()})`;
   el.dcBtnColor.textContent = captureColorMode === 'bw' ? 'B&W' : 'Color';
@@ -1051,12 +1059,21 @@ function bindEvents() {
     if (mode === 'capture') startCamera();
   });
   el.dcBtnShutter.addEventListener('click', () => {
-    addPageTargetIdx = null;
-    handleShutter(false);
+    handleShutter(addPageTargetIdx !== null);
   });
   el.dcBtnAddPage.addEventListener('click', () => {
-    addPageTargetIdx = Math.max(0, Math.min(activeFileIdx, items.length - 1));
-    handleShutter(true);
+    if (addPageTargetIdx !== null) {
+      addPageTargetIdx = null;
+      updateCaptureHud();
+      toast('Cancelled + Page — next shutter starts a new file');
+      return;
+    }
+    const targetIdx = Math.max(0, Math.min(activeFileIdx, items.length - 1));
+    const targetFile = items[targetIdx];
+    if (!targetFile || !targetFile.scans.length) return;
+    addPageTargetIdx = targetIdx;
+    updateCaptureHud();
+    toast(`Tap shutter to add Page ${targetFile.scans.length + 1} to File ${targetIdx + 1}`);
   });
   el.dcBtnUndo.addEventListener('click', handleUndoLast);
   el.dcBtnCancelReplace.addEventListener('click', () => {
