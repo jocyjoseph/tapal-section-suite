@@ -96,15 +96,42 @@ const PostageModule = {
   trackIndiaPostBarcode(rawCode) {
     const code = String(rawCode || "").trim().toUpperCase();
     if (!code) return;
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(code).catch(() => {});
+
+    let copied = false;
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = code;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      ta.style.left = "-9999px";
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      ta.setSelectionRange(0, code.length);
+      copied = document.execCommand("copy");
+      document.body.removeChild(ta);
+    } catch (_) {
+      copied = false;
     }
-    showToast(`Copied ${code} — paste on India Post`);
-    window.open(
-      "https://www.indiapost.gov.in/",
-      "_blank",
-      "noopener"
-    );
+
+    const trackUrl = "https://www.indiapost.gov.in/";
+
+    if (copied) {
+      showToast(`Copied ${code} — paste on India Post`);
+      window.open(trackUrl, "_blank", "noopener");
+      return;
+    }
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(code)
+        .then(() => showToast(`Copied ${code} — paste on India Post`))
+        .catch(() => showToast(`Could not auto-copy ${code}`))
+        .finally(() => window.open(trackUrl, "_blank", "noopener"));
+    } else {
+      showToast(`Could not auto-copy ${code}`);
+      window.open(trackUrl, "_blank", "noopener");
+    }
   },
 
   renderTrackableBarcodesHTML(codesStr) {
