@@ -102,18 +102,26 @@ Object.assign(DeliveryModule, {
       return false;
     });
 
-    const unrepPostage = (AppStore.batches || []).filter(b => (b.SOM_Received || b.Receipt_Received) && b.Given_To_Tapal !== "Yes");
+    const isSentPostage = (b) => (typeof PostageModule !== "undefined" && typeof PostageModule.isSentBatch === "function")
+      ? PostageModule.isSentBatch(b)
+      : Boolean(b.SOM_Received || b.Receipt_Received || b.Delivered_DateTime);
+    const isBatchablePostage = (b) => (typeof PostageModule !== "undefined" && typeof PostageModule.isBatchReadyForFullReport === "function")
+      ? PostageModule.isBatchReadyForFullReport(b)
+      : Boolean(b.SOM_Received && b.Receipt_Received);
+
+    const unrepPostage = (AppStore.batches || []).filter(b => isSentPostage(b) && b.Given_To_Tapal !== "Yes");
+    const batchablePostage = unrepPostage.filter(isBatchablePostage);
     const totalUnrep = unrepTasks.length + unrepPostage.length;
     document.getElementById("dUnrepCount").textContent = totalUnrep;
     document.getElementById("dSelectedUnrepCount").textContent = this.selectedUnrepIds.size + this.selectedUnrepPostageIds.size;
 
     const batchableTasks = unrepTasks.filter(t => (t.Direction || "Outward") === "Outward" && t.Delivery_Status === "Delivered");
-    const totalSelectable = batchableTasks.length + unrepPostage.length;
+    const totalSelectable = batchableTasks.length + batchablePostage.length;
     const masterChk = document.getElementById("chkSelectAllUnrep");
     if (masterChk) {
       masterChk.checked = totalSelectable > 0 &&
         batchableTasks.every(t => this.selectedUnrepIds.has(t.Task_ID)) &&
-        unrepPostage.every(b => this.selectedUnrepPostageIds.has(String(b.Batch_ID)));
+        batchablePostage.every(b => this.selectedUnrepPostageIds.has(String(b.Batch_ID)));
     }
 
     const wrap = document.getElementById("dUnreportedTasksList");
@@ -152,22 +160,38 @@ Object.assign(DeliveryModule, {
     }).join("");
 
     const postageHTML = unrepPostage.map(b => {
-      const pChecked = this.selectedUnrepPostageIds.has(String(b.Batch_ID));
+      const canBatch = isBatchablePostage(b);
+      const pChecked = canBatch && this.selectedUnrepPostageIds.has(String(b.Batch_ID));
+      const pt = (typeof PostageModule !== "undefined" && typeof PostageModule.getProofTracking === "function")
+        ? PostageModule.getProofTracking(b)
+        : null;
+      const proofLine = pt
+        ? `${PostageModule.formatProofShortLabel(pt.som, "SOM")} • ${PostageModule.formatProofShortLabel(pt.rec, "Receipt")}`
+        : "";
+      const isPartial = b.Given_To_Tapal === "Partial";
+      const hasAnyReady = pt
+        ? ((PostageModule.isProofResolved(pt.som.status) && !pt.som.handedOver) ||
+           (PostageModule.isProofResolved(pt.rec.status) && !pt.rec.handedOver))
+        : true;
+      const nextStage = hasAnyReady ? 3 : 2;
+      const nextLabel = hasAnyReady ? "Reporting →" : "Update Posting →";
+
       return `
         <div class="history-item ${pChecked ? "checked" : ""}">
           <div class="card-line">
             <label class="card-line-text" style="display:flex; align-items:center; gap:6px; margin:0; cursor:pointer;">
-              <input type="checkbox" data-unrep-pchk="${b.Batch_ID}" ${pChecked ? "checked" : ""} style="width:16px; height:16px; flex-shrink:0;" />
-              <span class="badge online">✉️ Postage</span>
+              ${canBatch ? `<input type="checkbox" data-unrep-pchk="${b.Batch_ID}" ${pChecked ? "checked" : ""} style="width:16px; height:16px; flex-shrink:0;" />` : ""}
+              <span class="badge ${isPartial ? "offline" : "online"}">✉️ ${isPartial ? "Postage • Partial" : "Postage"}</span>
               <strong style="margin-left:2px;">Post Office</strong> <span class="muted small">• SOM #${b.SOM_Number}</span>
             </label>
             <div class="card-line-actions"><button type="button" class="btn-mini accent" data-inspect-pbatch="${b.Batch_ID}">View</button></div>
           </div>
           <div class="card-line small"><span class="card-line-text">1. ${b.Total_Articles} Postage (Speed: ${b.Speed_Posts || 0}, R Parcel: ${b.Registered_Parcels || 0}, Ordinary: ${b.Ordinary_Posts || 0})</span></div>
+          ${proofLine ? `<div class="card-line small" style="color:#0f4c81; font-weight:600;"><span class="card-line-text">${proofLine}</span></div>` : ""}
           <div class="card-line small muted"><span class="card-line-text">${DateTimeHelper.formatShort(b.Delivered_DateTime || b.Received_DateTime)} - Counter ${b.Counter_Number || "—"}</span></div>
           <div class="row-between mt-8">
-            <button type="button" class="btn-mini" data-load-pbatch="${b.Batch_ID}" data-pstage="2">Edit</button>
-            <button type="button" class="btn-mini accent" data-load-pbatch="${b.Batch_ID}" data-pstage="3">Reporting →</button>
+            <button type="button" class="btn-mini" data-load-pbatch="${b.Batch_ID}" data-pstage="2">Update PO</button>
+            <button type="button" class="btn-mini accent" data-load-pbatch="${b.Batch_ID}" data-pstage="${nextStage}">${nextLabel}</button>
           </div>
         </div>
       `;

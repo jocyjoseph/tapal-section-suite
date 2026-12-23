@@ -276,11 +276,27 @@ Object.assign(DeliveryModule, {
     this.groupReportPostageIds.forEach(id => {
       const b = (AppStore.batches || []).find(x => String(x.Batch_ID) === String(id));
       if (b) {
+        const pt = (typeof PostageModule !== "undefined" && typeof PostageModule.getProofTracking === "function")
+          ? PostageModule.getProofTracking(b)
+          : null;
         if (given === "No") {
-          b.Given_To_Tapal = "No";
+          b.Given_To_Tapal = (pt && (pt.som.handedOver || pt.rec.handedOver)) ? "Partial" : "No";
           b.Tapal_No_Reason = noReason;
           b.Given_DateTime = DateTimeHelper.nowLocalISO();
         } else {
+          if (pt) {
+            if (!pt.som.handedOver && PostageModule.isProofResolved(pt.som.status)) {
+              pt.som.handedOver = true;
+              pt.som.handoverDt = repDT;
+              pt.som.receiver = receiver;
+            }
+            if (!pt.rec.handedOver && PostageModule.isProofResolved(pt.rec.status)) {
+              pt.rec.handedOver = true;
+              pt.rec.handoverDt = repDT;
+              pt.rec.receiver = receiver;
+            }
+            b.Proof_Tracking_JSON = JSON.stringify(pt);
+          }
           b.Given_To_Tapal = "Yes";
           b.Tapal_No_Reason = "";
           b.Received_By_Name = receiver;

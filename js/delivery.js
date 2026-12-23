@@ -2206,7 +2206,13 @@ const DeliveryModule = {
     document.getElementById("chkSelectAllUnrep").addEventListener("change", (e) => {
       if (e.target.checked) {
         AppStore.deliveries.filter(t => !this.isCancelledTask(t) && (t.Direction || "Outward") === "Outward" && t.Delivery_Status === "Delivered" && !t.Receipt_Given).forEach(t => this.selectedUnrepIds.add(t.Task_ID));
-        (AppStore.batches || []).filter(b => (b.SOM_Received || b.Receipt_Received) && b.Given_To_Tapal !== "Yes").forEach(b => this.selectedUnrepPostageIds.add(String(b.Batch_ID)));
+        (AppStore.batches || []).filter(b => {
+          if (b.Given_To_Tapal === "Yes") return false;
+          if (typeof PostageModule !== "undefined" && typeof PostageModule.isBatchReadyForFullReport === "function") {
+            return PostageModule.isSentBatch(b) && PostageModule.isBatchReadyForFullReport(b);
+          }
+          return Boolean(b.SOM_Received && b.Receipt_Received);
+        }).forEach(b => this.selectedUnrepPostageIds.add(String(b.Batch_ID)));
       } else {
         this.selectedUnrepIds.clear();
         this.selectedUnrepPostageIds.clear();

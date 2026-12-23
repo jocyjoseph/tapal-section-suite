@@ -190,26 +190,82 @@
               <div id="pCounterPills" class="pill-wrap mb-6"></div>
               <input type="text" id="pCounterNumber" placeholder="Counter #" />
             </div>
-            <div class="form-group">
-              <label>SOM Received?</label>
+            <div class="row-between mt-8 mb-6">
+              <span class="micro-label" style="margin:0;">SOM &amp; Receipt Status</span>
+              <button type="button" id="btnBothProofRecNow" class="btn-mini accent">✓ Both Received (Same Time)</button>
+            </div>
+            <div class="form-group" style="margin-top:4px;">
+              <label>SOM Status</label>
               <div class="toggle-row" id="pSomRecGroup">
-                <button type="button" class="toggle-btn" data-val="Yes">Yes</button>
-                <button type="button" class="toggle-btn" data-val="No">No</button>
+                <button type="button" class="toggle-btn" data-val="Yes">Received</button>
+                <button type="button" class="toggle-btn" data-val="No">Pending</button>
+                <button type="button" class="toggle-btn" data-val="Lost">Lost</button>
+              </div>
+              <div id="pSomRecDTBox" class="hidden mt-6">
+                <div class="auto-dt-strip">
+                  <span class="auto-dt-value" id="pSomRecDTLabel">SOM Received: Same as Posting</span>
+                  <button type="button" class="btn-mini" data-toggle-edit="pSomRecDTWrap">✎ Edit</button>
+                </div>
+                <div id="pSomRecDTWrap" class="dt-controls hidden mt-6">
+                  <input type="datetime-local" id="pSomRecDT" />
+                  <button type="button" class="btn-mini" data-step-dt="pSomRecDT" data-days="-1">−1d</button>
+                  <button type="button" class="btn-mini" data-step-dt="pSomRecDT" data-days="1">+1d</button>
+                  <button type="button" class="btn-mini accent" data-now-dt="pSomRecDT">Now</button>
+                </div>
               </div>
               <div id="pSomNoBox" class="no-reason-box hidden">
-                <input type="text" id="pSomNoReason" placeholder="Reason why SOM was not received..." />
+                <input type="text" id="pSomNoReason" placeholder="Reason why SOM is pending..." />
                 <div id="pSomNoChips" class="chip-wrap"></div>
+              </div>
+              <div id="pSomLostBox" class="no-reason-box hidden mt-6">
+                <label class="danger-text">SOM Lost Details</label>
+                <div class="toggle-row mb-6" id="pSomLostByGroup">
+                  <button type="button" class="toggle-btn" data-val="Postal Staff">Postal Staff</button>
+                  <button type="button" class="toggle-btn" data-val="Self">Self</button>
+                  <button type="button" class="toggle-btn" data-val="Office">Office</button>
+                </div>
+                <input type="text" id="pSomLostReason" placeholder="Remarks / how SOM was lost..." />
+                <div class="dt-controls mt-6">
+                  <input type="datetime-local" id="pSomLostDT" />
+                  <button type="button" class="btn-mini accent" data-now-dt="pSomLostDT">Now</button>
+                </div>
               </div>
             </div>
             <div class="form-group">
-              <label>Receipt Received?</label>
+              <label>Receipt Status</label>
               <div class="toggle-row" id="pRecRecGroup">
-                <button type="button" class="toggle-btn" data-val="Yes">Yes</button>
-                <button type="button" class="toggle-btn" data-val="No">No</button>
+                <button type="button" class="toggle-btn" data-val="Yes">Received</button>
+                <button type="button" class="toggle-btn" data-val="No">Pending</button>
+                <button type="button" class="toggle-btn" data-val="Lost">Lost</button>
+              </div>
+              <div id="pRecRecDTBox" class="hidden mt-6">
+                <div class="auto-dt-strip">
+                  <span class="auto-dt-value" id="pRecRecDTLabel">Receipt Received: Same as Posting</span>
+                  <button type="button" class="btn-mini" data-toggle-edit="pRecRecDTWrap">✎ Edit</button>
+                </div>
+                <div id="pRecRecDTWrap" class="dt-controls hidden mt-6">
+                  <input type="datetime-local" id="pRecRecDT" />
+                  <button type="button" class="btn-mini" data-step-dt="pRecRecDT" data-days="-1">−1d</button>
+                  <button type="button" class="btn-mini" data-step-dt="pRecRecDT" data-days="1">+1d</button>
+                  <button type="button" class="btn-mini accent" data-now-dt="pRecRecDT">Now</button>
+                </div>
               </div>
               <div id="pRecNoBox" class="no-reason-box hidden">
-                <input type="text" id="pRecNoReason" placeholder="Reason why Receipt was not received..." />
+                <input type="text" id="pRecNoReason" placeholder="Reason why Receipt is pending..." />
                 <div id="pRecNoChips" class="chip-wrap"></div>
+              </div>
+              <div id="pRecLostBox" class="no-reason-box hidden mt-6">
+                <label class="danger-text">Receipt Lost Details</label>
+                <div class="toggle-row mb-6" id="pRecLostByGroup">
+                  <button type="button" class="toggle-btn" data-val="Postal Staff">Postal Staff</button>
+                  <button type="button" class="toggle-btn" data-val="Self">Self</button>
+                  <button type="button" class="toggle-btn" data-val="Office">Office</button>
+                </div>
+                <input type="text" id="pRecLostReason" placeholder="Remarks / how Receipt was lost..." />
+                <div class="dt-controls mt-6">
+                  <input type="datetime-local" id="pRecLostDT" />
+                  <button type="button" class="btn-mini accent" data-now-dt="pRecLostDT">Now</button>
+                </div>
               </div>
             </div>
             <div class="form-group">
@@ -246,8 +302,18 @@
             <span class="chevron" id="pChev3">▶</span>
           </div>
           <div class="accordion-body collapsed" id="pBody3">
+            <div id="pStage3ProofBanner" class="no-reason-box hidden" style="margin-top:0; margin-bottom:10px; background:#eff6ff; border-color:#93c5fd;">
+              <div id="pStage3ProofStatusText" class="small" style="font-weight:700; color:#1e40af;"></div>
+              <label id="pPartialHandoverRow" class="row-gap hidden mt-8" style="margin:0; cursor:pointer;">
+                <input type="checkbox" id="chkPartialHandover" style="width:16px; height:16px; flex-shrink:0;" />
+                <span id="pPartialHandoverLabel" class="small" style="font-weight:700; color:#0f4c81;">Hand over ready item now (Partial)</span>
+              </label>
+            </div>
+            <div id="pPriorHandoverInfo" class="som-strip hidden" style="margin-bottom:10px; background:#f0fdf4; border:1px solid #bbf7d0;">
+              <span id="pPriorHandoverText" class="small" style="color:#166534; font-weight:700;"></span>
+            </div>
             <div class="form-group">
-              <label>Given to Tapal Section?</label>
+              <label id="lblPTapalGiven">Given to Tapal Section?</label>
               <div class="toggle-row" id="pTapalGroup">
                 <button type="button" class="toggle-btn" data-val="Yes">Yes</button>
                 <button type="button" class="toggle-btn" data-val="No">No</button>

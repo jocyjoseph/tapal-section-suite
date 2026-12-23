@@ -150,9 +150,13 @@ Object.assign(DeliveryModule, {
   },
 
   getSchedulablePostage() {
-    return (AppStore.batches || []).filter(b =>
-      Number(b.Total_Articles) > 0 && !(b.SOM_Received || b.Receipt_Received || b.Given_To_Tapal === "Yes")
-    );
+    return (AppStore.batches || []).filter(b => {
+      if (Number(b.Total_Articles) <= 0) return false;
+      if (typeof PostageModule !== "undefined" && typeof PostageModule.isSentBatch === "function") {
+        return !PostageModule.isSentBatch(b);
+      }
+      return !(b.SOM_Received || b.Receipt_Received || b.Delivered_DateTime || b.Given_To_Tapal === "Yes" || b.Given_To_Tapal === "Partial");
+    });
   },
 
   buildTripDraftStops(groupByOffice = true) {

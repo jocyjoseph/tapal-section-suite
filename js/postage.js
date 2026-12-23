@@ -28,12 +28,97 @@ const PostageModule = {
     if (subName === "history") this.renderHistory();
   },
 
+  getProofTracking(b) {
+    const fallbackPostDT = DateTimeHelper.toDateTimeLocalValue(b?.Delivered_DateTime) || "";
+    const fallbackGivenDT = DateTimeHelper.toDateTimeLocalValue(b?.Given_DateTime) || "";
+    const isFullReported = b?.Given_To_Tapal === "Yes";
+    const defItem = (legacyStatus) => ({
+      status: legacyStatus || "",
+      dt: legacyStatus === "Yes" ? fallbackPostDT : "",
+      lostBy: "",
+      lostReason: "",
+      lostDt: "",
+      handedOver: Boolean(isFullReported && (legacyStatus === "Yes" || legacyStatus === "Lost")),
+      handoverDt: isFullReported ? fallbackGivenDT : "",
+      receiver: isFullReported ? (b?.Received_By_Name || "") : ""
+    });
+
+    const som = defItem(b?.SOM_Received);
+    const rec = defItem(b?.Receipt_Received);
+
+    if (b?.Proof_Tracking_JSON) {
+      try {
+        const parsed = JSON.parse(b.Proof_Tracking_JSON);
+        if (parsed && typeof parsed === "object") {
+          if (parsed.som) Object.assign(som, parsed.som);
+          if (parsed.rec) Object.assign(rec, parsed.rec);
+        }
+      } catch (_) {}
+    }
+
+    if (b?.SOM_Received && !som.status) som.status = b.SOM_Received;
+    if (b?.Receipt_Received && !rec.status) rec.status = b.Receipt_Received;
+    return { som, rec };
+  },
+
+  isProofResolved(status) {
+    return status === "Yes" || status === "Lost";
+  },
+
+  isBatchReadyForFullReport(b) {
+    const pt = this.getProofTracking(b);
+    return this.isProofResolved(pt.som.status) && this.isProofResolved(pt.rec.status);
+  },
+
   isSentBatch(b) {
-    return Boolean(b.SOM_Received || b.Receipt_Received || b.Given_To_Tapal === "Yes");
+    return Boolean(
+      b.SOM_Received ||
+      b.Receipt_Received ||
+      b.Delivered_DateTime ||
+      b.Counter_Number ||
+      b.Given_To_Tapal === "Yes" ||
+      b.Given_To_Tapal === "Partial"
+    );
   },
 
   isReportedBatch(b) {
     return b.Given_To_Tapal === "Yes";
+  },
+
+  formatProofShortLabel(item, label) {
+    if (item.handedOver) return `${label}: Reported ✓`;
+    if (item.status === "Yes") return `${label}: Rec ✓`;
+    if (item.status === "Lost") return `${label}: Lost`;
+    if (item.status === "No") return `${label}: Pending`;
+    return `${label}: —`;
+  },
+
+  trackIndiaPostBarcode(rawCode) {
+    const code = String(rawCode || "").trim().toUpperCase();
+    if (!code) return;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(code).catch(() => {});
+    }
+    showToast(`Copied ${code} — paste on India Post`);
+    window.open(
+      "https://www.indiapost.gov.in/_layouts/15/dop.portal.tracking/trackconsignment.aspx",
+      "_blank",
+      "noopener"
+    );
+  },
+
+  renderTrackableBarcodesHTML(codesStr) {
+    const list = String(codesStr || "")
+      .split(",")
+      .map(s => s.trim().toUpperCase())
+      .filter(Boolean);
+    if (!list.length) return "";
+    return list.map(code => {
+      const valid = /^[A-Z]{2}\d{9}IN$/.test(code);
+      return valid
+        ? `<span style="display:inline-flex; align-items:center; gap:4px; margin:2px 6px 2px 0; padding:2px 6px; background:#f1f5f9; border:1px solid #cbd5e1; border-radius:6px;"><strong>${code}</strong><button type="button" class="btn-mini accent" data-track-barcode="${code}" style="padding:1px 6px; font-size:0.7rem;">Track ↗</button></span>`
+        : `<span style="margin-right:6px;"><strong>${code}</strong></span>`;
+    }).join("");
   },
 
   startNewEntry(notify = true) {
@@ -59,7 +144,8 @@ const PostageModule = {
       Tapal_No_Reason: "",
       Given_DateTime: "",
       Received_By_Name: "",
-      Comments: ""
+      Comments: "",
+      Proof_Tracking_JSON: ""
     };
     this.populateForm(this.currentBatch);
     this.collapseAllStages();
@@ -86,39 +172,174 @@ const PostageModule = {
     const ddt = document.getElementById("pDeliveredDT").value;
     document.getElementById("pDeliveredDTLabel").textContent = `Posting Time: ${ddt ? DateTimeHelper.formatShort(ddt) : "Now"}`;
 
+    const somDT = document.getElementById("pSomRecDT")?.value || "";
+    const somLbl = document.getElementById("pSomRecDTLabel");
+    if (somLbl) {
+      somLbl.textContent = !somDT || (ddt && somDT === ddt)
+        ? "SOM Received: Same as Posting"
+        : `SOM Received: ${DateTimeHelper.formatShort(somDT)}`;
+    }
+
+    const recDT = document.getElementById("pRecRecDT")?.value || "";
+    const recLbl = document.getElementById("pRecRecDTLabel");
+    if (recLbl) {
+      recLbl.textContent = !recDT || (ddt && recDT === ddt)
+        ? "Receipt Received: Same as Posting"
+        : `Receipt Received: ${DateTimeHelper.formatShort(recDT)}`;
+    }
+
     const gdt = document.getElementById("pGivenDT").value;
     document.getElementById("pGivenDTLabel").textContent = `Reporting Time: ${gdt ? DateTimeHelper.formatShort(gdt) : "Now"}`;
   },
 
+  applyProofStatusUI(kind, status, isUserClick = false) {
+    const isSom = kind === "som";
+    const recBox = document.getElementById(isSom ? "pSomRecDTBox" : "pRecRecDTBox");
+    const recInp = document.getElementById(isSom ? "pSomRecDT" : "pRecRecDT");
+    const noBox = document.getElementById(isSom ? "pSomNoBox" : "pRecNoBox");
+    const lostBox = document.getElementById(isSom ? "pSomLostBox" : "pRecLostBox");
+    const lostDtInp = document.getElementById(isSom ? "pSomLostDT" : "pRecLostDT");
+
+    if (recBox) recBox.classList.toggle("hidden", status !== "Yes");
+    if (noBox) noBox.classList.toggle("hidden", status !== "No");
+    if (lostBox) lostBox.classList.toggle("hidden", status !== "Lost");
+
+    if (status === "Yes" && recInp && (!recInp.value || isUserClick)) {
+      const prevStatus = isSom ? this.currentBatch.SOM_Received : this.currentBatch.Receipt_Received;
+      const postDT = document.getElementById("pDeliveredDT").value || DateTimeHelper.nowLocalISO();
+      // If returning later to mark a previously pending item as Received, default to Now
+      if (isUserClick && this.currentBatch.Delivered_DateTime && prevStatus === "No") {
+        recInp.value = DateTimeHelper.nowLocalISO();
+      } else if (!recInp.value) {
+        recInp.value = postDT;
+      }
+      recInp.max = DateTimeHelper.nowLocalISO();
+    }
+    if (status === "Lost" && lostDtInp && !lostDtInp.value) {
+      lostDtInp.value = DateTimeHelper.nowLocalISO();
+      lostDtInp.max = DateTimeHelper.nowLocalISO();
+    }
+    this.updateAutoLabels();
+  },
+
+  refreshStage3ProofUI() {
+    const pt = this.getProofTracking(this.currentBatch);
+    const banner = document.getElementById("pStage3ProofBanner");
+    const statusText = document.getElementById("pStage3ProofStatusText");
+    const partialRow = document.getElementById("pPartialHandoverRow");
+    const partialChk = document.getElementById("chkPartialHandover");
+    const partialLbl = document.getElementById("pPartialHandoverLabel");
+    const priorBox = document.getElementById("pPriorHandoverInfo");
+    const priorText = document.getElementById("pPriorHandoverText");
+    const tapalLbl = document.getElementById("lblPTapalGiven");
+
+    const somReady = this.isProofResolved(pt.som.status) && !pt.som.handedOver;
+    const recReady = this.isProofResolved(pt.rec.status) && !pt.rec.handedOver;
+    const somPending = !this.isProofResolved(pt.som.status);
+    const recPending = !this.isProofResolved(pt.rec.status);
+
+    // Show prior partial handover line if one item was already handed over earlier
+    const priorLines = [];
+    if (pt.som.handedOver && !pt.rec.handedOver) {
+      priorLines.push(`✓ SOM handed over${pt.som.handoverDt ? " on " + DateTimeHelper.formatShort(pt.som.handoverDt) : ""}${pt.som.receiver ? " to " + pt.som.receiver : ""}`);
+    }
+    if (pt.rec.handedOver && !pt.som.handedOver) {
+      priorLines.push(`✓ Receipt handed over${pt.rec.handoverDt ? " on " + DateTimeHelper.formatShort(pt.rec.handoverDt) : ""}${pt.rec.receiver ? " to " + pt.rec.receiver : ""}`);
+    }
+    if (priorBox && priorText) {
+      priorBox.classList.toggle("hidden", !priorLines.length);
+      priorText.textContent = priorLines.join(" • ");
+    }
+
+    if (partialRow) partialRow.classList.add("hidden");
+    if (banner) banner.classList.add("hidden");
+    if (tapalLbl) tapalLbl.textContent = "Given to Tapal Section?";
+
+    // Case A: One item is ready now, the other is still Pending at Post Office (Option B available)
+    if ((somReady && recPending) || (recReady && somPending)) {
+      const readyName = somReady ? "SOM" : "Receipt";
+      const pendingName = somPending ? "SOM" : "Receipt";
+      if (banner && statusText) {
+        statusText.textContent = `${pendingName} is still Pending at Post Office. Wait to report both together (default), or tick below for partial handover.`;
+        banner.classList.remove("hidden");
+      }
+      if (partialRow && partialLbl) {
+        partialLbl.textContent = `Hand over ${readyName} now (Partial)`;
+        partialRow.classList.remove("hidden");
+      }
+      if (tapalLbl && partialChk?.checked) {
+        tapalLbl.textContent = `Hand over ${readyName} to Tapal?`;
+      }
+      return;
+    }
+
+    // Case B: Second item arrived after an earlier partial handover
+    if ((somReady && pt.rec.handedOver) || (recReady && pt.som.handedOver)) {
+      const remName = somReady ? "SOM" : "Receipt";
+      if (tapalLbl) tapalLbl.textContent = `Hand over remaining ${remName} to Tapal?`;
+      return;
+    }
+
+    // Case C: Nothing ready to hand over yet (still waiting on pending items)
+    if (!somReady && !recReady && (somPending || recPending)) {
+      if (banner && statusText) {
+        statusText.textContent = "Waiting for Pending SOM/Receipt from Post Office. Update Stage 2 once received or marked Lost.";
+        banner.classList.remove("hidden");
+      }
+      return;
+    }
+
+    // Case D: Both resolved, at least one Lost
+    if (pt.som.status === "Lost" || pt.rec.status === "Lost") {
+      const lostNames = [pt.som.status === "Lost" ? "SOM" : "", pt.rec.status === "Lost" ? "Receipt" : ""].filter(Boolean).join(" & ");
+      if (banner && statusText) {
+        statusText.textContent = `${lostNames} marked Lost — log who in Tapal Section was informed to close this batch.`;
+        banner.classList.remove("hidden");
+      }
+    }
+  },
+
   openStage(stageNum) {
     this.activeStage = stageNum;
+    const nowIso = DateTimeHelper.nowLocalISO();
 
     if (stageNum === 1) {
       const inp = document.getElementById("pReceivedDT");
       if (!inp.value) {
         const stored = DateTimeHelper.toDateTimeLocalValue(this.currentBatch.Received_DateTime);
-        inp.value = stored || DateTimeHelper.nowLocalISO();
+        inp.value = stored || nowIso;
       }
-      inp.max = DateTimeHelper.nowLocalISO();
+      inp.max = nowIso;
       document.getElementById("pStage1AutoFields").classList.add("hidden");
     }
     if (stageNum === 2) {
       const inp = document.getElementById("pDeliveredDT");
       if (!inp.value) {
         const stored = DateTimeHelper.toDateTimeLocalValue(this.currentBatch.Delivered_DateTime);
-        inp.value = stored || DateTimeHelper.nowLocalISO();
+        inp.value = stored || nowIso;
       }
-      inp.max = DateTimeHelper.nowLocalISO();
+      inp.max = nowIso;
+      ["pSomRecDT", "pRecRecDT", "pSomLostDT", "pRecLostDT"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.max = nowIso;
+      });
       document.getElementById("pDeliveredDTWrap").classList.add("hidden");
+      document.getElementById("pSomRecDTWrap")?.classList.add("hidden");
+      document.getElementById("pRecRecDTWrap")?.classList.add("hidden");
     }
     if (stageNum === 3) {
       const inp = document.getElementById("pGivenDT");
-      if (!inp.value) {
-        const stored = DateTimeHelper.toDateTimeLocalValue(this.currentBatch.Given_DateTime);
-        inp.value = stored || DateTimeHelper.nowLocalISO();
+      const pt = this.getProofTracking(this.currentBatch);
+      const isSecondPartial = this.currentBatch.Given_To_Tapal === "Partial" &&
+        ((this.isProofResolved(pt.som.status) && !pt.som.handedOver) ||
+         (this.isProofResolved(pt.rec.status) && !pt.rec.handedOver));
+      if (!inp.value || isSecondPartial) {
+        const stored = !isSecondPartial ? DateTimeHelper.toDateTimeLocalValue(this.currentBatch.Given_DateTime) : "";
+        inp.value = stored || nowIso;
       }
-      inp.max = DateTimeHelper.nowLocalISO();
+      inp.max = nowIso;
       document.getElementById("pGivenDTWrap").classList.add("hidden");
+      this.refreshStage3ProofUI();
     }
 
     this.updateAutoLabels();
@@ -148,26 +369,42 @@ const PostageModule = {
     this.recalcTotal();
     this.renderScannedBarcodes();
 
+    const pt = this.getProofTracking(b);
+
     document.getElementById("pCounterNumber").value = b.Counter_Number || "";
-    this.setToggle("pSomRecGroup", b.SOM_Received || "");
-    document.getElementById("pSomNoBox").classList.toggle("hidden", b.SOM_Received !== "No");
-    document.getElementById("pSomNoReason").value = b.SOM_No_Reason || "";
-
-    this.setToggle("pRecRecGroup", b.Receipt_Received || "");
-    document.getElementById("pRecNoBox").classList.toggle("hidden", b.Receipt_Received !== "No");
-    document.getElementById("pRecNoReason").value = b.Receipt_No_Reason || "";
-
     document.getElementById("pDeliveredDT").value = DateTimeHelper.toDateTimeLocalValue(b.Delivered_DateTime);
+
+    this.setToggle("pSomRecGroup", pt.som.status || "");
+    document.getElementById("pSomRecDT").value = DateTimeHelper.toDateTimeLocalValue(pt.som.dt);
+    document.getElementById("pSomNoReason").value = b.SOM_No_Reason || "";
+    this.setToggle("pSomLostByGroup", pt.som.lostBy || "");
+    document.getElementById("pSomLostReason").value = pt.som.lostReason || "";
+    document.getElementById("pSomLostDT").value = DateTimeHelper.toDateTimeLocalValue(pt.som.lostDt);
+    this.applyProofStatusUI("som", pt.som.status || "", false);
+
+    this.setToggle("pRecRecGroup", pt.rec.status || "");
+    document.getElementById("pRecRecDT").value = DateTimeHelper.toDateTimeLocalValue(pt.rec.dt);
+    document.getElementById("pRecNoReason").value = b.Receipt_No_Reason || "";
+    this.setToggle("pRecLostByGroup", pt.rec.lostBy || "");
+    document.getElementById("pRecLostReason").value = pt.rec.lostReason || "";
+    document.getElementById("pRecLostDT").value = DateTimeHelper.toDateTimeLocalValue(pt.rec.lostDt);
+    this.applyProofStatusUI("rec", pt.rec.status || "", false);
+
     document.getElementById("pPoComments").value = b.PO_Comments || "";
 
-    this.setToggle("pTapalGroup", b.Given_To_Tapal || "");
-    document.getElementById("pTapalNoBox").classList.toggle("hidden", b.Given_To_Tapal !== "No");
+    const chkPartial = document.getElementById("chkPartialHandover");
+    if (chkPartial) chkPartial.checked = false;
+
+    const tapalToggleVal = b.Given_To_Tapal === "Partial" ? "" : (b.Given_To_Tapal || "");
+    this.setToggle("pTapalGroup", tapalToggleVal);
+    document.getElementById("pTapalNoBox").classList.toggle("hidden", tapalToggleVal !== "No");
     document.getElementById("pTapalNoReason").value = b.Tapal_No_Reason || "";
 
     document.getElementById("pGivenDT").value = DateTimeHelper.toDateTimeLocalValue(b.Given_DateTime);
     document.getElementById("pReceivedBy").value = b.Received_By_Name || "";
     document.getElementById("pComments").value = b.Comments || "";
 
+    this.refreshStage3ProofUI();
     this.updateAutoLabels();
     this.updateStageSummaries();
     this.refreshLearnedChips();
@@ -428,13 +665,32 @@ const PostageModule = {
     if (!b) return;
     this.inspectingBatchId = batchId;
 
+    const pt = this.getProofTracking(b);
     const sent = this.isSentBatch(b);
-    const statusLabel = b.Given_To_Tapal === "Yes" ? "Reported" : sent ? "Sent" : "Logged";
+    const statusLabel = b.Given_To_Tapal === "Yes" ? "Reported" : b.Given_To_Tapal === "Partial" ? "Partial" : sent ? "Sent" : "Logged";
+
+    const fmtProofDetail = (item, noReason) => {
+      if (item.status === "Yes") return `Received (${DateTimeHelper.formatShort(item.dt || b.Delivered_DateTime) || "—"})`;
+      if (item.status === "Lost") return `Lost (${item.lostBy || "Unknown"}${item.lostDt ? ", " + DateTimeHelper.formatShort(item.lostDt) : ""})`;
+      if (item.status === "No") return `Pending${noReason ? " — " + noReason : ""}`;
+      return "—";
+    };
+
+    const fmtHandoverLine = (item) => {
+      if (!item.handedOver) return "Not handed over yet";
+      return `${DateTimeHelper.formatShort(item.handoverDt || b.Given_DateTime) || "—"}${item.receiver ? " (" + item.receiver + ")" : ""}`;
+    };
+
+    const splitHandover = (pt.som.handedOver !== pt.rec.handedOver) ||
+      (pt.som.handedOver && pt.rec.handedOver && (pt.som.handoverDt !== pt.rec.handoverDt || pt.som.receiver !== pt.rec.receiver));
+
     const notes = [
       b.PO_Comments ? `Posting: ${b.PO_Comments}` : "",
       b.Comments ? `Tapal: ${b.Comments}` : "",
-      b.SOM_No_Reason ? `SOM No Reason: ${b.SOM_No_Reason}` : "",
-      b.Receipt_No_Reason ? `Receipt No Reason: ${b.Receipt_No_Reason}` : "",
+      pt.som.status === "No" && b.SOM_No_Reason ? `SOM Pending: ${b.SOM_No_Reason}` : "",
+      pt.rec.status === "No" && b.Receipt_No_Reason ? `Receipt Pending: ${b.Receipt_No_Reason}` : "",
+      pt.som.status === "Lost" && pt.som.lostReason ? `SOM Lost (${pt.som.lostBy || "—"}): ${pt.som.lostReason}` : "",
+      pt.rec.status === "Lost" && pt.rec.lostReason ? `Receipt Lost (${pt.rec.lostBy || "—"}): ${pt.rec.lostReason}` : "",
       b.Tapal_No_Reason ? `Tapal No Reason: ${b.Tapal_No_Reason}` : ""
     ].filter(Boolean);
 
@@ -453,17 +709,26 @@ const PostageModule = {
         <div class="report-kv"><span class="report-kv-lbl">Speed Post</span><span class="report-kv-val">${b.Speed_Posts || 0}</span></div>
         <div class="report-kv"><span class="report-kv-lbl">R Parcel</span><span class="report-kv-val">${b.Registered_Parcels || 0}</span></div>
         <div class="report-kv"><span class="report-kv-lbl">Ordinary</span><span class="report-kv-val">${b.Ordinary_Posts || 0}</span></div>
-        ${b.Speed_Barcodes ? `<div class="report-item-line small mt-6" style="word-break:break-all;"><strong>Speed Barcodes:</strong> ${b.Speed_Barcodes}</div>` : ""}
-        ${b.Registered_Barcodes ? `<div class="report-item-line small mt-6" style="word-break:break-all;"><strong>R Parcel Barcodes:</strong> ${b.Registered_Barcodes}</div>` : ""}
+        ${b.Speed_Barcodes ? `<div class="report-item-line small mt-6"><strong>Speed Barcodes:</strong><div class="mt-6">${this.renderTrackableBarcodesHTML(b.Speed_Barcodes)}</div></div>` : ""}
+        ${b.Registered_Barcodes ? `<div class="report-item-line small mt-6"><strong>R Parcel Barcodes:</strong><div class="mt-6">${this.renderTrackableBarcodesHTML(b.Registered_Barcodes)}</div></div>` : ""}
       </div>
 
       <div class="report-section">
-        <div class="report-section-title">2. Posting & Tapal Handover</div>
+        <div class="report-section-title">2. Posting &amp; Proof Receipt</div>
         <div class="report-kv"><span class="report-kv-lbl">Counter</span><span class="report-kv-val">${b.Counter_Number || "—"}</span></div>
-        <div class="report-kv"><span class="report-kv-lbl">Posting Date & Time</span><span class="report-kv-val">${DateTimeHelper.formatShort(b.Delivered_DateTime) || "—"}</span></div>
-        <div class="report-kv"><span class="report-kv-lbl">SOM / Receipt Recv.</span><span class="report-kv-val">SOM: ${b.SOM_Received || "—"} | Rec: ${b.Receipt_Received || "—"}</span></div>
-        <div class="report-kv"><span class="report-kv-lbl">Given to Tapal</span><span class="report-kv-val">${b.Given_To_Tapal || "—"}${b.Received_By_Name ? " (" + b.Received_By_Name + ")" : ""}</span></div>
-        <div class="report-kv"><span class="report-kv-lbl">Reporting Time</span><span class="report-kv-val">${DateTimeHelper.formatShort(b.Given_DateTime) || "—"}</span></div>
+        <div class="report-kv"><span class="report-kv-lbl">Posting Date &amp; Time</span><span class="report-kv-val">${DateTimeHelper.formatShort(b.Delivered_DateTime) || "—"}</span></div>
+        <div class="report-kv"><span class="report-kv-lbl">SOM Status</span><span class="report-kv-val">${fmtProofDetail(pt.som, b.SOM_No_Reason)}</span></div>
+        <div class="report-kv"><span class="report-kv-lbl">Receipt Status</span><span class="report-kv-val">${fmtProofDetail(pt.rec, b.Receipt_No_Reason)}</span></div>
+      </div>
+
+      <div class="report-section">
+        <div class="report-section-title">3. Tapal Handover</div>
+        ${splitHandover
+          ? `<div class="report-kv"><span class="report-kv-lbl">SOM Handover</span><span class="report-kv-val">${fmtHandoverLine(pt.som)}</span></div>
+             <div class="report-kv"><span class="report-kv-lbl">Receipt Handover</span><span class="report-kv-val">${fmtHandoverLine(pt.rec)}</span></div>`
+          : `<div class="report-kv"><span class="report-kv-lbl">Given to Tapal</span><span class="report-kv-val">${b.Given_To_Tapal || "—"}${b.Received_By_Name ? " (" + b.Received_By_Name + ")" : ""}</span></div>
+             <div class="report-kv"><span class="report-kv-lbl">Reporting Time</span><span class="report-kv-val">${DateTimeHelper.formatShort(b.Given_DateTime) || "—"}</span></div>`
+        }
       </div>
 
       ${notes.length ? `<div class="report-note-box">${notes.join("<br/>")}</div>` : ""}
@@ -536,31 +801,69 @@ const PostageModule = {
     const recRec = this.getToggle("pRecRecGroup");
     const somReason = document.getElementById("pSomNoReason").value.trim();
     const recReason = document.getElementById("pRecNoReason").value.trim();
+    const somLostBy = this.getToggle("pSomLostByGroup");
+    const somLostReason = document.getElementById("pSomLostReason").value.trim();
+    const recLostBy = this.getToggle("pRecLostByGroup");
+    const recLostReason = document.getElementById("pRecLostReason").value.trim();
 
     if (somRec === "No" && !somReason) {
-      showToast("Enter reason why SOM was not received.");
+      showToast("Enter reason why SOM is pending.");
       document.getElementById("pSomNoReason").focus();
       return false;
     }
     if (recRec === "No" && !recReason) {
-      showToast("Enter reason why Receipt was not received.");
+      showToast("Enter reason why Receipt is pending.");
       document.getElementById("pRecNoReason").focus();
       return false;
     }
+    if (somRec === "Lost" && !somLostReason) {
+      showToast("Enter remarks for lost SOM.");
+      document.getElementById("pSomLostReason").focus();
+      return false;
+    }
+    if (recRec === "Lost" && !recLostReason) {
+      showToast("Enter remarks for lost Receipt.");
+      document.getElementById("pRecLostReason").focus();
+      return false;
+    }
+
+    const postDT = document.getElementById("pDeliveredDT").value || DateTimeHelper.nowLocalISO();
+    const pt = this.getProofTracking(this.currentBatch);
+
+    pt.som.status = somRec;
+    pt.som.dt = somRec === "Yes" ? (document.getElementById("pSomRecDT").value || postDT) : "";
+    pt.som.lostBy = somRec === "Lost" ? (somLostBy || "Postal Staff") : "";
+    pt.som.lostReason = somRec === "Lost" ? somLostReason : "";
+    pt.som.lostDt = somRec === "Lost" ? (document.getElementById("pSomLostDT").value || DateTimeHelper.nowLocalISO()) : "";
+
+    pt.rec.status = recRec;
+    pt.rec.dt = recRec === "Yes" ? (document.getElementById("pRecRecDT").value || postDT) : "";
+    pt.rec.lostBy = recRec === "Lost" ? (recLostBy || "Postal Staff") : "";
+    pt.rec.lostReason = recRec === "Lost" ? recLostReason : "";
+    pt.rec.lostDt = recRec === "Lost" ? (document.getElementById("pRecLostDT").value || DateTimeHelper.nowLocalISO()) : "";
 
     this.currentBatch.Counter_Number = document.getElementById("pCounterNumber").value.trim();
     this.currentBatch.SOM_Received = somRec;
     this.currentBatch.SOM_No_Reason = somRec === "No" ? somReason : "";
     this.currentBatch.Receipt_Received = recRec;
     this.currentBatch.Receipt_No_Reason = recRec === "No" ? recReason : "";
-    this.currentBatch.Delivered_DateTime = document.getElementById("pDeliveredDT").value || DateTimeHelper.nowLocalISO();
+    this.currentBatch.Delivered_DateTime = postDT;
     this.currentBatch.PO_Comments = document.getElementById("pPoComments").value.trim();
+    this.currentBatch.Proof_Tracking_JSON = JSON.stringify(pt);
     return true;
   },
 
   collectStage3() {
     const given = this.getToggle("pTapalGroup");
     const tapalReason = document.getElementById("pTapalNoReason").value.trim();
+    const givenDT = document.getElementById("pGivenDT").value || DateTimeHelper.nowLocalISO();
+    const receiver = document.getElementById("pReceivedBy").value.trim();
+    const comments = document.getElementById("pComments").value.trim();
+
+    if (!given) {
+      showToast("Select Yes or No for Tapal handover.");
+      return false;
+    }
 
     if (given === "No" && !tapalReason) {
       showToast("Enter reason why not given to Tapal.");
@@ -568,11 +871,48 @@ const PostageModule = {
       return false;
     }
 
-    this.currentBatch.Given_To_Tapal = given;
-    this.currentBatch.Tapal_No_Reason = given === "No" ? tapalReason : "";
-    this.currentBatch.Given_DateTime = document.getElementById("pGivenDT").value || DateTimeHelper.nowLocalISO();
-    this.currentBatch.Received_By_Name = document.getElementById("pReceivedBy").value.trim();
-    this.currentBatch.Comments = document.getElementById("pComments").value.trim();
+    const pt = this.getProofTracking(this.currentBatch);
+    const somReady = this.isProofResolved(pt.som.status) && !pt.som.handedOver;
+    const recReady = this.isProofResolved(pt.rec.status) && !pt.rec.handedOver;
+    const somPending = !this.isProofResolved(pt.som.status);
+    const recPending = !this.isProofResolved(pt.rec.status);
+
+    if (given === "Yes") {
+      if (!somReady && !recReady && (somPending || recPending)) {
+        showToast("Mark SOM or Receipt as Received/Lost in Stage 2 first.");
+        return false;
+      }
+      if ((somReady && recPending) || (recReady && somPending)) {
+        const allowPartial = Boolean(document.getElementById("chkPartialHandover")?.checked);
+        if (!allowPartial) {
+          showToast("One item is still Pending. Tick 'Partial' handover or wait for both.");
+          return false;
+        }
+      }
+
+      if (somReady || (!pt.som.handedOver && this.isProofResolved(pt.som.status))) {
+        pt.som.handedOver = true;
+        pt.som.handoverDt = givenDT;
+        pt.som.receiver = receiver;
+      }
+      if (recReady || (!pt.rec.handedOver && this.isProofResolved(pt.rec.status))) {
+        pt.rec.handedOver = true;
+        pt.rec.handoverDt = givenDT;
+        pt.rec.receiver = receiver;
+      }
+
+      const bothDone = pt.som.handedOver && pt.rec.handedOver;
+      this.currentBatch.Given_To_Tapal = bothDone ? "Yes" : "Partial";
+      this.currentBatch.Tapal_No_Reason = "";
+    } else {
+      this.currentBatch.Given_To_Tapal = (pt.som.handedOver || pt.rec.handedOver) ? "Partial" : "No";
+      this.currentBatch.Tapal_No_Reason = tapalReason;
+    }
+
+    this.currentBatch.Given_DateTime = givenDT;
+    this.currentBatch.Received_By_Name = receiver;
+    this.currentBatch.Comments = comments;
+    this.currentBatch.Proof_Tracking_JSON = JSON.stringify(pt);
     return true;
   },
 
@@ -596,12 +936,18 @@ const PostageModule = {
     if (typeof DeliveryModule !== "undefined") {
       DeliveryModule.renderActiveTasks();
       DeliveryModule.renderUnreportedTasks();
+      DeliveryModule.renderHistory();
     }
 
     if (stageNum === 1) {
       this.collapseAllStages();
     } else if (stageNum === 2) {
-      this.openStage(3);
+      const pt = this.getProofTracking(this.currentBatch);
+      if (this.isProofResolved(pt.som.status) || this.isProofResolved(pt.rec.status)) {
+        this.openStage(3);
+      } else {
+        this.collapseAllStages();
+      }
     } else {
       this.collapseAllStages();
     }
@@ -642,20 +988,24 @@ const PostageModule = {
       : "Not saved yet";
     document.getElementById("pCard1").classList.toggle("completed", s1Done);
 
-    const s2Done = Boolean(b.SOM_Received || b.Receipt_Received || b.Counter_Number);
+    const pt = this.getProofTracking(b);
+    const s2Done = this.isSentBatch(b);
     document.getElementById("pSummary2").textContent = s2Done
-      ? `Counter ${b.Counter_Number || "-"} • SOM: ${b.SOM_Received || "-"} | Rec: ${b.Receipt_Received || "-"}`
+      ? `Counter ${b.Counter_Number || "-"} • ${this.formatProofShortLabel(pt.som, "SOM")} | ${this.formatProofShortLabel(pt.rec, "Rec")}`
       : "Pending";
-    document.getElementById("pCard2").classList.toggle("completed", s2Done);
+    document.getElementById("pCard2").classList.toggle("completed", s2Done && this.isBatchReadyForFullReport(b));
 
     const s3Done = b.Given_To_Tapal === "Yes";
-    document.getElementById("pSummary3").textContent = b.Given_To_Tapal
-      ? `Tapal: ${b.Given_To_Tapal}${b.Received_By_Name ? " (" + b.Received_By_Name + ")" : ""}`
-      : "Pending";
+    document.getElementById("pSummary3").textContent = b.Given_To_Tapal === "Partial"
+      ? `Partial Handover • ${this.formatProofShortLabel(pt.som, "SOM")} | ${this.formatProofShortLabel(pt.rec, "Rec")}`
+      : b.Given_To_Tapal
+        ? `Tapal: ${b.Given_To_Tapal}${b.Received_By_Name ? " (" + b.Received_By_Name + ")" : ""}`
+        : "Pending";
     document.getElementById("pCard3").classList.toggle("completed", s3Done);
 
     const badge = document.getElementById("postageStageBadge");
     if (s3Done) badge.textContent = "Reported";
+    else if (b.Given_To_Tapal === "Partial") badge.textContent = "Partial";
     else if (s2Done) badge.textContent = "Sent";
     else if (s1Done) badge.textContent = "Logged";
     else badge.textContent = "Ready";
@@ -751,11 +1101,15 @@ const PostageModule = {
   },
 
   buildBatchCardHTML(b) {
+    const pt = this.getProofTracking(b);
     const sent = this.isSentBatch(b);
+    const statusLbl = b.Given_To_Tapal === "Yes" ? "Reported" : b.Given_To_Tapal === "Partial" ? "Partial" : sent ? "Sent" : "Logged";
     const codes = [b.Speed_Barcodes, b.Registered_Barcodes].filter(Boolean).join(", ");
     const issues = [
-      b.SOM_Received === "No" ? `SOM No: ${b.SOM_No_Reason}` : "",
-      b.Receipt_Received === "No" ? `Receipt No: ${b.Receipt_No_Reason}` : "",
+      pt.som.status === "No" ? `SOM Pending: ${b.SOM_No_Reason || "Awaiting PO"}` : "",
+      pt.rec.status === "No" ? `Receipt Pending: ${b.Receipt_No_Reason || "Awaiting PO"}` : "",
+      pt.som.status === "Lost" ? `SOM Lost (${pt.som.lostBy || "—"}): ${pt.som.lostReason || ""}` : "",
+      pt.rec.status === "Lost" ? `Receipt Lost (${pt.rec.lostBy || "—"}): ${pt.rec.lostReason || ""}` : "",
       b.Given_To_Tapal === "No" ? `Tapal No: ${b.Tapal_No_Reason}` : ""
     ].filter(Boolean);
 
@@ -769,14 +1123,15 @@ const PostageModule = {
         <div class="row-between">
           <strong>SOM #${b.SOM_Number} • ${b.Total_Articles || 0} Postage</strong>
           <div class="row-gap">
-            <span class="badge ${sent ? "online" : "offline"}">${sent ? "Sent" : "Logged"}</span>
+            <span class="badge ${sent ? "online" : "offline"}">${statusLbl}</span>
             <button type="button" class="btn-mini accent" data-inspect-pbatch="${b.Batch_ID}">View</button>
           </div>
         </div>
         <div class="small muted mt-6">
           Speed: ${b.Speed_Posts || 0} | R Parcel: ${b.Registered_Parcels || 0} | Ordinary: ${b.Ordinary_Posts || 0} • ${displayDT}
         </div>
-        ${codes ? `<div class="small mt-6" style="word-break:break-all;">Barcodes: <strong>${codes}</strong></div>` : ""}
+        ${sent ? `<div class="small muted mt-6">${this.formatProofShortLabel(pt.som, "SOM")} • ${this.formatProofShortLabel(pt.rec, "Receipt")}</div>` : ""}
+        ${codes ? `<div class="small mt-6">${this.renderTrackableBarcodesHTML(codes)}</div>` : ""}
         ${b.Received_By_Name ? `<div class="small muted mt-6">Tapal Receiver: <strong>${b.Received_By_Name}</strong></div>` : ""}
         ${issues.map(i => `<span class="exception-pill">${i}</span>`).join(" ")}
       </div>`;
@@ -831,8 +1186,9 @@ const PostageModule = {
       document.getElementById("postageBannerTitle").textContent = `SOM #${e.target.value || "—"}`;
       this.updateAutoLabels();
     });
-    ["pReceivedDT", "pDeliveredDT", "pGivenDT"].forEach(id => {
-      document.getElementById(id).addEventListener("change", () => this.updateAutoLabels());
+    ["pReceivedDT", "pDeliveredDT", "pSomRecDT", "pRecRecDT", "pGivenDT"].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener("change", () => this.updateAutoLabels());
     });
 
     document.querySelectorAll("[data-count-target]").forEach(btn => {
@@ -893,17 +1249,37 @@ const PostageModule = {
       }
     });
 
+    document.getElementById("btnBothProofRecNow")?.addEventListener("click", () => {
+      const postDT = document.getElementById("pDeliveredDT").value || DateTimeHelper.nowLocalISO();
+      this.setToggle("pSomRecGroup", "Yes");
+      this.setToggle("pRecRecGroup", "Yes");
+      document.getElementById("pSomRecDT").value = postDT;
+      document.getElementById("pRecRecDT").value = postDT;
+      this.applyProofStatusUI("som", "Yes", false);
+      this.applyProofStatusUI("rec", "Yes", false);
+      showToast("Both SOM & Receipt marked Received ✓");
+    });
+
     document.querySelectorAll("#pSomRecGroup button").forEach(btn => {
       btn.addEventListener("click", () => {
         this.setToggle("pSomRecGroup", btn.dataset.val);
-        document.getElementById("pSomNoBox").classList.toggle("hidden", btn.dataset.val !== "No");
+        this.applyProofStatusUI("som", btn.dataset.val, true);
       });
     });
     document.querySelectorAll("#pRecRecGroup button").forEach(btn => {
       btn.addEventListener("click", () => {
         this.setToggle("pRecRecGroup", btn.dataset.val);
-        document.getElementById("pRecNoBox").classList.toggle("hidden", btn.dataset.val !== "No");
+        this.applyProofStatusUI("rec", btn.dataset.val, true);
       });
+    });
+    document.querySelectorAll("#pSomLostByGroup button").forEach(btn => {
+      btn.addEventListener("click", () => this.setToggle("pSomLostByGroup", btn.dataset.val));
+    });
+    document.querySelectorAll("#pRecLostByGroup button").forEach(btn => {
+      btn.addEventListener("click", () => this.setToggle("pRecLostByGroup", btn.dataset.val));
+    });
+    document.getElementById("chkPartialHandover")?.addEventListener("change", () => {
+      this.refreshStage3ProofUI();
     });
     document.querySelectorAll("#pTapalGroup button").forEach(btn => {
       btn.addEventListener("click", () => {
@@ -933,6 +1309,13 @@ const PostageModule = {
       if (e.target.dataset.editBtype) {
         this.openBarcodeEditModal(e.target.dataset.editBtype, parseInt(e.target.dataset.editBidx, 10));
       }
+      if (e.target.dataset.trackBarcode) {
+        this.trackIndiaPostBarcode(e.target.dataset.trackBarcode);
+        return;
+      }
+      if (e.target.dataset.stepDt || e.target.dataset.nowDt) {
+        setTimeout(() => this.updateAutoLabels(), 0);
+      }
       if (e.target.dataset.inspectPbatch) {
         this.openReportModal(e.target.dataset.inspectPbatch);
       }
@@ -950,6 +1333,11 @@ const PostageModule = {
       }
     });
 
+    document.getElementById("postageReportBody").addEventListener("click", (e) => {
+      if (e.target.dataset.trackBarcode) {
+        this.trackIndiaPostBarcode(e.target.dataset.trackBarcode);
+      }
+    });
     document.getElementById("btnClosePostageReport").addEventListener("click", () => document.getElementById("postageReportModal").classList.add("hidden"));
     document.getElementById("btnClosePostageReport2").addEventListener("click", () => document.getElementById("postageReportModal").classList.add("hidden"));
     document.getElementById("btnRequestEditPostage").addEventListener("click", () => {
