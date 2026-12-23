@@ -101,7 +101,7 @@ const PostageModule = {
     }
     showToast(`Copied ${code} — paste on India Post`);
     window.open(
-      "https://www.indiapost.gov.in/_layouts/15/dop.portal.tracking/trackconsignment.aspx",
+      "https://www.indiapost.gov.in/",
       "_blank",
       "noopener"
     );
