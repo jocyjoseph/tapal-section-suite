@@ -15,6 +15,7 @@ let activeFileIdx = 0;
 let activePageIdx = 0;
 let replaceTarget = null; // { fileIdx, pageIdx } | null
 let addPageTargetIdx = null; // number | null
+let isCapturing = false;
 let sessionUndoStack = []; // [{ docFileId, scanId, createdRow }]
 let captureColorMode = 'color';
 let previewBw = false;
@@ -478,10 +479,12 @@ async function addCapturedEncodedPage(encoded, opts = {}) {
 }
 
 async function handleShutter(asExtraPage = false) {
+  if (isCapturing) return;
   if (!stream || !el.dcVideo.videoWidth) {
     toast('Start camera first, or use Photo / Upload');
     return;
   }
+  isCapturing = true;
   triggerFlash();
   try {
     const encoded = await DocCaptureStore.encodeSourceToBlob(
@@ -493,6 +496,8 @@ async function handleShutter(asExtraPage = false) {
     await addCapturedEncodedPage(encoded, { asExtraPage });
   } catch (_) {
     toast('Could not capture frame');
+  } finally {
+    isCapturing = false;
   }
 }
 
