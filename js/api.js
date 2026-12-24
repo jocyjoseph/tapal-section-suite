@@ -434,6 +434,268 @@ function showToast(msg) {
   el._t = setTimeout(() => el.classList.add("hidden"), 2800);
 }
 
+const HybridDropdown = {
+  selects: new Map(),
+  combos: new Map(),
+  activeComboId: null,
+  floatEl: null,
+  _boundGlobal: false,
+
+  ensureGlobal() {
+    if (this._boundGlobal) return;
+    this._boundGlobal = true;
+    document.addEventListener("pointerdown", (e) => {
+      if (!this.floatEl || this.floatEl.classList.contains("hidden")) return;
+      if (this.floatEl.contains(e.target)) return;
+      const cfg = this.activeComboId ? this.combos.get(this.activeComboId) : null;
+      if (cfg && cfg.wrap && cfg.wrap.contains(e.target)) return;
+      this.closeFloat();
+    });
+    window.addEventListener("resize", () => this.closeFloat());
+    document.addEventListener("scroll", (e) => {
+      if (this.floatEl && !this.floatEl.classList.contains("hidden") && !this.floatEl.contains(e.target)) {
+        this.closeFloat();
+      }
+    }, true);
+  },
+
+  cleanOptions(rawList) {
+    const out = [];
+    const seen = new Set();
+    (rawList || []).forEach(v => {
+      const s = String(v || "").trim();
+      const k = s.toLowerCase();
+      if (s && !seen.has(k)) {
+        seen.add(k);
+        out.push(s);
+      }
+    });
+    return out;
+  },
+
+  // Group A: Native <select> + "+ Type manually..."
+  bindSelect(inputId, options, cfg = {}) {
+    const inp = document.getElementById(inputId);
+    if (!inp) return;
+    if (cfg.chipContainerId) {
+      const chips = document.getElementById(cfg.chipContainerId);
+      if (chips) {
+        chips.innerHTML = "";
+        chips.classList.add("hidden");
+      }
+    }
+    inp.removeAttribute("list");
+
+    let entry = this.selects.get(inputId);
+    if (!entry) {
+      const sel = document.createElement("select");
+      sel.className = "hd-select";
+      sel.dataset.hdFor = inputId;
+      inp.parentNode.insertBefore(sel, inp);
+      inp.classList.add("hd-manual-input");
+
+      sel.addEventListener("change", () => {
+        const cur = this.selects.get(inputId);
+        if (!cur) return;
+        if (sel.value === "__MANUAL__") {
+          inp.dataset.hdManual = "1";
+          inp.classList.remove("hidden");
+          inp.focus();
+          return;
+        }
+        delete inp.dataset.hdManual;
+        inp.classList.add("hidden");
+        inp.value = sel.value;
+        inp.dispatchEvent(new Event("input", { bubbles: true }));
+        if (typeof cur.onChange === "function") cur.onChange(sel.value);
+      });
+
+      entry = { inp, sel, options: [], placeholder: cfg.placeholder || "-- Select --", onChange: cfg.onChange || null };
+      this.selects.set(inputId, entry);
+    }
+
+    entry.options = this.cleanOptions(options);
+    if (cfg.placeholder) entry.placeholder = cfg.placeholder;
+    if (cfg.onChange) entry.onChange = cfg.onChange;
+    this.syncSelect(inputId);
+  },
+
+  syncSelect(inputId) {
+    const entry = this.selects.get(inputId);
+    if (!entry) return;
+    const { inp, sel, options, placeholder } = entry;
+    const curVal = String(inp.value || "").trim();
+    const list = [...options];
+    if (curVal && !list.some(o => o.toLowerCase() === curVal.toLowerCase())) {
+      list.unshift(curVal);
+    }
+    const matchedVal = curVal ? (list.find(o => o.toLowerCase() === curVal.toLowerCase()) || curVal) : "";
+
+    sel.innerHTML = "";
+    const blankOpt = document.createElement("option");
+    blankOpt.value = "";
+    blankOpt.textContent = placeholder;
+    sel.appendChild(blankOpt);
+
+    list.forEach(val => {
+      const opt = document.createElement("option");
+      opt.value = val;
+      opt.textContent = val;
+      sel.appendChild(opt);
+    });
+
+    const manualOpt = document.createElement("option");
+    manualOpt.value = "__MANUAL__";
+    manualOpt.textContent = "+ Type manually...";
+    sel.appendChild(manualOpt);
+
+    if (inp.dataset.hdManual === "1" && !matchedVal) {
+      sel.value = "__MANUAL__";
+      inp.classList.remove("hidden");
+    } else {
+      sel.value = matchedVal;
+      if (inp.dataset.hdManual !== "1") {
+        inp.classList.add("hidden");
+      }
+    }
+  },
+
+  // Group B: Text Box + Floating Dropdown List (live filter, zero layout shift)
+  bindCombo(inputId, options, cfg = {}) {
+    this.ensureGlobal();
+    const inp = document.getElementById(inputId);
+    if (!inp) return;
+    if (cfg.chipContainerId) {
+      const chips = document.getElementById(cfg.chipContainerId);
+      if (chips) {
+        chips.innerHTML = "";
+        chips.classList.add("hidden");
+      }
+    }
+    inp.removeAttribute("list");
+
+    let entry = this.combos.get(inputId);
+    if (!entry) {
+      const wrap = document.createElement("div");
+      wrap.className = "hd-combo-wrap";
+      inp.parentNode.insertBefore(wrap, inp);
+      wrap.appendChild(inp);
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "hd-combo-btn";
+      btn.textContent = "▾";
+      btn.setAttribute("aria-label", "Show suggestions");
+      wrap.appendChild(btn);
+
+      btn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        if (this.activeComboId === inputId && this.floatEl && !this.floatEl.classList.contains("hidden")) {
+          this.closeFloat();
+        } else {
+          this.openCombo(inputId, false);
+        }
+      });
+
+      inp.addEventListener("input", () => {
+        if (this.activeComboId === inputId && this.floatEl && !this.floatEl.classList.contains("hidden")) {
+          this.renderComboItems(inputId, true);
+        }
+      });
+
+      entry = { inp, wrap, btn, options: [], onChange: cfg.onChange || null };
+      this.combos.set(inputId, entry);
+    }
+
+    entry.options = this.cleanOptions(options);
+    if (cfg.onChange) entry.onChange = cfg.onChange;
+  },
+
+  openCombo(inputId, filterByText = false) {
+    const entry = this.combos.get(inputId);
+    if (!entry) return;
+    this.closeFloat();
+
+    if (!this.floatEl) {
+      this.floatEl = document.createElement("div");
+      this.floatEl.id = "hdFloatMenu";
+      this.floatEl.className = "hd-float-menu hidden";
+      document.body.appendChild(this.floatEl);
+    }
+
+    this.activeComboId = inputId;
+    entry.btn.classList.add("is-open");
+    this.renderComboItems(inputId, filterByText);
+    this.positionFloat(entry.wrap);
+  },
+
+  renderComboItems(inputId, filterByText) {
+    const entry = this.combos.get(inputId);
+    if (!entry || !this.floatEl) return;
+    const q = filterByText ? String(entry.inp.value || "").trim().toLowerCase() : "";
+    const curVal = String(entry.inp.value || "").trim().toLowerCase();
+    const list = q ? entry.options.filter(o => o.toLowerCase().includes(q)) : entry.options;
+
+    this.floatEl.innerHTML = "";
+    if (!list.length) {
+      const empty = document.createElement("div");
+      empty.className = "hd-float-empty";
+      empty.textContent = q ? "No matching options — keep typing" : "No saved suggestions yet";
+      this.floatEl.appendChild(empty);
+    } else {
+      list.forEach(val => {
+        const item = document.createElement("button");
+        item.type = "button";
+        item.className = "hd-float-item" + (val.toLowerCase() === curVal ? " is-selected" : "");
+        item.textContent = val;
+        item.addEventListener("pointerdown", (e) => {
+          e.preventDefault();
+          entry.inp.value = val;
+          entry.inp.dispatchEvent(new Event("input", { bubbles: true }));
+          if (typeof entry.onChange === "function") entry.onChange(val);
+          this.closeFloat();
+        });
+        this.floatEl.appendChild(item);
+      });
+    }
+    this.floatEl.classList.remove("hidden");
+    this.positionFloat(entry.wrap);
+  },
+
+  positionFloat(anchorEl) {
+    if (!this.floatEl || !anchorEl) return;
+    const rect = anchorEl.getBoundingClientRect();
+    const width = Math.max(180, rect.width);
+    this.floatEl.style.width = `${width}px`;
+    this.floatEl.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))}px`;
+
+    const menuH = Math.min(230, this.floatEl.scrollHeight || 180);
+    const spaceBelow = window.innerHeight - rect.bottom;
+    if (spaceBelow < menuH + 10 && rect.top > menuH + 10) {
+      this.floatEl.style.top = `${Math.max(8, rect.top - menuH - 4)}px`;
+    } else {
+      this.floatEl.style.top = `${rect.bottom + 4}px`;
+    }
+  },
+
+  closeFloat() {
+    if (this.activeComboId) {
+      const prev = this.combos.get(this.activeComboId);
+      if (prev && prev.btn) prev.btn.classList.remove("is-open");
+    }
+    this.activeComboId = null;
+    if (this.floatEl) this.floatEl.classList.add("hidden");
+  },
+
+  syncAll() {
+    this.selects.forEach((_, id) => {
+      const entry = this.selects.get(id);
+      if (entry) delete entry.inp.dataset.hdManual;
+      this.syncSelect(id);
+    });
+  }
+};
+
 document.addEventListener("DOMContentLoaded", () => {
   const settingsModal = document.getElementById("settingsModal");
   if (settingsModal) settingsModal.classList.add("hidden");

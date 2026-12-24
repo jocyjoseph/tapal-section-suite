@@ -1112,18 +1112,522 @@ const DeliveryModule = {
   },
 
   // =========================================================
-  // DYNAMIC ITEMS, QUICK FILL & INLINE ROW DELETE WARNING
+  // DYNAMIC ITEMS, ROW FILL MENU (OPTION B) & DELETE WARNING
   // =========================================================
+  closeRowFillMenu() {
+    const menu = document.getElementById("dRowFillMenu");
+    if (menu) menu.classList.add("hidden");
+    this.openFillRowIdx = null;
+  },
+
   clearQuickFillHelpers() {
+    this.closeRowFillMenu();
     this.serialFillState = null;
     this.lastFillContext = null;
-    const ovBtn = document.getElementById("btnOverwriteBelow");
-    if (ovBtn) ovBtn.classList.add("hidden");
-    const segBar = document.getElementById("dSerialSegmentBar");
-    if (segBar) {
-      segBar.classList.add("hidden");
-      segBar.innerHTML = "";
+    document.querySelectorAll("#dDynamicItemsWrap .d-row-seg-bar").forEach(bar => {
+      bar.classList.add("hidden");
+      bar.innerHTML = "";
+    });
+  },
+
+  findFieldSource(inputs, rowIdx, getVal) {
+    if (getVal(inputs[rowIdx])) {
+      return { srcIdx: rowIdx, startFillIdx: rowIdx + 1, fromAbove: false };
     }
+    for (let j = rowIdx - 1; j >= 0; j--) {
+      if (getVal(inputs[j])) {
+        return { srcIdx: j, startFillIdx: rowIdx, fromAbove: true };
+      }
+    }
+    return null;
+  },
+
+  parseSerialSegments(str) {
+    const raw = String(str || "").trim();
+    if (!raw) return null;
+    const segments = [];
+    const rx = /\d+/g;
+    let m;
+    while ((m = rx.exec(raw)) !== null) {
+      segments.push({
+        text: m[0],
+        start: m.index,
+        end: m.index + m[0].length,
+        num: parseInt(m[0], 10)
+      });
+    }
+    if (!segments.length) return null;
+
+    let bestIdx = segments.length - 1;
+    if (segments.length > 1) {
+      const fyMatch = raw.match(/^(.*?)(\d+)(\/(?:20\d{2}|\d{2}-\d{2})[^\d]*)$/);
+      if (fyMatch) {
+        const targetStart = fyMatch[1].length;
+        const found = segments.findIndex(s => s.start === targetStart && s.text === fyMatch[2]);
+        if (found !== -1) bestIdx = found;
+      } else {
+        const last = segments[segments.length - 1];
+        const prevChar = last.start > 0 ? raw[last.start - 1] : "";
+        if (/^20\d{2}$/.test(last.text) && (prevChar === "/" || prevChar === "-")) {
+          bestIdx = segments.length - 2;
+        }
+      }
+    }
+    return { raw, segments, bestIdx };
+  },
+
+  buildIncrementedString(raw, segments, activeSegIdxs, stepOffset) {
+    if (!activeSegIdxs || !activeSegIdxs.size) return raw;
+    let out = raw;
+    for (let k = segments.length - 1; k >= 0; k--) {
+      if (!activeSegIdxs.has(k)) continue;
+      const seg = segments[k];
+      const nextNum = String(seg.num + stepOffset).padStart(seg.text.length, "0");
+      out = out.slice(0, seg.start) + nextNum + out.slice(seg.end);
+    }
+    return out;
+  },
+
+  matchesSerialPrefix(val, prefix) {
+    const cleanVal = String(val || "").trim();
+    if (!cleanVal) return true;
+    const normPref = String(prefix || "").toLowerCase();
+    if (!normPref.trim()) return /^\d/.test(cleanVal);
+    return cleanVal.toLowerCase().startsWith(normPref.trimStart());
+  },
+
+  renderRowHelperBar(displayRowIdx, showOverwrite = false) {
+    document.querySelectorAll("#dDynamicItemsWrap .d-row-seg-bar").forEach(b => {
+      b.classList.add("hidden");
+      b.innerHTML = "";
+    });
+    const card = document.querySelector(`#dDynamicItemsWrap .file-item-card[data-item-idx="${displayRowIdx}"]`);
+    const bar = card ? card.querySelector(".d-row-seg-bar") : null;
+    if (!bar) return;
+
+    const st = this.serialFillState;
+    const parts = [];
+    if (st && st.segments && st.segments.length) {
+      const noneActive = st.activeSegIdxs.size === 0;
+      parts.push(`<span class="small muted" style="font-weight:700;">Increment:</span>`);
+      parts.push(`<button type="button" class="btn-mini ${noneActive ? "active-filter" : ""}" data-serial-seg="NONE" style="padding:2px 8px;">None</button>`);
+      st.segments.forEach((seg, i) => {
+        const isOn = st.activeSegIdxs.has(i);
+        parts.push(`<button type="button" class="btn-mini ${isOn ? "active-filter" : ""}" data-serial-seg="${i}" style="padding:2px 8px;">${seg.text}${isOn ? " ✓" : ""}</button>`);
+      });
+    }
+    if (showOverwrite) {
+      parts.push(`<button type="button" class="btn-mini" style="color:#b45309; border-color:#f59e0b; background:#fffbeb; padding:2px 8px;" data-item-action="OVERWRITE_BELOW">↻ Overwrite Below</button>`);
+    }
+    if (parts.length) {
+      bar.innerHTML = parts.join("");
+      bar.classList.remove("hidden");
+    }
+  },
+
+  openRowFillMenu(rowIdx, anchorBtn) {
+    if (this.openFillRowIdx === rowIdx) {
+      this.closeRowFillMenu();
+      return;
+    }
+    let menu = document.getElementById("dRowFillMenu");
+    if (!menu) {
+      menu = document.createElement("div");
+      menu.id = "dRowFillMenu";
+      menu.className = "row-fill-menu hidden";
+      menu.innerHTML = `
+        <button type="button" class="row-fill-item" data-row-fill="FILL_ALL_SERIAL">
+          <span>⚡ Fill All (Serial)</span>
+          <span class="row-fill-sub">Increment File No. + Date + Desc</span>
+        </button>
+        <button type="button" class="row-fill-item" data-row-fill="FILL_ALL_SAME">
+          <span>⚡ Fill All (Same No.)</span>
+          <span class="row-fill-sub">Exact File No. + Date + Desc</span>
+        </button>
+        <div class="row-fill-divider"></div>
+        <button type="button" class="row-fill-item" data-row-fill="FILL_SERIALS"><span>🔢 Fill Serials (No. only)</span></button>
+        <button type="button" class="row-fill-item" data-row-fill="COPY_NUM"><span>📄 Copy File No.</span></button>
+        <button type="button" class="row-fill-item" data-row-fill="COPY_DATE"><span>📅 Copy Date</span></button>
+        <button type="button" class="row-fill-item" data-row-fill="COPY_DESC"><span>📝 Copy Description</span></button>
+      `;
+      document.body.appendChild(menu);
+    }
+
+    this.openFillRowIdx = rowIdx;
+    menu.classList.remove("hidden");
+
+    const rect = anchorBtn.getBoundingClientRect();
+    const menuW = menu.offsetWidth || 245;
+    const menuH = menu.offsetHeight || 240;
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - menuW - 8));
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const top = (spaceBelow < menuH + 10 && rect.top > menuH + 10)
+      ? Math.max(8, rect.top - menuH - 4)
+      : rect.bottom + 4;
+
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
+  },
+
+  runRowFillAction(action, rowIdx, overwrite = false, forcedSegIdxs = null) {
+    this.closeRowFillMenu();
+    if (action === "FILL_ALL_SERIAL") this.fillAllFromRow(rowIdx, true, overwrite, forcedSegIdxs);
+    else if (action === "FILL_ALL_SAME") this.fillAllFromRow(rowIdx, false, overwrite, null);
+    else if (action === "FILL_SERIALS") this.fillSerialNumbersFromRow(rowIdx, overwrite, forcedSegIdxs);
+    else if (action === "COPY_NUM") this.copyFieldFromRow("NUM", rowIdx, overwrite);
+    else if (action === "COPY_DATE") this.copyFieldFromRow("DATE", rowIdx, overwrite);
+    else if (action === "COPY_DESC") this.copyFieldFromRow("DESC", rowIdx, overwrite);
+  },
+
+  fillAllFromRow(rowIdx, incrementSerial = true, overwrite = false, forcedSegIdxs = null) {
+    const numInputs = [...document.querySelectorAll("#dDynamicItemsWrap .d-item-number")];
+    const dateInputs = [...document.querySelectorAll("#dDynamicItemsWrap .d-item-date")];
+    const descInputs = [...document.querySelectorAll("#dDynamicItemsWrap .d-item-desc")];
+    if (numInputs.length < 2) return;
+
+    const numSrc = this.findFieldSource(numInputs, rowIdx, el => el.value.trim());
+    const dateSrc = this.findFieldSource(dateInputs, rowIdx, el => el.value);
+    const descSrc = this.findFieldSource(descInputs, rowIdx, el => el.value.trim());
+
+    if (!numSrc && !dateSrc && !descSrc) {
+      showToast("Enter File No., Date, or Description in this row or a row above first.");
+      return;
+    }
+
+    let filledCount = 0;
+    let stoppedAtNonEmpty = false;
+    this.serialFillState = null;
+
+    // 1. File Number (Serial or Exact; falls back to exact if no digits)
+    if (numSrc && numSrc.startFillIdx < numInputs.length) {
+      const baseNum = numInputs[numSrc.srcIdx].value.trim();
+      const parsed = incrementSerial ? this.parseSerialSegments(baseNum) : null;
+      const activeSegIdxs = parsed
+        ? ((forcedSegIdxs instanceof Set) ? new Set([...forcedSegIdxs].filter(i => parsed.segments[i])) : new Set([parsed.bestIdx]))
+        : null;
+      const firstActive = parsed && activeSegIdxs.size ? Math.min(...activeSegIdxs) : (parsed ? parsed.bestIdx : 0);
+      const prefix = parsed ? parsed.raw.slice(0, parsed.segments[firstActive].start) : null;
+      let endIdx = numSrc.startFillIdx - 1;
+
+      for (let i = numSrc.startFillIdx; i < numInputs.length; i++) {
+        const existing = numInputs[i].value.trim();
+        if (!overwrite) {
+          if (existing) { stoppedAtNonEmpty = true; break; }
+        } else if (prefix !== null && existing && !this.matchesSerialPrefix(existing, prefix)) {
+          break;
+        }
+        numInputs[i].value = parsed
+          ? this.buildIncrementedString(parsed.raw, parsed.segments, activeSegIdxs, i - numSrc.srcIdx)
+          : baseNum;
+        filledCount++;
+        endIdx = i;
+      }
+
+      if (parsed && endIdx >= numSrc.startFillIdx) {
+        this.serialFillState = {
+          srcIdx: numSrc.srcIdx,
+          startFillIdx: numSrc.startFillIdx,
+          endIdx,
+          displayRowIdx: rowIdx,
+          raw: parsed.raw,
+          segments: parsed.segments,
+          activeSegIdxs
+        };
+      }
+    }
+
+    // 2. Date (stops if a subsequent row already has a date or a different batch boundary)
+    if (dateSrc && dateSrc.startFillIdx < dateInputs.length) {
+      const baseDate = dateInputs[dateSrc.srcIdx].value;
+      for (let i = dateSrc.startFillIdx; i < dateInputs.length; i++) {
+        if (!overwrite && dateInputs[i].value) { stoppedAtNonEmpty = true; break; }
+        if (!overwrite && i > rowIdx && numSrc && !numSrc.fromAbove && numInputs[i].value.trim() && !dateInputs[i].value && this.serialFillState && i > this.serialFillState.endIdx) {
+          break;
+        }
+        dateInputs[i].value = baseDate;
+        filledCount++;
+      }
+    }
+
+    // 3. Description
+    if (descSrc && descSrc.startFillIdx < descInputs.length) {
+      const baseDesc = descInputs[descSrc.srcIdx].value.trim();
+      for (let i = descSrc.startFillIdx; i < descInputs.length; i++) {
+        if (!overwrite && descInputs[i].value.trim()) { stoppedAtNonEmpty = true; break; }
+        if (!overwrite && i > rowIdx && numSrc && !numSrc.fromAbove && numInputs[i].value.trim() && !descInputs[i].value.trim() && this.serialFillState && i > this.serialFillState.endIdx) {
+          break;
+        }
+        descInputs[i].value = baseDesc;
+        filledCount++;
+      }
+    }
+
+    this.lastFillContext = { action: incrementSerial ? "FILL_ALL_SERIAL" : "FILL_ALL_SAME", rowIdx };
+    this.renderRowHelperBar(rowIdx, stoppedAtNonEmpty);
+
+    if (filledCount > 0) {
+      showToast(incrementSerial ? "Filled All (Serial + Date + Desc) ✓" : "Filled All (Same No. + Date + Desc) ✓");
+    } else if (stoppedAtNonEmpty) {
+      showToast('Rows below already have data — tap "↻ Overwrite Below" to replace.');
+    } else {
+      showToast("Nothing blank left to fill.");
+    }
+  },
+
+  fillSerialNumbersFromRow(rowIdx, overwrite = false, forcedSegIdxs = null) {
+    const numInputs = [...document.querySelectorAll("#dDynamicItemsWrap .d-item-number")];
+    if (numInputs.length < 2) return;
+
+    const src = this.findFieldSource(numInputs, rowIdx, el => el.value.trim());
+    if (!src) {
+      showToast(`Enter a number in Row #${rowIdx + 1} or a row above first (e.g. CB 57/26-27).`);
+      numInputs[rowIdx]?.focus();
+      return;
+    }
+    if (src.startFillIdx >= numInputs.length) {
+      showToast("Already on the last row — nothing below to fill.");
+      return;
+    }
+
+    const parsed = this.parseSerialSegments(numInputs[src.srcIdx].value.trim());
+    if (!parsed) {
+      showToast(`No number found in Row #${src.srcIdx + 1} (e.g. CB 57/26-27).`);
+      numInputs[src.srcIdx].focus();
+      return;
+    }
+
+    const activeSegIdxs = (forcedSegIdxs instanceof Set)
+      ? new Set([...forcedSegIdxs].filter(i => parsed.segments[i]))
+      : new Set([parsed.bestIdx]);
+
+    const firstActiveIdx = activeSegIdxs.size ? Math.min(...activeSegIdxs) : parsed.bestIdx;
+    const prefix = parsed.raw.slice(0, parsed.segments[firstActiveIdx].start);
+
+    let filled = 0;
+    let stoppedAtNonEmpty = false;
+    let endIdx = src.startFillIdx - 1;
+
+    for (let i = src.startFillIdx; i < numInputs.length; i++) {
+      const existing = numInputs[i].value.trim();
+      if (!overwrite) {
+        if (existing) { stoppedAtNonEmpty = true; break; }
+      } else if (existing && !this.matchesSerialPrefix(existing, prefix)) {
+        break;
+      }
+      numInputs[i].value = this.buildIncrementedString(parsed.raw, parsed.segments, activeSegIdxs, i - src.srcIdx);
+      filled++;
+      endIdx = i;
+    }
+
+    this.serialFillState = {
+      srcIdx: src.srcIdx,
+      startFillIdx: src.startFillIdx,
+      endIdx,
+      displayRowIdx: rowIdx,
+      raw: parsed.raw,
+      segments: parsed.segments,
+      activeSegIdxs
+    };
+    this.lastFillContext = { action: "FILL_SERIALS", rowIdx };
+    this.renderRowHelperBar(rowIdx, stoppedAtNonEmpty);
+
+    if (filled > 0) {
+      showToast(`Filled ${filled} row(s) from #${src.srcIdx + 1}${stoppedAtNonEmpty ? " (stopped at next entry)" : ""} ✓`);
+    } else if (stoppedAtNonEmpty) {
+      showToast('Stopped at existing entry — tap "↻ Overwrite Below" to re-sequence.');
+    } else {
+      showToast("No matching rows below to update.");
+    }
+  },
+
+  toggleSerialSegment(segKey) {
+    const st = this.serialFillState;
+    if (!st) return;
+
+    if (segKey === "NONE") {
+      st.activeSegIdxs.clear();
+    } else {
+      const idx = parseInt(segKey, 10);
+      if (isNaN(idx) || !st.segments[idx]) return;
+      if (st.activeSegIdxs.has(idx)) st.activeSegIdxs.delete(idx);
+      else st.activeSegIdxs.add(idx);
+    }
+
+    const numInputs = [...document.querySelectorAll("#dDynamicItemsWrap .d-item-number")];
+    for (let i = st.startFillIdx; i <= st.endIdx && i < numInputs.length; i++) {
+      numInputs[i].value = this.buildIncrementedString(st.raw, st.segments, st.activeSegIdxs, i - st.srcIdx);
+    }
+    this.renderRowHelperBar(st.displayRowIdx, false);
+
+    if (st.endIdx >= st.startFillIdx) {
+      if (!st.activeSegIdxs.size) showToast("Copied exact text without serializing ✓");
+      else {
+        const labels = [...st.activeSegIdxs].sort((a, b) => a - b).map(i => st.segments[i].text).join(" + ");
+        showToast(`Incrementing [${labels}] ✓`);
+      }
+    }
+  },
+
+  copyFieldFromRow(kind, rowIdx, overwrite = false) {
+    const selectorMap = { NUM: ".d-item-number", DATE: ".d-item-date", DESC: ".d-item-desc" };
+    const labelMap = { NUM: "file number", DATE: "date", DESC: "description" };
+    const actionMap = { NUM: "COPY_NUM", DATE: "COPY_DATE", DESC: "COPY_DESC" };
+
+    const inputs = [...document.querySelectorAll(`#dDynamicItemsWrap ${selectorMap[kind]}`)];
+    const numInputs = [...document.querySelectorAll("#dDynamicItemsWrap .d-item-number")];
+    if (inputs.length < 2) return;
+
+    const getVal = kind === "DATE" ? (el => el.value) : (el => el.value.trim());
+    const src = this.findFieldSource(inputs, rowIdx, getVal);
+    if (!src) {
+      showToast(`Enter a ${labelMap[kind]} in Row #${rowIdx + 1} or a row above first.`);
+      inputs[rowIdx]?.focus();
+      return;
+    }
+    if (src.startFillIdx >= inputs.length) {
+      showToast("Already on the last row — nothing below to copy.");
+      return;
+    }
+
+    const baseVal = getVal(inputs[src.srcIdx]);
+    const parsedNum = this.parseSerialSegments(numInputs[src.srcIdx]?.value || "");
+    const basePrefix = parsedNum ? parsedNum.raw.slice(0, parsedNum.segments[parsedNum.bestIdx].start) : null;
+
+    let filled = 0;
+    let stoppedAtNonEmpty = false;
+
+    for (let i = src.startFillIdx; i < inputs.length; i++) {
+      if (!overwrite) {
+        if (getVal(inputs[i])) { stoppedAtNonEmpty = true; break; }
+      } else if (basePrefix !== null && numInputs[i]?.value.trim() && !this.matchesSerialPrefix(numInputs[i].value, basePrefix)) {
+        break;
+      }
+      inputs[i].value = baseVal;
+      filled++;
+    }
+
+    this.serialFillState = null;
+    this.lastFillContext = { action: actionMap[kind], rowIdx };
+    this.renderRowHelperBar(rowIdx, stoppedAtNonEmpty);
+
+    if (filled > 0) {
+      showToast(`Copied ${labelMap[kind]} to ${filled} row(s)${stoppedAtNonEmpty ? " (stopped at next entry)" : ""} ✓`);
+    } else if (stoppedAtNonEmpty) {
+      showToast(`Row below already has a ${labelMap[kind]} — tap "↻ Overwrite Below" to replace.`);
+    }
+  },
+
+  runOverwriteBelow() {
+    if (!this.lastFillContext) return;
+    const segSet = this.serialFillState ? this.serialFillState.activeSegIdxs : null;
+    this.runRowFillAction(this.lastFillContext.action, this.lastFillContext.rowIdx, true, segSet);
+  },
+
+  insertDynamicItemAt(insertIdx) {
+    const items = this.collectDynamicItems();
+    if (items.length >= 30) {
+      showToast("Maximum 30 items reached.");
+      return;
+    }
+    const idx = Math.max(0, Math.min(items.length, insertIdx));
+    items.splice(idx, 0, { nature: "", number: "", date: "", description: "" });
+    document.getElementById("dItemCount").value = items.length;
+    this.activeItemIdx = idx;
+    this.renderDynamicItems(items);
+    const newInp = document.querySelector(`#dDynamicItemsWrap .file-item-card[data-item-idx="${idx}"] .d-item-number`);
+    if (newInp) newInp.focus();
+    showToast(`Inserted blank row at #${idx + 1}`);
+  },
+
+  removeDynamicItemAt(idx) {
+    const items = this.collectDynamicItems();
+    if (items.length <= 1) return;
+    items.splice(idx, 1);
+    document.getElementById("dItemCount").value = items.length;
+    this.activeItemIdx = Math.max(0, Math.min(idx, items.length - 1));
+    this.renderDynamicItems(items);
+    showToast(`Removed Item #${idx + 1}`);
+  },
+
+  renderDynamicItems(existingItems = []) {
+    this.clearQuickFillHelpers();
+    const nature = document.getElementById("dNature").value.trim() || "File";
+    const count = Math.max(1, Math.min(30, parseInt(document.getElementById("dItemCount").value || "1", 10)));
+    const isEnq = (this.currentTask && this.currentTask.Direction === "Enquiry");
+    const isSched = (this.currentTask && this.currentTask.Direction === "Inward" && this.getToggle("dCollectionResultToggle") === "Schedule");
+
+    if (isEnq) {
+      document.getElementById("lblDItemCount").innerHTML = `Count <span class="req-star">*</span>`;
+      document.getElementById("lblDItemNumbers").innerHTML = `${count > 1 ? `Reference ${nature}s` : `Reference ${nature}`} <span class="req-star">*</span>`;
+    } else {
+      document.getElementById("lblDItemCount").innerHTML = `Count <span class="req-star">*</span>`;
+      document.getElementById("lblDItemNumbers").innerHTML = isSched
+        ? `Expected ${nature}s (Optional before pickup)`
+        : `${nature} Details <span class="req-star">*</span>`;
+    }
+
+    document.getElementById("dSameVariousWrap").classList.toggle("hidden", count <= 1);
+    document.getElementById("btnDModeSame").classList.toggle("selected", this.natureMode === "Same");
+    document.getElementById("btnDModeVarious").classList.toggle("selected", this.natureMode === "Various");
+
+    const topBtn = document.getElementById("btnInsertTopRow");
+    if (topBtn) topBtn.classList.toggle("hidden", count <= 1);
+
+    const isVarious = count > 1 && this.natureMode === "Various";
+    const rows = [];
+    for (let i = 0; i < count; i++) {
+      const prev = existingItems[i] || {};
+      const numVal = prev.number || "";
+      const natVal = prev.nature || "";
+      const dateVal = prev.date || "";
+      const descVal = prev.description || "";
+      const itemLabel = isVarious && natVal ? natVal : nature;
+
+      const scanCnt = this.getActiveItemScans(prev).length;
+      const scanTag = scanCnt ? `<span class="dc-mini-badge ${this.isItemScanLocked(prev) ? "is-pending" : ""}" style="margin-left:0;">Scan ${scanCnt}p</span>` : "";
+
+      rows.push(`
+        <div class="file-item-card" data-item-idx="${i}" data-doc-meta="${this.encodeDocMeta(prev)}">
+          ${count > 1 ? `
+          <div class="file-item-hdr">
+            <div class="row-gap">
+              <span class="badge primary" style="min-width:24px; text-align:center;">${i + 1}</span>
+              ${scanTag}
+              <button type="button" class="btn-mini accent row-fill-btn" data-open-row-fill="${i}">⚡ Fill ▾</button>
+            </div>
+            <div class="row-gap">
+              <button type="button" class="btn-mini" data-insert-after-idx="${i}" style="padding:2px 8px; font-size:0.72rem;">+ Below</button>
+              <button type="button" class="btn-mini" data-rm-item-idx="${i}" title="Remove Item #${i + 1}" style="padding:2px 8px; color:var(--danger);">×</button>
+            </div>
+          </div>` : ""}
+          <div class="file-item-top sched-file-row ${isVarious ? "is-various" : ""}">
+            ${count === 1 ? `<span class="badge primary" style="min-width:24px; text-align:center;">1</span>${scanTag}` : ""}
+            ${isVarious
+              ? `<input type="text" class="d-item-nature" list="dNatureList" value="${natVal}" placeholder="Type" />`
+              : ""}
+            <input type="text" class="d-item-number" value="${numVal}" placeholder="${itemLabel} No." />
+            <input type="date" class="d-item-date" value="${dateVal}" title="Document Date (Optional)" />
+            <input type="text" class="d-item-desc" value="${descVal}" placeholder="Description (Optional)" />
+          </div>
+          ${count === 1 ? `
+          <div style="display:flex; justify-content:flex-end; margin-top:5px;">
+            <button type="button" class="btn-mini" data-insert-after-idx="0" style="padding:2px 8px; font-size:0.72rem;">+ Insert Below</button>
+          </div>` : ""}
+          <div class="d-row-seg-bar hidden"></div>
+          <div class="no-reason-box hidden mt-6 d-item-del-warn" style="padding:6px 8px;">
+            <div class="row-between" style="flex-wrap:wrap; gap:6px;">
+              <span class="small" style="font-weight:700; color:var(--danger);">⚠️ Remove Item #${i + 1}${numVal ? ` (${numVal})` : ""}?</span>
+              <div class="row-gap">
+                <button type="button" class="btn btn-danger btn-sm" style="padding:3px 8px; font-size:0.74rem;" data-confirm-rm-item="${i}">Yes, Remove</button>
+                <button type="button" class="btn btn-secondary btn-sm" style="padding:3px 8px; font-size:0.74rem;" data-cancel-rm-item="${i}">Cancel</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `);
+    }
+    document.getElementById("dDynamicItemsWrap").innerHTML = rows.join("");
+    if (window.DocCapture && typeof window.DocCapture.refresh === "function") window.DocCapture.refresh();
   },
 
   getActiveRowIndex(totalRows) {
@@ -1683,7 +2187,7 @@ const DeliveryModule = {
 
   refreshLearnedOptions() {
     const dirOffices = (typeof AppStore !== "undefined" && Array.isArray(AppStore.addresses))
-      ? AppStore.addresses.filter(a => typeof AddressModule !== "undefined" && AddressModule.getCategory(a) === "Office").map(a => a.School)
+      ? AppStore.addresses.filter(a => typeof AddressModule !== "undefined" && ["Offices", "Regional Office", "Treasury", "Exam Camp"].includes(AddressModule.getCategory(a))).map(a => a.School)
       : [];
     const offices = AppStore.rankByFrequency([...AppStore.deliveries.map(t => t.Office_Name), ...dirOffices], CONFIG.DEFAULT_OFFICES);
     const desigs = AppStore.rankByFrequency(AppStore.deliveries.map(t => t.Designation), CONFIG.DEFAULT_DESIGNATIONS);
@@ -1695,54 +2199,44 @@ const DeliveryModule = {
     document.getElementById("dSectionList").innerHTML = sections.map(v => `<option value="${v}">`).join("");
     document.getElementById("dNatureList").innerHTML = natures.map(v => `<option value="${v}">`).join("");
 
-    document.getElementById("dOfficeChips").innerHTML = offices.slice(0, 5).map(v => `<button type="button" class="smart-chip" data-dfill="dOfficeName" data-dval="${v}">${v}</button>`).join("");
-    document.getElementById("dEnquiryOfficeChips").innerHTML = offices.slice(0, 5).map(v => `<button type="button" class="smart-chip" data-dfill="dEnquiryOfficeName" data-dval="${v}">${v}</button>`).join("");
-    document.getElementById("dDesigChips").innerHTML = desigs.slice(0, 5).map(v => `<button type="button" class="smart-chip" data-dfill="dDesignation" data-dval="${v}">${v}</button>`).join("");
-    document.getElementById("dSectionChips").innerHTML = sections.slice(0, 5).map(v => `<button type="button" class="smart-chip" data-dfill="dSection" data-dval="${v}">${v}</button>`).join("");
-    document.getElementById("dNatureChips").innerHTML = natures.slice(0, 6).map(v => `<button type="button" class="smart-chip" data-dfill="dNature" data-dval="${v}">${v}</button>`).join("");
-
-    const prefixes = [];
-    const pastDescs = [];
-    AppStore.deliveries.forEach(t => {
-      try {
-        JSON.parse(t.Items_JSON || "[]").forEach(it => {
-          const m = String(it.number || "").match(/^([A-Za-z0-9\-/]+\/)/);
-          if (m) prefixes.push(m[1]);
-          if (it.description && String(it.description).trim()) pastDescs.push(String(it.description).trim());
-        });
-      } catch (e) {}
-    });
-
-    const patternChips = AppStore.rankByFrequency(prefixes).slice(0, 3).map(p => `<button type="button" class="smart-chip" data-dpattern="${p}">+ ${p}...</button>`).join("");
-    const descChips = AppStore.rankByFrequency(pastDescs).slice(0, 3).map(d => `<button type="button" class="smart-chip" data-ddesc="${d.replace(/"/g, "&quot;")}">+ ${d.slice(0, 26)}${d.length > 26 ? "…" : ""}</button>`).join("");
-    document.getElementById("dPatternChips").innerHTML = patternChips + descChips;
-
-    const notDelivReasons = AppStore.rankByFrequency(AppStore.deliveries.map(t => t.Not_Delivered_Reason), [...CONFIG.DEFAULT_NOT_DELIVERED_REASONS, "Signature missing", "Wrong enclosure", "Treasury objection"]).slice(0, 6);
-    document.getElementById("dNotDelivChips").innerHTML = notDelivReasons.map(r => `<button type="button" class="smart-chip" data-dfill="dNotDelivReason" data-dval="${r}">${r}</button>`).join("");
-    document.getElementById("dPickupNotColChips").innerHTML = notDelivReasons.map(r => `<button type="button" class="smart-chip" data-dfill="dPickupNotColReason" data-dval="${r}">${r}</button>`).join("");
-
+    const notDelivReasons = AppStore.rankByFrequency(AppStore.deliveries.map(t => t.Not_Delivered_Reason), [...CONFIG.DEFAULT_NOT_DELIVERED_REASONS, "Signature missing", "Wrong enclosure", "Treasury objection"]).slice(0, 8);
     const ourStaff = AppStore.rankByFrequency([
       ...AppStore.deliveries.map(t => t.Enquirer_Name),
       ...AppStore.deliveries.map(t => t.File_Given_By),
       ...AppStore.deliveries.map(t => t.Receiver_Name),
       ...AppStore.deliveries.filter(t => (t.Direction === "Inward" && !this.isNilCollection(t)) || t.Direction === "Round-Trip").map(t => t.Stage2_Receiver_Name)
-    ]).slice(0, 6);
-
-    ["dEnquirerChips", "dFileGivenByChips", "dPickupReceiverChips", "dRtDocReceiverChips", "dRtReceiptReceiverChips"].forEach((chipId, i) => {
-      const targetIds = ["dEnquirerName", "dFileGivenBy", "dPickupReceiverName", "dRtDocReceiverName", "dRtReceiptReceiverName"];
-      document.getElementById(chipId).innerHTML = ourStaff.map(n => `<button type="button" class="smart-chip" data-dfill="${targetIds[i]}" data-dval="${n}">${n}</button>`).join("");
-    });
-    document.getElementById("dReturnSectionChips").innerHTML = [...ourStaff, ...sections.slice(0, 3)].slice(0, 6).map(n => `<button type="button" class="smart-chip" data-dfill="dReturnSectionReceiver" data-dval="${n}">${n}</button>`).join("");
-    document.getElementById("dRespondentChips").innerHTML = AppStore.rankByFrequency(AppStore.deliveries.map(t => t.Respondent_Name)).slice(0, 6).map(n => `<button type="button" class="smart-chip" data-dfill="dRespondentName" data-dval="${n}">${n}</button>`).join("");
-
+    ]).slice(0, 10);
+    const respondents = AppStore.rankByFrequency(AppStore.deliveries.map(t => t.Respondent_Name)).slice(0, 10);
     const isInward = (this.currentTask && (this.currentTask.Direction || "Outward") === "Inward");
-    const s2Pool = isInward ? ourStaff : AppStore.rankByFrequency(AppStore.deliveries.filter(t => (t.Direction || "Outward") === "Outward").map(t => t.Stage2_Receiver_Name)).slice(0, 6);
-    document.getElementById("dStage2ReceiverChips").innerHTML = s2Pool.map((n, i) => `<button type="button" class="smart-chip ${i === 0 ? "top-rank" : ""}" data-dfill="dStage2ReceiverName" data-dval="${n}">${n}</button>`).join("");
+    const s2Pool = isInward ? ourStaff : AppStore.rankByFrequency(AppStore.deliveries.filter(t => (t.Direction || "Outward") === "Outward").map(t => t.Stage2_Receiver_Name)).slice(0, 10);
+    const recNoReasons = AppStore.rankByFrequency(AppStore.deliveries.map(t => t.Receipt_No_Reason), CONFIG.DEFAULT_RECEIPT_NO_REASONS).slice(0, 8);
 
-    const recNoReasons = AppStore.rankByFrequency(AppStore.deliveries.map(t => t.Receipt_No_Reason), CONFIG.DEFAULT_RECEIPT_NO_REASONS).slice(0, 5);
-    document.getElementById("dReceiptNoChips").innerHTML = recNoReasons.map(r => `<button type="button" class="smart-chip" data-dfill="dReceiptNoReason" data-dval="${r}">${r}</button>`).join("");
-    document.getElementById("dRtReceiptNoChips").innerHTML = recNoReasons.map(r => `<button type="button" class="smart-chip" data-dfill="dRtReceiptNoReason" data-dval="${r}">${r}</button>`).join("");
-    document.getElementById("dReceiverChips").innerHTML = ourStaff.map((n, i) => `<button type="button" class="smart-chip ${i === 0 ? "top-rank" : ""}" data-dfill="dReceiverName" data-dval="${n}">${n}</button>`).join("");
+    // Group B: Text Box + Floating List (long lists)
+    HybridDropdown.bindCombo("dOfficeName", offices, { chipContainerId: "dOfficeChips" });
+    HybridDropdown.bindCombo("dEnquiryOfficeName", offices, { chipContainerId: "dEnquiryOfficeChips" });
+    HybridDropdown.bindCombo("dDesignation", desigs, { chipContainerId: "dDesigChips" });
+
+    // Group A: Native <select> + "+ Type manually..." (short repeating lists)
+    HybridDropdown.bindSelect("dNature", natures, {
+      placeholder: "Select Document Type",
+      chipContainerId: "dNatureChips",
+      onChange: () => this.renderDynamicItems(this.collectDynamicItems())
+    });
+    HybridDropdown.bindSelect("dSection", sections, { placeholder: "Select Section", chipContainerId: "dSectionChips" });
+    HybridDropdown.bindSelect("dEnquirerName", ourStaff, { placeholder: "Select Enquirer", chipContainerId: "dEnquirerChips" });
+    HybridDropdown.bindSelect("dFileGivenBy", ourStaff, { placeholder: "Select Staff", chipContainerId: "dFileGivenByChips" });
+    HybridDropdown.bindSelect("dPickupReceiverName", ourStaff, { placeholder: "Select Staff (optional)", chipContainerId: "dPickupReceiverChips" });
+    HybridDropdown.bindSelect("dRtDocReceiverName", ourStaff, { placeholder: "Select Staff", chipContainerId: "dRtDocReceiverChips" });
+    HybridDropdown.bindSelect("dRtReceiptReceiverName", ourStaff, { placeholder: "Select Staff", chipContainerId: "dRtReceiptReceiverChips" });
+    HybridDropdown.bindSelect("dReturnSectionReceiver", [...ourStaff, ...sections.slice(0, 4)], { placeholder: "Select Staff / Section", chipContainerId: "dReturnSectionChips" });
+    HybridDropdown.bindSelect("dRespondentName", respondents, { placeholder: "Select Respondent", chipContainerId: "dRespondentChips" });
+    HybridDropdown.bindSelect("dStage2ReceiverName", s2Pool, { placeholder: "Select Receiver", chipContainerId: "dStage2ReceiverChips" });
+    HybridDropdown.bindSelect("dNotDelivReason", notDelivReasons, { placeholder: "Select Reason", chipContainerId: "dNotDelivChips" });
+    HybridDropdown.bindSelect("dPickupNotColReason", notDelivReasons, { placeholder: "Select Reason", chipContainerId: "dPickupNotColChips" });
+    HybridDropdown.bindSelect("dReceiptNoReason", recNoReasons, { placeholder: "Select Reason", chipContainerId: "dReceiptNoChips" });
+    HybridDropdown.bindSelect("dRtReceiptNoReason", recNoReasons, { placeholder: "Select Reason", chipContainerId: "dRtReceiptNoChips" });
+    HybridDropdown.bindSelect("dReceiverName", ourStaff, { placeholder: "Select Staff", chipContainerId: "dReceiverChips" });
+    HybridDropdown.bindSelect("dReportMethodInput", ["Direct", "Phone Call", "SMS", "WhatsApp", "Voice Message"], { placeholder: "Select Method", chipContainerId: "dReportMethodGroup" });
   },
 
   setToggle(groupId, val) {
@@ -2058,24 +2552,39 @@ const DeliveryModule = {
     document.getElementById("btnSaveInwardAndNextLeg").addEventListener("click", () => this.saveStage2(true, false));
     document.getElementById("btnSaveDStage3").addEventListener("click", () => this.saveStage3());
 
-    document.getElementById("view-delivery").addEventListener("pointerdown", (e) => {
-      const fillBtn = e.target.closest("[data-dfill]");
-      if (fillBtn) {
+    document.addEventListener("pointerdown", (e) => {
+      const rowFillAction = e.target.closest("[data-row-fill]");
+      if (rowFillAction) {
         e.preventDefault();
-        const el = document.getElementById(fillBtn.dataset.dfill);
-        if (!el) return;
-        el.value = fillBtn.dataset.dval || "";
-        if (fillBtn.dataset.dfill === "dNature") this.renderDynamicItems(this.collectDynamicItems());
+        if (this.openFillRowIdx !== null) {
+          this.runRowFillAction(rowFillAction.dataset.rowFill, this.openFillRowIdx, false);
+        }
         return;
       }
+      const openFillBtn = e.target.closest("[data-open-row-fill]");
+      if (openFillBtn) {
+        e.preventDefault();
+        this.openRowFillMenu(parseInt(openFillBtn.dataset.openRowFill, 10), openFillBtn);
+        return;
+      }
+      const menu = document.getElementById("dRowFillMenu");
+      if (menu && !menu.classList.contains("hidden") && !menu.contains(e.target)) {
+        this.closeRowFillMenu();
+      }
+    });
+
+    document.addEventListener("scroll", (e) => {
+      const menu = document.getElementById("dRowFillMenu");
+      if (menu && !menu.classList.contains("hidden") && !menu.contains(e.target)) {
+        this.closeRowFillMenu();
+      }
+    }, true);
+
+    document.getElementById("view-delivery").addEventListener("pointerdown", (e) => {
       const itemBtn = e.target.closest("[data-item-action]");
       if (itemBtn) {
         e.preventDefault();
         const act = itemBtn.dataset.itemAction;
-        if (act === "FILL_SERIALS") this.fillSerialNumbersFromFirst(false);
-        if (act === "COPY_NUM") this.copyFirstNumberToAll(false);
-        if (act === "COPY_DATE") this.copyFirstDateToAll(false);
-        if (act === "COPY_DESC") this.copyFirstDescToAll(false);
         if (act === "INSERT_TOP") this.insertDynamicItemAt(0);
         if (act === "OVERWRITE_BELOW") this.runOverwriteBelow();
         return;
@@ -2084,29 +2593,6 @@ const DeliveryModule = {
       if (segBtn) {
         e.preventDefault();
         this.toggleSerialSegment(segBtn.dataset.serialSeg);
-        return;
-      }
-      const patBtn = e.target.closest("[data-dpattern]");
-      if (patBtn) {
-        e.preventDefault();
-        const firstEmpty = [...document.querySelectorAll(".d-item-number")].find(i => !i.value.trim()) || document.querySelector(".d-item-number");
-        if (firstEmpty) { firstEmpty.value = patBtn.dataset.dpattern; firstEmpty.focus(); }
-        return;
-      }
-      const descBtn = e.target.closest("[data-ddesc]");
-      if (descBtn) {
-        e.preventDefault();
-        const activeDesc = (document.activeElement && document.activeElement.classList.contains("d-item-desc"))
-          ? document.activeElement
-          : [...document.querySelectorAll(".d-item-desc")].find(i => !i.value.trim()) || document.querySelector(".d-item-desc");
-        if (activeDesc) { activeDesc.value = descBtn.dataset.ddesc; activeDesc.focus(); }
-        return;
-      }
-      const methodBtn = e.target.closest("[data-rmethod]");
-      if (methodBtn) {
-        e.preventDefault();
-        const inp = document.getElementById("dReportMethodInput");
-        if (inp) inp.value = methodBtn.dataset.rmethod || "";
       }
     });
 

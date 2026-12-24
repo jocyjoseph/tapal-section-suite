@@ -227,14 +227,14 @@ Object.assign(DeliveryModule, {
     dtInp.value = DateTimeHelper.nowLocalISO();
     dtInp.max = dtInp.value;
 
-    const noReasons = AppStore.rankByFrequency(AppStore.deliveries.map(t => t.Receipt_No_Reason), CONFIG.DEFAULT_RECEIPT_NO_REASONS).slice(0, 5);
-    document.getElementById("grpReceiptNoChips").innerHTML = noReasons.map(r => `<button type="button" class="smart-chip" data-grpfill="grpReceiptNoReason" data-grpval="${r}">${r}</button>`).join("");
-
+    const noReasons = AppStore.rankByFrequency(AppStore.deliveries.map(t => t.Receipt_No_Reason), CONFIG.DEFAULT_RECEIPT_NO_REASONS).slice(0, 8);
     const receivers = AppStore.rankByFrequency([
       ...AppStore.deliveries.map(t => t.Receiver_Name),
       ...(AppStore.batches || []).map(b => b.Received_By_Name || b.Received_By || b.Tapal_Received_By)
-    ]).slice(0, 6);
-    document.getElementById("grpReceiverChips").innerHTML = receivers.map((n, i) => `<button type="button" class="smart-chip ${i === 0 ? "top-rank" : ""}" data-grpfill="grpReceiverName" data-grpval="${n}">${n}</button>`).join("");
+    ]).slice(0, 10);
+
+    HybridDropdown.bindSelect("grpReceiptNoReason", noReasons, { placeholder: "Select Reason", chipContainerId: "grpReceiptNoChips" });
+    HybridDropdown.bindSelect("grpReceiverName", receivers, { placeholder: "Select Staff", chipContainerId: "grpReceiverChips" });
 
     document.getElementById("groupReportModal").classList.remove("hidden");
   },

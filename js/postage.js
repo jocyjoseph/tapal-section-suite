@@ -1039,40 +1039,24 @@ const PostageModule = {
   },
 
   refreshLearnedChips() {
-    const counters = AppStore.rankByFrequency(AppStore.batches.map(b => b.Counter_Number), CONFIG.DEFAULT_COUNTERS).slice(0, 6);
-    document.getElementById("pCounterPills").innerHTML = counters.map(c =>
-      `<button type="button" class="pill-btn ${document.getElementById("pCounterNumber").value === c ? "selected" : ""}" data-pfill="pCounterNumber" data-pval="${c}">${c}</button>`
-    ).join("");
+    const counters = AppStore.rankByFrequency(AppStore.batches.map(b => b.Counter_Number), CONFIG.DEFAULT_COUNTERS).slice(0, 8);
+    const somReasons = AppStore.rankByFrequency(AppStore.batches.map(b => b.SOM_No_Reason), CONFIG.DEFAULT_SOM_NO_REASONS).slice(0, 8);
+    const recReasons = AppStore.rankByFrequency(AppStore.batches.map(b => b.Receipt_No_Reason), CONFIG.DEFAULT_REC_NO_REASONS).slice(0, 8);
+    const tapalReasons = AppStore.rankByFrequency(AppStore.batches.map(b => b.Tapal_No_Reason), CONFIG.DEFAULT_TAPAL_NO_REASONS).slice(0, 8);
+    const staff = AppStore.rankByFrequency(AppStore.batches.map(b => b.Received_By_Name)).slice(0, 10);
+    const poComments = AppStore.rankByFrequency(AppStore.batches.map(b => b.PO_Comments)).slice(0, 8);
+    const comments = AppStore.rankByFrequency(AppStore.batches.map(b => b.Comments)).slice(0, 8);
 
-    const somReasons = AppStore.rankByFrequency(AppStore.batches.map(b => b.SOM_No_Reason), CONFIG.DEFAULT_SOM_NO_REASONS).slice(0, 5);
-    document.getElementById("pSomNoChips").innerHTML = somReasons.map(r =>
-      `<button type="button" class="smart-chip" data-pfill="pSomNoReason" data-pval="${r}">${r}</button>`
-    ).join("");
+    // Group A: Native <select> + "+ Type manually..."
+    HybridDropdown.bindSelect("pCounterNumber", counters, { placeholder: "Select Counter", chipContainerId: "pCounterPills" });
+    HybridDropdown.bindSelect("pSomNoReason", somReasons, { placeholder: "Select Reason", chipContainerId: "pSomNoChips" });
+    HybridDropdown.bindSelect("pRecNoReason", recReasons, { placeholder: "Select Reason", chipContainerId: "pRecNoChips" });
+    HybridDropdown.bindSelect("pTapalNoReason", tapalReasons, { placeholder: "Select Reason", chipContainerId: "pTapalNoChips" });
+    HybridDropdown.bindSelect("pReceivedBy", staff, { placeholder: "Select Staff", chipContainerId: "pNameChips" });
 
-    const recReasons = AppStore.rankByFrequency(AppStore.batches.map(b => b.Receipt_No_Reason), CONFIG.DEFAULT_REC_NO_REASONS).slice(0, 5);
-    document.getElementById("pRecNoChips").innerHTML = recReasons.map(r =>
-      `<button type="button" class="smart-chip" data-pfill="pRecNoReason" data-pval="${r}">${r}</button>`
-    ).join("");
-
-    const tapalReasons = AppStore.rankByFrequency(AppStore.batches.map(b => b.Tapal_No_Reason), CONFIG.DEFAULT_TAPAL_NO_REASONS).slice(0, 5);
-    document.getElementById("pTapalNoChips").innerHTML = tapalReasons.map(r =>
-      `<button type="button" class="smart-chip" data-pfill="pTapalNoReason" data-pval="${r}">${r}</button>`
-    ).join("");
-
-    const poComments = AppStore.rankByFrequency(AppStore.batches.map(b => b.PO_Comments)).slice(0, 5);
-    document.getElementById("pPoCommentChips").innerHTML = poComments.map(c =>
-      `<button type="button" class="smart-chip" data-pfill="pPoComments" data-pval="${c}">${c}</button>`
-    ).join("");
-
-    const staff = AppStore.rankByFrequency(AppStore.batches.map(b => b.Received_By_Name)).slice(0, 6);
-    document.getElementById("pNameChips").innerHTML = staff.map((n, i) =>
-      `<button type="button" class="smart-chip ${i === 0 ? "top-rank" : ""}" data-pfill="pReceivedBy" data-pval="${n}">${n}</button>`
-    ).join("");
-
-    const comments = AppStore.rankByFrequency(AppStore.batches.map(b => b.Comments)).slice(0, 5);
-    document.getElementById("pCommentChips").innerHTML = comments.map(c =>
-      `<button type="button" class="smart-chip" data-pfill="pComments" data-pval="${c}">${c}</button>`
-    ).join("");
+    // Group B: Text Box + Floating List
+    HybridDropdown.bindCombo("pPoComments", poComments, { chipContainerId: "pPoCommentChips" });
+    HybridDropdown.bindCombo("pComments", comments, { chipContainerId: "pCommentChips" });
   },
 
   sortNewestFirst(arr) {
