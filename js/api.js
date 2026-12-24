@@ -444,18 +444,28 @@ const HybridDropdown = {
   ensureGlobal() {
     if (this._boundGlobal) return;
     this._boundGlobal = true;
-    document.addEventListener("pointerdown", (e) => {
+    document.addEventListener("click", (e) => {
       if (!this.floatEl || this.floatEl.classList.contains("hidden")) return;
       if (this.floatEl.contains(e.target)) return;
       const cfg = this.activeComboId ? this.combos.get(this.activeComboId) : null;
       if (cfg && cfg.wrap && cfg.wrap.contains(e.target)) return;
       this.closeFloat();
     });
-    window.addEventListener("resize", () => this.closeFloat());
+    const repositionIfOpen = () => {
+      if (!this.activeComboId || !this.floatEl || this.floatEl.classList.contains("hidden")) return;
+      const cfg = this.combos.get(this.activeComboId);
+      if (cfg && cfg.wrap) this.positionFloat(cfg.wrap);
+    };
+    window.addEventListener("resize", repositionIfOpen);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", repositionIfOpen);
+      window.visualViewport.addEventListener("scroll", repositionIfOpen);
+    }
     document.addEventListener("scroll", (e) => {
-      if (this.floatEl && !this.floatEl.classList.contains("hidden") && !this.floatEl.contains(e.target)) {
-        this.closeFloat();
-      }
+      if (!this.floatEl || this.floatEl.classList.contains("hidden")) return;
+      if (this.floatEl.contains(e.target)) return;
+      if (Date.now() - (this._openedAt || 0) < 350) return;
+      repositionIfOpen();
     }, true);
   },
 
@@ -588,8 +598,8 @@ const HybridDropdown = {
       btn.setAttribute("aria-label", "Show suggestions");
       wrap.appendChild(btn);
 
-      btn.addEventListener("pointerdown", (e) => {
-        e.preventDefault();
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
         if (this.activeComboId === inputId && this.floatEl && !this.floatEl.classList.contains("hidden")) {
           this.closeFloat();
         } else {
@@ -597,9 +607,17 @@ const HybridDropdown = {
         }
       });
 
-      inp.addEventListener("input", () => {
-        if (this.activeComboId === inputId && this.floatEl && !this.floatEl.classList.contains("hidden")) {
-          this.renderComboItems(inputId, true);
+      inp.addEventListener("input", (e) => {
+        if (!e.isTrusted) return;
+        const val = String(inp.value || "").trim();
+        if (val) {
+          if (this.activeComboId !== inputId || !this.floatEl || this.floatEl.classList.contains("hidden")) {
+            this.openCombo(inputId, true);
+          } else {
+            this.renderComboItems(inputId, true);
+          }
+        } else if (this.activeComboId === inputId && this.floatEl && !this.floatEl.classList.contains("hidden")) {
+          this.renderComboItems(inputId, false);
         }
       });
 
@@ -623,6 +641,7 @@ const HybridDropdown = {
       document.body.appendChild(this.floatEl);
     }
 
+    this._openedAt = Date.now();
     this.activeComboId = inputId;
     entry.btn.classList.add("is-open");
     this.renderComboItems(inputId, filterByText);
@@ -640,7 +659,7 @@ const HybridDropdown = {
     if (!list.length) {
       const empty = document.createElement("div");
       empty.className = "hd-float-empty";
-      empty.textContent = q ? "No matching options — keep typing" : "No saved suggestions yet";
+      empty.textContent = q ? "No match — keep typing to use custom text" : "No saved suggestions yet";
       this.floatEl.appendChild(empty);
     } else {
       list.forEach(val => {
@@ -648,8 +667,7 @@ const HybridDropdown = {
         item.type = "button";
         item.className = "hd-float-item" + (val.toLowerCase() === curVal ? " is-selected" : "");
         item.textContent = val;
-        item.addEventListener("pointerdown", (e) => {
-          e.preventDefault();
+        item.addEventListener("click", () => {
           entry.inp.value = val;
           entry.inp.dispatchEvent(new Event("input", { bubbles: true }));
           if (typeof entry.onChange === "function") entry.onChange(val);
@@ -665,14 +683,24 @@ const HybridDropdown = {
   positionFloat(anchorEl) {
     if (!this.floatEl || !anchorEl) return;
     const rect = anchorEl.getBoundingClientRect();
-    const width = Math.max(180, rect.width);
-    this.floatEl.style.width = `${width}px`;
-    this.floatEl.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - width - 8))}px`;
+    const vv = window.visualViewport;
+    const vw = vv ? vv.width : window.innerWidth;
+    const vh = vv ? vv.height : window.innerHeight;
+    const vTop = vv ? vv.offsetTop : 0;
 
-    const menuH = Math.min(230, this.floatEl.scrollHeight || 180);
-    const spaceBelow = window.innerHeight - rect.bottom;
-    if (spaceBelow < menuH + 10 && rect.top > menuH + 10) {
-      this.floatEl.style.top = `${Math.max(8, rect.top - menuH - 4)}px`;
+    const width = Math.max(200, Math.min(rect.width, vw - 16));
+    this.floatEl.style.width = `${width}px`;
+    this.floatEl.style.left = `${Math.max(8, Math.min(rect.left, vw - width - 8))}px`;
+
+    const spaceBelow = (vTop + vh) - rect.bottom - 10;
+    const spaceAbove = rect.top - vTop - 10;
+    const openUp = spaceBelow < 150 && spaceAbove > spaceBelow;
+    const maxH = Math.max(120, Math.min(280, openUp ? spaceAbove : spaceBelow));
+    this.floatEl.style.maxHeight = `${maxH}px`;
+
+    const actualH = Math.min(maxH, this.floatEl.scrollHeight || maxH);
+    if (openUp) {
+      this.floatEl.style.top = `${Math.max(vTop + 8, rect.top - actualH - 4)}px`;
     } else {
       this.floatEl.style.top = `${rect.bottom + 4}px`;
     }

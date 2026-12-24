@@ -416,7 +416,7 @@ const DeliveryModule = {
     document.getElementById("dSchedulingInstruction").textContent = isExisting
       ? `Editing ${dirTitles[dir]}: ${this.currentTask.Office_Name || "Task"}`
       : "New Task";
-    document.getElementById("btnNewDelivery").classList.toggle("hidden", !isExisting);
+    this.updateResetButtonVisibility();
 
     const hasEnqRef = isEnquiry && this.getToggle("dEnquiryHasRefGroup") === "Yes";
     const attToggleGroupEl = document.getElementById("lblDAttachments")?.closest(".form-group");
@@ -723,7 +723,15 @@ const DeliveryModule = {
   // =========================================================
   // STAGE ACCORDIONS & TASK STATE
   // =========================================================
+  updateResetButtonVisibility() {
+    const btn = document.getElementById("btnNewDelivery");
+    if (!btn) return;
+    const isExisting = Boolean(this.currentTask && AppStore.deliveries.some(t => t.Task_ID === this.currentTask.Task_ID));
+    btn.classList.toggle("hidden", !isExisting && !this.formDirty);
+  },
+
   startNewTask(notify = true) {
+    this.formDirty = false;
     this.batchReportIds = [];
     document.getElementById("dBatchReportBanner").classList.add("hidden");
     this.natureMode = "Same";
@@ -777,6 +785,8 @@ const DeliveryModule = {
     };
 
     this.populateForm(this.currentTask);
+    if (typeof HybridDropdown !== "undefined") HybridDropdown.syncAll();
+    this.updateResetButtonVisibility();
     this.openStage(1);
     if (typeof this.updateChainLinkBanner === "function") this.updateChainLinkBanner();
     if (notify) showToast("Form cleared");
@@ -1630,452 +1640,6 @@ const DeliveryModule = {
     if (window.DocCapture && typeof window.DocCapture.refresh === "function") window.DocCapture.refresh();
   },
 
-  getActiveRowIndex(totalRows) {
-    const activeEl = document.activeElement;
-    if (activeEl) {
-      const card = activeEl.closest && activeEl.closest("#dDynamicItemsWrap .file-item-card");
-      if (card && card.dataset.itemIdx !== undefined) {
-        const idx = parseInt(card.dataset.itemIdx, 10);
-        if (!isNaN(idx) && idx >= 0 && idx < totalRows) {
-          this.activeItemIdx = idx;
-          return idx;
-        }
-      }
-    }
-    return Math.max(0, Math.min(totalRows - 1, this.activeItemIdx || 0));
-  },
-
-  parseSerialSegments(str) {
-    const raw = String(str || "").trim();
-    if (!raw) return null;
-    const segments = [];
-    const rx = /\d+/g;
-    let m;
-    while ((m = rx.exec(raw)) !== null) {
-      segments.push({
-        text: m[0],
-        start: m.index,
-        end: m.index + m[0].length,
-        num: parseInt(m[0], 10)
-      });
-    }
-    if (!segments.length) return null;
-
-    let bestIdx = segments.length - 1;
-    if (segments.length > 1) {
-      const fyMatch = raw.match(/^(.*?)(\d+)(\/(?:20\d{2}|\d{2}-\d{2})[^\d]*)$/);
-      if (fyMatch) {
-        const targetStart = fyMatch[1].length;
-        const found = segments.findIndex(s => s.start === targetStart && s.text === fyMatch[2]);
-        if (found !== -1) bestIdx = found;
-      } else {
-        const last = segments[segments.length - 1];
-        const prevChar = last.start > 0 ? raw[last.start - 1] : "";
-        if (/^20\d{2}$/.test(last.text) && (prevChar === "/" || prevChar === "-")) {
-          bestIdx = segments.length - 2;
-        }
-      }
-    }
-    return { raw, segments, bestIdx };
-  },
-
-  buildIncrementedString(raw, segments, activeSegIdxs, stepOffset) {
-    if (!activeSegIdxs || !activeSegIdxs.size) return raw;
-    let out = raw;
-    for (let k = segments.length - 1; k >= 0; k--) {
-      if (!activeSegIdxs.has(k)) continue;
-      const seg = segments[k];
-      const nextNum = String(seg.num + stepOffset).padStart(seg.text.length, "0");
-      out = out.slice(0, seg.start) + nextNum + out.slice(seg.end);
-    }
-    return out;
-  },
-
-  matchesSerialPrefix(val, prefix) {
-    const cleanVal = String(val || "").trim();
-    if (!cleanVal) return true;
-    const normPref = String(prefix || "").toLowerCase();
-    if (!normPref.trim()) return /^\d/.test(cleanVal);
-    return cleanVal.toLowerCase().startsWith(normPref.trimStart());
-  },
-
-  renderSerialSegmentSwitcher() {
-    const bar = document.getElementById("dSerialSegmentBar");
-    if (!bar) return;
-    const st = this.serialFillState;
-    if (!st || !st.segments || !st.segments.length) {
-      bar.classList.add("hidden");
-      bar.innerHTML = "";
-      return;
-    }
-    const noneActive = st.activeSegIdxs.size === 0;
-    bar.innerHTML = `<span class="small muted" style="font-weight:700;">Incrementing:</span>` +
-      `<button type="button" class="btn-mini ${noneActive ? "active-filter" : ""}" data-serial-seg="NONE" style="padding:2px 8px;">None</button>` +
-      st.segments.map((seg, i) => {
-        const isOn = st.activeSegIdxs.has(i);
-        return `<button type="button" class="btn-mini ${isOn ? "active-filter" : ""}" data-serial-seg="${i}" style="padding:2px 8px;">${seg.text}${isOn ? " ✓" : ""}</button>`;
-      }).join("");
-    bar.classList.remove("hidden");
-  },
-
-  fillSerialNumbersFromFirst(overwrite = false, forcedSegIdxs = null) {
-    const numInputs = [...document.querySelectorAll("#dDynamicItemsWrap .d-item-number")];
-    if (numInputs.length < 2) return;
-
-    const startIdx = (overwrite && this.lastFillContext && this.lastFillContext.type === "SERIAL")
-      ? this.lastFillContext.startIdx
-      : this.getActiveRowIndex(numInputs.length);
-
-    if (startIdx >= numInputs.length - 1) {
-      showToast("Cursor is on the last row — nothing below to fill.");
-      return;
-    }
-
-    const parsed = this.parseSerialSegments(numInputs[startIdx].value.trim());
-    if (!parsed) {
-      showToast(`No number found in Row #${startIdx + 1} (e.g. CB 57/26-27).`);
-      numInputs[startIdx].focus();
-      return;
-    }
-
-    const activeSegIdxs = (forcedSegIdxs instanceof Set)
-      ? new Set([...forcedSegIdxs].filter(i => parsed.segments[i]))
-      : new Set([parsed.bestIdx]);
-
-    const firstActiveIdx = activeSegIdxs.size ? Math.min(...activeSegIdxs) : parsed.bestIdx;
-    const prefix = parsed.raw.slice(0, parsed.segments[firstActiveIdx].start);
-
-    let filled = 0;
-    let stoppedAtNonEmpty = false;
-    let endIdx = startIdx;
-
-    for (let i = startIdx + 1; i < numInputs.length; i++) {
-      const existing = numInputs[i].value.trim();
-      if (!overwrite) {
-        if (existing) {
-          stoppedAtNonEmpty = true;
-          break;
-        }
-      } else if (existing && !this.matchesSerialPrefix(existing, prefix)) {
-        break;
-      }
-      numInputs[i].value = this.buildIncrementedString(parsed.raw, parsed.segments, activeSegIdxs, i - startIdx);
-      filled++;
-      endIdx = i;
-    }
-
-    this.serialFillState = {
-      startIdx,
-      raw: parsed.raw,
-      segments: parsed.segments,
-      activeSegIdxs,
-      endIdx
-    };
-    this.lastFillContext = { type: "SERIAL", startIdx };
-
-    const ovBtn = document.getElementById("btnOverwriteBelow");
-    if (ovBtn) ovBtn.classList.toggle("hidden", !stoppedAtNonEmpty);
-    this.renderSerialSegmentSwitcher();
-
-    if (filled > 0) {
-      showToast(`Filled ${filled} row(s) from #${startIdx + 1}${stoppedAtNonEmpty ? " (stopped at next entry)" : ""} ✓`);
-    } else if (stoppedAtNonEmpty) {
-      showToast(`Stopped at Row #${startIdx + 2} — tap "↻ Overwrite Below" to re-sequence.`);
-    } else {
-      showToast("No matching rows below to update.");
-    }
-  },
-
-  toggleSerialSegment(segKey) {
-    const st = this.serialFillState;
-    if (!st) return;
-
-    if (segKey === "NONE") {
-      st.activeSegIdxs.clear();
-    } else {
-      const idx = parseInt(segKey, 10);
-      if (isNaN(idx) || !st.segments[idx]) return;
-      if (st.activeSegIdxs.has(idx)) st.activeSegIdxs.delete(idx);
-      else st.activeSegIdxs.add(idx);
-    }
-
-    const numInputs = [...document.querySelectorAll("#dDynamicItemsWrap .d-item-number")];
-    for (let i = st.startIdx + 1; i <= st.endIdx && i < numInputs.length; i++) {
-      numInputs[i].value = this.buildIncrementedString(st.raw, st.segments, st.activeSegIdxs, i - st.startIdx);
-    }
-    this.renderSerialSegmentSwitcher();
-
-    if (st.endIdx > st.startIdx) {
-      if (!st.activeSegIdxs.size) showToast("Copied exact text without serializing ✓");
-      else {
-        const labels = [...st.activeSegIdxs].sort((a, b) => a - b).map(i => st.segments[i].text).join(" + ");
-        showToast(`Incrementing [${labels}] ✓`);
-      }
-    }
-  },
-
-  copyFirstNumberToAll(overwrite = false) {
-    const numInputs = [...document.querySelectorAll("#dDynamicItemsWrap .d-item-number")];
-    if (numInputs.length < 2) return;
-
-    const startIdx = (overwrite && this.lastFillContext && this.lastFillContext.type === "COPY_NUM")
-      ? this.lastFillContext.startIdx
-      : this.getActiveRowIndex(numInputs.length);
-
-    if (startIdx >= numInputs.length - 1) {
-      showToast("Cursor is on the last row — nothing below to copy.");
-      return;
-    }
-
-    const baseVal = numInputs[startIdx].value.trim();
-    if (!baseVal) {
-      showToast(`Enter a file/doc number in Row #${startIdx + 1} first.`);
-      numInputs[startIdx].focus();
-      return;
-    }
-
-    const parsedNum = this.parseSerialSegments(baseVal);
-    const basePrefix = parsedNum ? parsedNum.raw.slice(0, parsedNum.segments[parsedNum.bestIdx].start) : null;
-
-    let filled = 0;
-    let stoppedAtNonEmpty = false;
-
-    for (let i = startIdx + 1; i < numInputs.length; i++) {
-      const existing = numInputs[i].value.trim();
-      if (!overwrite) {
-        if (existing) {
-          stoppedAtNonEmpty = true;
-          break;
-        }
-      } else if (basePrefix !== null && existing && !this.matchesSerialPrefix(existing, basePrefix)) {
-        break;
-      }
-      numInputs[i].value = baseVal;
-      filled++;
-    }
-
-    this.serialFillState = null;
-    this.renderSerialSegmentSwitcher();
-    this.lastFillContext = { type: "COPY_NUM", startIdx };
-    const ovBtn = document.getElementById("btnOverwriteBelow");
-    if (ovBtn) ovBtn.classList.toggle("hidden", !stoppedAtNonEmpty);
-
-    if (filled > 0) showToast(`Copied exact number to ${filled} row(s)${stoppedAtNonEmpty ? " (stopped at next entry)" : ""} ✓`);
-    else if (stoppedAtNonEmpty) showToast(`Row #${startIdx + 2} already has text — tap "↻ Overwrite Below" to replace.`);
-  },
-
-  copyFirstDateToAll(overwrite = false) {
-    const dateInputs = [...document.querySelectorAll("#dDynamicItemsWrap .d-item-date")];
-    const numInputs = [...document.querySelectorAll("#dDynamicItemsWrap .d-item-number")];
-    if (dateInputs.length < 2) return;
-
-    const startIdx = (overwrite && this.lastFillContext && this.lastFillContext.type === "DATE")
-      ? this.lastFillContext.startIdx
-      : this.getActiveRowIndex(dateInputs.length);
-
-    if (startIdx >= dateInputs.length - 1) {
-      showToast("Cursor is on the last row — nothing below to fill.");
-      return;
-    }
-
-    const baseDate = dateInputs[startIdx].value;
-    if (!baseDate) {
-      showToast(`Select a date in Row #${startIdx + 1} first.`);
-      dateInputs[startIdx].focus();
-      return;
-    }
-
-    const parsedNum = this.parseSerialSegments(numInputs[startIdx]?.value || "");
-    const basePrefix = parsedNum ? parsedNum.raw.slice(0, parsedNum.segments[parsedNum.bestIdx].start) : null;
-
-    let filled = 0;
-    let stoppedAtNonEmpty = false;
-
-    for (let i = startIdx + 1; i < dateInputs.length; i++) {
-      if (!overwrite) {
-        if (dateInputs[i].value) {
-          stoppedAtNonEmpty = true;
-          break;
-        }
-      } else if (basePrefix !== null && numInputs[i]?.value.trim() && !this.matchesSerialPrefix(numInputs[i].value, basePrefix)) {
-        break;
-      }
-      dateInputs[i].value = baseDate;
-      filled++;
-    }
-
-    this.serialFillState = null;
-    this.renderSerialSegmentSwitcher();
-    this.lastFillContext = { type: "DATE", startIdx };
-    const ovBtn = document.getElementById("btnOverwriteBelow");
-    if (ovBtn) ovBtn.classList.toggle("hidden", !stoppedAtNonEmpty);
-
-    if (filled > 0) showToast(`Copied date to ${filled} row(s)${stoppedAtNonEmpty ? " (stopped at next date)" : ""} ✓`);
-    else if (stoppedAtNonEmpty) showToast(`Row #${startIdx + 2} already has a date — tap "↻ Overwrite Below" to replace.`);
-  },
-
-  copyFirstDescToAll(overwrite = false) {
-    const descInputs = [...document.querySelectorAll("#dDynamicItemsWrap .d-item-desc")];
-    const numInputs = [...document.querySelectorAll("#dDynamicItemsWrap .d-item-number")];
-    if (descInputs.length < 2) return;
-
-    const startIdx = (overwrite && this.lastFillContext && this.lastFillContext.type === "DESC")
-      ? this.lastFillContext.startIdx
-      : this.getActiveRowIndex(descInputs.length);
-
-    if (startIdx >= descInputs.length - 1) {
-      showToast("Cursor is on the last row — nothing below to fill.");
-      return;
-    }
-
-    const baseDesc = descInputs[startIdx].value.trim();
-    if (!baseDesc) {
-      showToast(`Enter a description in Row #${startIdx + 1} first.`);
-      descInputs[startIdx].focus();
-      return;
-    }
-
-    const parsedNum = this.parseSerialSegments(numInputs[startIdx]?.value || "");
-    const basePrefix = parsedNum ? parsedNum.raw.slice(0, parsedNum.segments[parsedNum.bestIdx].start) : null;
-
-    let filled = 0;
-    let stoppedAtNonEmpty = false;
-
-    for (let i = startIdx + 1; i < descInputs.length; i++) {
-      if (!overwrite) {
-        if (descInputs[i].value.trim()) {
-          stoppedAtNonEmpty = true;
-          break;
-        }
-      } else if (basePrefix !== null && numInputs[i]?.value.trim() && !this.matchesSerialPrefix(numInputs[i].value, basePrefix)) {
-        break;
-      }
-      descInputs[i].value = baseDesc;
-      filled++;
-    }
-
-    this.serialFillState = null;
-    this.renderSerialSegmentSwitcher();
-    this.lastFillContext = { type: "DESC", startIdx };
-    const ovBtn = document.getElementById("btnOverwriteBelow");
-    if (ovBtn) ovBtn.classList.toggle("hidden", !stoppedAtNonEmpty);
-
-    if (filled > 0) showToast(`Copied description to ${filled} row(s)${stoppedAtNonEmpty ? " (stopped at next desc)" : ""} ✓`);
-    else if (stoppedAtNonEmpty) showToast(`Row #${startIdx + 2} already has a description — tap "↻ Overwrite Below" to replace.`);
-  },
-
-  runOverwriteBelow() {
-    if (!this.lastFillContext) return;
-    if (this.lastFillContext.type === "SERIAL") {
-      const segSet = this.serialFillState ? this.serialFillState.activeSegIdxs : null;
-      this.fillSerialNumbersFromFirst(true, segSet);
-    } else if (this.lastFillContext.type === "COPY_NUM") {
-      this.copyFirstNumberToAll(true);
-    } else if (this.lastFillContext.type === "DATE") {
-      this.copyFirstDateToAll(true);
-    } else if (this.lastFillContext.type === "DESC") {
-      this.copyFirstDescToAll(true);
-    }
-  },
-
-  insertDynamicItemAt(insertIdx) {
-    const items = this.collectDynamicItems();
-    if (items.length >= 30) {
-      showToast("Maximum 30 items reached.");
-      return;
-    }
-    const idx = Math.max(0, Math.min(items.length, insertIdx));
-    items.splice(idx, 0, { nature: "", number: "", date: "", description: "" });
-    document.getElementById("dItemCount").value = items.length;
-    this.activeItemIdx = idx;
-    this.renderDynamicItems(items);
-    const newInp = document.querySelector(`#dDynamicItemsWrap .file-item-card[data-item-idx="${idx}"] .d-item-number`);
-    if (newInp) newInp.focus();
-    showToast(`Inserted blank row at #${idx + 1}`);
-  },
-
-  removeDynamicItemAt(idx) {
-    const items = this.collectDynamicItems();
-    if (items.length <= 1) return;
-    items.splice(idx, 1);
-    document.getElementById("dItemCount").value = items.length;
-    this.activeItemIdx = Math.max(0, Math.min(idx, items.length - 1));
-    this.renderDynamicItems(items);
-    showToast(`Removed Item #${idx + 1}`);
-  },
-
-  renderDynamicItems(existingItems = []) {
-    this.clearQuickFillHelpers();
-    const nature = document.getElementById("dNature").value.trim() || "File";
-    const count = Math.max(1, Math.min(30, parseInt(document.getElementById("dItemCount").value || "1", 10)));
-    const isEnq = (this.currentTask && this.currentTask.Direction === "Enquiry");
-    const isRt = (this.currentTask && this.currentTask.Direction === "Round-Trip");
-    const isSched = (this.currentTask && this.currentTask.Direction === "Inward" && this.getToggle("dCollectionResultToggle") === "Schedule");
-
-    if (isEnq) {
-      document.getElementById("lblDItemCount").innerHTML = `Count <span class="req-star">*</span>`;
-      document.getElementById("lblDItemNumbers").innerHTML = `${count > 1 ? `Reference ${nature}s` : `Reference ${nature}`} <span class="req-star">*</span>`;
-    } else {
-      document.getElementById("lblDItemCount").innerHTML = `Count <span class="req-star">*</span>`;
-      document.getElementById("lblDItemNumbers").innerHTML = isSched
-        ? `Expected ${nature}s (Optional before pickup)`
-        : `${count > 1 ? `${nature} Details` : `${nature} Details`} <span class="req-star">*</span>`;
-    }
-
-    document.getElementById("dSameVariousWrap").classList.toggle("hidden", count <= 1);
-    document.getElementById("btnDModeSame").classList.toggle("selected", this.natureMode === "Same");
-    document.getElementById("btnDModeVarious").classList.toggle("selected", this.natureMode === "Various");
-
-    const qfBar = document.getElementById("dQuickFillToolbar");
-    if (qfBar) qfBar.classList.toggle("hidden", count <= 1);
-
-    const isVarious = count > 1 && this.natureMode === "Various";
-    const rows = [];
-    for (let i = 0; i < count; i++) {
-      const prev = existingItems[i] || {};
-      const numVal = prev.number || "";
-      const natVal = prev.nature || "";
-      const dateVal = prev.date || "";
-      const descVal = prev.description || "";
-      const itemLabel = isVarious && natVal ? natVal : nature;
-
-      const scanCnt = this.getActiveItemScans(prev).length;
-      const scanTag = scanCnt ? `<span class="dc-mini-badge ${this.isItemScanLocked(prev) ? "is-pending" : ""}" style="margin-left:0;">Scan ${scanCnt}p</span>` : "";
-
-      rows.push(`
-        <div class="file-item-card" data-item-idx="${i}" data-doc-meta="${this.encodeDocMeta(prev)}">
-          <div class="file-item-top sched-file-row ${isVarious ? "is-various" : ""}">
-            <span class="badge primary" style="min-width:24px; text-align:center;">${i + 1}</span>
-            ${scanTag}
-            ${isVarious
-              ? `<input type="text" class="d-item-nature" list="dNatureList" value="${natVal}" placeholder="Type" />`
-              : ""}
-            <input type="text" class="d-item-number" value="${numVal}" placeholder="${itemLabel} No." />
-            <input type="date" class="d-item-date" value="${dateVal}" title="Document Date (Optional)" />
-            <input type="text" class="d-item-desc" value="${descVal}" placeholder="Description (Optional)" />
-            ${count > 1
-              ? `<button type="button" class="btn-mini" data-rm-item-idx="${i}" title="Remove Item #${i + 1}" style="padding:3px 8px; color:var(--danger); flex-shrink:0;">×</button>`
-              : ""}
-          </div>
-          <div style="display:flex; justify-content:flex-end; margin-top:5px;">
-            <button type="button" class="btn-mini" data-insert-after-idx="${i}" style="padding:2px 8px; font-size:0.72rem;">+ Insert Below</button>
-          </div>
-          <div class="no-reason-box hidden mt-6 d-item-del-warn" style="padding:6px 8px;">
-            <div class="row-between" style="flex-wrap:wrap; gap:6px;">
-              <span class="small" style="font-weight:700; color:var(--danger);">⚠️ Remove Item #${i + 1}${numVal ? ` (${numVal})` : ""}?</span>
-              <div class="row-gap">
-                <button type="button" class="btn btn-danger btn-sm" style="padding:3px 8px; font-size:0.74rem;" data-confirm-rm-item="${i}">Yes, Remove</button>
-                <button type="button" class="btn btn-secondary btn-sm" style="padding:3px 8px; font-size:0.74rem;" data-cancel-rm-item="${i}">Cancel</button>
-              </div>
-            </div>
-          </div>
-        </div>
-      `);
-    }
-    document.getElementById("dDynamicItemsWrap").innerHTML = rows.join("");
-    if (window.DocCapture && typeof window.DocCapture.refresh === "function") window.DocCapture.refresh();
-  },
-
   collectDynamicItems() {
     const defaultNature = document.getElementById("dNature").value.trim() || "File";
     return [...document.querySelectorAll("#dDynamicItemsWrap .file-item-card")].map(card => {
@@ -2552,10 +2116,21 @@ const DeliveryModule = {
     document.getElementById("btnSaveInwardAndNextLeg").addEventListener("click", () => this.saveStage2(true, false));
     document.getElementById("btnSaveDStage3").addEventListener("click", () => this.saveStage3());
 
-    document.addEventListener("pointerdown", (e) => {
+    const markFormDirty = () => {
+      if (!this.formDirty) {
+        this.formDirty = true;
+        this.updateResetButtonVisibility();
+      }
+    };
+    const schedPanel = document.getElementById("dsub-entry");
+    if (schedPanel) {
+      schedPanel.addEventListener("input", markFormDirty);
+      schedPanel.addEventListener("change", markFormDirty);
+    }
+
+    document.addEventListener("click", (e) => {
       const rowFillAction = e.target.closest("[data-row-fill]");
       if (rowFillAction) {
-        e.preventDefault();
         if (this.openFillRowIdx !== null) {
           this.runRowFillAction(rowFillAction.dataset.rowFill, this.openFillRowIdx, false);
         }
@@ -2563,7 +2138,6 @@ const DeliveryModule = {
       }
       const openFillBtn = e.target.closest("[data-open-row-fill]");
       if (openFillBtn) {
-        e.preventDefault();
         this.openRowFillMenu(parseInt(openFillBtn.dataset.openRowFill, 10), openFillBtn);
         return;
       }
