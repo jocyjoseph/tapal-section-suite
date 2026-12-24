@@ -134,7 +134,7 @@ const DeliveryModule = {
 
   getLinkedRelayLegs(t) {
     const cid = this.getChainId(t);
-    return (AppStore.deliveries || [])
+    return AppStore.getActiveDeliveries()
       .filter(x => this.getChainId(x) === cid)
       .sort((a, b) => (this.getLegNumber(a) - this.getLegNumber(b)) ||
         (DateTimeHelper.timestampMs(a.Created_DateTime, a.Task_ID) - DateTimeHelper.timestampMs(b.Created_DateTime, b.Task_ID)));
@@ -459,7 +459,7 @@ const DeliveryModule = {
       document.getElementById("dPlannedDTGroup").classList.add("hidden");
       document.getElementById("dUrgencyFieldGroup").classList.remove("hidden");
       document.getElementById("lblDUrgency").textContent = "Priority";
-      document.getElementById("btnSaveDStage1").textContent = "Save Round-Trip";
+      document.getElementById("btnSaveDStage1").textContent = "Save Preparation";
     } else if (isInward) {
       this.applyCollectionResultUI(this.getToggle("dCollectionResultToggle") || "Docs");
     } else {
@@ -479,7 +479,7 @@ const DeliveryModule = {
       document.getElementById("dPlannedDTGroup").classList.remove("hidden");
       document.getElementById("dUrgencyFieldGroup").classList.remove("hidden");
       document.getElementById("lblDUrgency").textContent = "Priority";
-      document.getElementById("btnSaveDStage1").textContent = "Save Delivery";
+      document.getElementById("btnSaveDStage1").textContent = "Save Preparation";
     }
 
     const colMode = this.getToggle("dCollectionResultToggle") || "Docs";
@@ -726,7 +726,7 @@ const DeliveryModule = {
   updateResetButtonVisibility() {
     const btn = document.getElementById("btnNewDelivery");
     if (!btn) return;
-    const isExisting = Boolean(this.currentTask && AppStore.deliveries.some(t => t.Task_ID === this.currentTask.Task_ID));
+    const isExisting = Boolean(this.currentTask && AppStore.getActiveDeliveries().some(t => t.Task_ID === this.currentTask.Task_ID));
     btn.classList.toggle("hidden", !isExisting && !this.formDirty);
   },
 
@@ -1750,57 +1750,51 @@ const DeliveryModule = {
   },
 
   refreshLearnedOptions() {
+    const activeDeliveries = AppStore.getActiveDeliveries();
     const dirOffices = (typeof AppStore !== "undefined" && Array.isArray(AppStore.addresses))
       ? AppStore.addresses.filter(a => typeof AddressModule !== "undefined" && ["Offices", "Regional Office", "Treasury", "Exam Camp"].includes(AddressModule.getCategory(a))).map(a => a.School)
       : [];
-    const offices = AppStore.rankByFrequency([...AppStore.deliveries.map(t => t.Office_Name), ...dirOffices], CONFIG.DEFAULT_OFFICES);
-    const desigs = AppStore.rankByFrequency(AppStore.deliveries.map(t => t.Designation), CONFIG.DEFAULT_DESIGNATIONS);
-    const sections = AppStore.rankByFrequency(AppStore.deliveries.map(t => t.Section), CONFIG.DEFAULT_SECTIONS);
-    const natures = AppStore.rankByFrequency(AppStore.deliveries.map(t => t.Nature).filter(n => n !== "Nil Visit"), CONFIG.DEFAULT_NATURES);
+    const offices = AppStore.rankByFrequency([...activeDeliveries.map(t => t.Office_Name), ...dirOffices], CONFIG.DEFAULT_OFFICES);
+    const desigs = AppStore.rankByFrequency(activeDeliveries.map(t => t.Designation), CONFIG.DEFAULT_DESIGNATIONS);
+    const sections = AppStore.rankByFrequency(activeDeliveries.map(t => t.Section), CONFIG.DEFAULT_SECTIONS);
+    const natures = AppStore.rankByFrequency(activeDeliveries.map(t => t.Nature).filter(n => n !== "Nil Visit"), CONFIG.DEFAULT_NATURES);
 
     document.getElementById("dOfficeList").innerHTML = offices.map(v => `<option value="${v}">`).join("");
     document.getElementById("dDesigList").innerHTML = desigs.map(v => `<option value="${v}">`).join("");
     document.getElementById("dSectionList").innerHTML = sections.map(v => `<option value="${v}">`).join("");
     document.getElementById("dNatureList").innerHTML = natures.map(v => `<option value="${v}">`).join("");
 
-    const notDelivReasons = AppStore.rankByFrequency(AppStore.deliveries.map(t => t.Not_Delivered_Reason), [...CONFIG.DEFAULT_NOT_DELIVERED_REASONS, "Signature missing", "Wrong enclosure", "Treasury objection"]).slice(0, 8);
+    const notDelivReasons = AppStore.rankByFrequency(activeDeliveries.map(t => t.Not_Delivered_Reason), [...CONFIG.DEFAULT_NOT_DELIVERED_REASONS, "Signature missing", "Wrong enclosure", "Treasury objection"]).slice(0, 8);
     const ourStaff = AppStore.rankByFrequency([
-      ...AppStore.deliveries.map(t => t.Enquirer_Name),
-      ...AppStore.deliveries.map(t => t.File_Given_By),
-      ...AppStore.deliveries.map(t => t.Receiver_Name),
-      ...AppStore.deliveries.filter(t => (t.Direction === "Inward" && !this.isNilCollection(t)) || t.Direction === "Round-Trip").map(t => t.Stage2_Receiver_Name)
+      ...activeDeliveries.map(t => t.Enquirer_Name),
+      ...activeDeliveries.map(t => t.File_Given_By),
+      ...activeDeliveries.map(t => t.Receiver_Name),
+      ...activeDeliveries.filter(t => (t.Direction === "Inward" && !this.isNilCollection(t)) || t.Direction === "Round-Trip").map(t => t.Stage2_Receiver_Name)
     ]).slice(0, 10);
-    const respondents = AppStore.rankByFrequency(AppStore.deliveries.map(t => t.Respondent_Name)).slice(0, 10);
+    const respondents = AppStore.rankByFrequency(activeDeliveries.map(t => t.Respondent_Name)).slice(0, 10);
     const isInward = (this.currentTask && (this.currentTask.Direction || "Outward") === "Inward");
-    const s2Pool = isInward ? ourStaff : AppStore.rankByFrequency(AppStore.deliveries.filter(t => (t.Direction || "Outward") === "Outward").map(t => t.Stage2_Receiver_Name)).slice(0, 10);
-    const recNoReasons = AppStore.rankByFrequency(AppStore.deliveries.map(t => t.Receipt_No_Reason), CONFIG.DEFAULT_RECEIPT_NO_REASONS).slice(0, 8);
+    const s2Pool = isInward ? ourStaff : AppStore.rankByFrequency(activeDeliveries.filter(t => (t.Direction || "Outward") === "Outward").map(t => t.Stage2_Receiver_Name)).slice(0, 10);
+    const recNoReasons = AppStore.rankByFrequency(activeDeliveries.map(t => t.Receipt_No_Reason), CONFIG.DEFAULT_RECEIPT_NO_REASONS).slice(0, 8);
 
-    // Group B: Text Box + Floating List (long lists)
     HybridDropdown.bindCombo("dOfficeName", offices, { chipContainerId: "dOfficeChips" });
     HybridDropdown.bindCombo("dEnquiryOfficeName", offices, { chipContainerId: "dEnquiryOfficeChips" });
     HybridDropdown.bindCombo("dDesignation", desigs, { chipContainerId: "dDesigChips" });
-
-    // Group A: Native <select> + "+ Type manually..." (short repeating lists)
-    HybridDropdown.bindSelect("dNature", natures, {
-      placeholder: "Select Document Type",
-      chipContainerId: "dNatureChips",
-      onChange: () => this.renderDynamicItems(this.collectDynamicItems())
-    });
-    HybridDropdown.bindSelect("dSection", sections, { placeholder: "Select Section", chipContainerId: "dSectionChips" });
-    HybridDropdown.bindSelect("dEnquirerName", ourStaff, { placeholder: "Select Enquirer", chipContainerId: "dEnquirerChips" });
-    HybridDropdown.bindSelect("dFileGivenBy", ourStaff, { placeholder: "Select Staff", chipContainerId: "dFileGivenByChips" });
-    HybridDropdown.bindSelect("dPickupReceiverName", ourStaff, { placeholder: "Select Staff (optional)", chipContainerId: "dPickupReceiverChips" });
-    HybridDropdown.bindSelect("dRtDocReceiverName", ourStaff, { placeholder: "Select Staff", chipContainerId: "dRtDocReceiverChips" });
-    HybridDropdown.bindSelect("dRtReceiptReceiverName", ourStaff, { placeholder: "Select Staff", chipContainerId: "dRtReceiptReceiverChips" });
-    HybridDropdown.bindSelect("dReturnSectionReceiver", [...ourStaff, ...sections.slice(0, 4)], { placeholder: "Select Staff / Section", chipContainerId: "dReturnSectionChips" });
-    HybridDropdown.bindSelect("dRespondentName", respondents, { placeholder: "Select Respondent", chipContainerId: "dRespondentChips" });
-    HybridDropdown.bindSelect("dStage2ReceiverName", s2Pool, { placeholder: "Select Receiver", chipContainerId: "dStage2ReceiverChips" });
-    HybridDropdown.bindSelect("dNotDelivReason", notDelivReasons, { placeholder: "Select Reason", chipContainerId: "dNotDelivChips" });
-    HybridDropdown.bindSelect("dPickupNotColReason", notDelivReasons, { placeholder: "Select Reason", chipContainerId: "dPickupNotColChips" });
-    HybridDropdown.bindSelect("dReceiptNoReason", recNoReasons, { placeholder: "Select Reason", chipContainerId: "dReceiptNoChips" });
-    HybridDropdown.bindSelect("dRtReceiptNoReason", recNoReasons, { placeholder: "Select Reason", chipContainerId: "dRtReceiptNoChips" });
-    HybridDropdown.bindSelect("dReceiverName", ourStaff, { placeholder: "Select Staff", chipContainerId: "dReceiverChips" });
-    HybridDropdown.bindSelect("dReportMethodInput", ["Direct", "Phone Call", "SMS", "WhatsApp", "Voice Message"], { placeholder: "Select Method", chipContainerId: "dReportMethodGroup" });
+    HybridDropdown.bindCombo("dNature", natures, { chipContainerId: "dNatureChips" });
+    HybridDropdown.bindCombo("dSection", sections, { chipContainerId: "dSectionChips" });
+    HybridDropdown.bindCombo("dEnquirerName", ourStaff, { chipContainerId: "dEnquirerChips" });
+    HybridDropdown.bindCombo("dFileGivenBy", ourStaff, { chipContainerId: "dFileGivenByChips" });
+    HybridDropdown.bindCombo("dPickupReceiverName", ourStaff, { chipContainerId: "dPickupReceiverChips" });
+    HybridDropdown.bindCombo("dRtDocReceiverName", ourStaff, { chipContainerId: "dRtDocReceiverChips" });
+    HybridDropdown.bindCombo("dRtReceiptReceiverName", ourStaff, { chipContainerId: "dRtReceiptReceiverChips" });
+    HybridDropdown.bindCombo("dReturnSectionReceiver", [...ourStaff, ...sections.slice(0, 4)], { chipContainerId: "dReturnSectionChips" });
+    HybridDropdown.bindCombo("dRespondentName", respondents, { chipContainerId: "dRespondentChips" });
+    HybridDropdown.bindCombo("dStage2ReceiverName", s2Pool, { chipContainerId: "dStage2ReceiverChips" });
+    HybridDropdown.bindCombo("dNotDelivReason", notDelivReasons, { chipContainerId: "dNotDelivChips" });
+    HybridDropdown.bindCombo("dPickupNotColReason", notDelivReasons, { chipContainerId: "dPickupNotColChips" });
+    HybridDropdown.bindCombo("dReceiptNoReason", recNoReasons, { chipContainerId: "dReceiptNoChips" });
+    HybridDropdown.bindCombo("dRtReceiptNoReason", recNoReasons, { chipContainerId: "dRtReceiptNoChips" });
+    HybridDropdown.bindCombo("dReceiverName", ourStaff, { chipContainerId: "dReceiverChips" });
+    HybridDropdown.bindCombo("dReportMethodInput", ["Direct", "Phone Call", "SMS", "WhatsApp", "Voice Message"], { chipContainerId: "dReportMethodGroup" });
   },
 
   setToggle(groupId, val) {
@@ -2265,8 +2259,8 @@ const DeliveryModule = {
 
     document.getElementById("chkSelectAllUnrep").addEventListener("change", (e) => {
       if (e.target.checked) {
-        AppStore.deliveries.filter(t => !this.isCancelledTask(t) && (t.Direction || "Outward") === "Outward" && t.Delivery_Status === "Delivered" && !t.Receipt_Given).forEach(t => this.selectedUnrepIds.add(t.Task_ID));
-        (AppStore.batches || []).filter(b => {
+        AppStore.getActiveDeliveries().filter(t => !this.isCancelledTask(t) && (t.Direction || "Outward") === "Outward" && t.Delivery_Status === "Delivered" && !t.Receipt_Given).forEach(t => this.selectedUnrepIds.add(t.Task_ID));
+        AppStore.getActiveBatches().filter(b => {
           if (b.Given_To_Tapal === "Yes") return false;
           if (typeof PostageModule !== "undefined" && typeof PostageModule.isBatchReadyForFullReport === "function") {
             return PostageModule.isSentBatch(b) && PostageModule.isBatchReadyForFullReport(b);

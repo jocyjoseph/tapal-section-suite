@@ -339,10 +339,49 @@ const AppStore = {
     return Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
   },
 
+  isDeliveryDeleted(t) {
+    return Boolean(t && String(t.Delivery_Status || "").startsWith("__BIN__|"));
+  },
+
+  parseDeletedDelivery(t) {
+    const raw = String((t && t.Delivery_Status) || "");
+    if (!raw.startsWith("__BIN__|")) return null;
+    const parts = raw.split("|");
+    return { deletedAt: parts[1] || "", prevStatus: parts.slice(2).join("|") };
+  },
+
+  isBatchDeleted(b) {
+    if (!b || !b.Proof_Tracking_JSON) return false;
+    try {
+      const parsed = JSON.parse(b.Proof_Tracking_JSON);
+      return Boolean(parsed && parsed._deleted);
+    } catch (_) {
+      return false;
+    }
+  },
+
+  getBatchDeletedAt(b) {
+    if (!b || !b.Proof_Tracking_JSON) return "";
+    try {
+      const parsed = JSON.parse(b.Proof_Tracking_JSON);
+      return (parsed && parsed._deletedAt) || "";
+    } catch (_) {
+      return "";
+    }
+  },
+
+  getActiveDeliveries() {
+    return (this.deliveries || []).filter(t => !this.isDeliveryDeleted(t));
+  },
+
+  getActiveBatches() {
+    return (this.batches || []).filter(b => !this.isBatchDeleted(b));
+  },
+
   getNextSomSuggestion() {
     let maxNum = 0;
     let prefix = "";
-    this.batches.forEach(b => {
+    this.getActiveBatches().forEach(b => {
       if (!b.SOM_Number) return;
       const match = String(b.SOM_Number).trim().match(/^(.*?)(\d+)$/);
       if (match) {
@@ -435,7 +474,6 @@ function showToast(msg) {
 }
 
 const HybridDropdown = {
-  selects: new Map(),
   combos: new Map(),
   activeComboId: null,
   floatEl: null,
@@ -483,94 +521,11 @@ const HybridDropdown = {
     return out;
   },
 
-  // Group A: Native <select> + "+ Type manually..."
+  // Unified Floating Combo for all fields (keep bindSelect as alias for safety)
   bindSelect(inputId, options, cfg = {}) {
-    const inp = document.getElementById(inputId);
-    if (!inp) return;
-    if (cfg.chipContainerId) {
-      const chips = document.getElementById(cfg.chipContainerId);
-      if (chips) {
-        chips.innerHTML = "";
-        chips.classList.add("hidden");
-      }
-    }
-    inp.removeAttribute("list");
-
-    let entry = this.selects.get(inputId);
-    if (!entry) {
-      const sel = document.createElement("select");
-      sel.className = "hd-select";
-      sel.dataset.hdFor = inputId;
-      inp.parentNode.insertBefore(sel, inp);
-      inp.classList.add("hd-manual-input");
-
-      sel.addEventListener("change", () => {
-        const cur = this.selects.get(inputId);
-        if (!cur) return;
-        if (sel.value === "__MANUAL__") {
-          inp.dataset.hdManual = "1";
-          inp.classList.remove("hidden");
-          inp.focus();
-          return;
-        }
-        delete inp.dataset.hdManual;
-        inp.classList.add("hidden");
-        inp.value = sel.value;
-        inp.dispatchEvent(new Event("input", { bubbles: true }));
-        if (typeof cur.onChange === "function") cur.onChange(sel.value);
-      });
-
-      entry = { inp, sel, options: [], placeholder: cfg.placeholder || "-- Select --", onChange: cfg.onChange || null };
-      this.selects.set(inputId, entry);
-    }
-
-    entry.options = this.cleanOptions(options);
-    if (cfg.placeholder) entry.placeholder = cfg.placeholder;
-    if (cfg.onChange) entry.onChange = cfg.onChange;
-    this.syncSelect(inputId);
+    this.bindCombo(inputId, options, cfg);
   },
 
-  syncSelect(inputId) {
-    const entry = this.selects.get(inputId);
-    if (!entry) return;
-    const { inp, sel, options, placeholder } = entry;
-    const curVal = String(inp.value || "").trim();
-    const list = [...options];
-    if (curVal && !list.some(o => o.toLowerCase() === curVal.toLowerCase())) {
-      list.unshift(curVal);
-    }
-    const matchedVal = curVal ? (list.find(o => o.toLowerCase() === curVal.toLowerCase()) || curVal) : "";
-
-    sel.innerHTML = "";
-    const blankOpt = document.createElement("option");
-    blankOpt.value = "";
-    blankOpt.textContent = placeholder;
-    sel.appendChild(blankOpt);
-
-    list.forEach(val => {
-      const opt = document.createElement("option");
-      opt.value = val;
-      opt.textContent = val;
-      sel.appendChild(opt);
-    });
-
-    const manualOpt = document.createElement("option");
-    manualOpt.value = "__MANUAL__";
-    manualOpt.textContent = "+ Type manually...";
-    sel.appendChild(manualOpt);
-
-    if (inp.dataset.hdManual === "1" && !matchedVal) {
-      sel.value = "__MANUAL__";
-      inp.classList.remove("hidden");
-    } else {
-      sel.value = matchedVal;
-      if (inp.dataset.hdManual !== "1") {
-        inp.classList.add("hidden");
-      }
-    }
-  },
-
-  // Group B: Text Box + Floating Dropdown List (live filter, zero layout shift)
   bindCombo(inputId, options, cfg = {}) {
     this.ensureGlobal();
     const inp = document.getElementById(inputId);
@@ -716,11 +671,182 @@ const HybridDropdown = {
   },
 
   syncAll() {
-    this.selects.forEach((_, id) => {
-      const entry = this.selects.get(id);
-      if (entry) delete entry.inp.dataset.hdManual;
-      this.syncSelect(id);
+    this.closeFloat();
+  }
+};
+
+const RecycleBin = {
+  init() {
+    const btnOpen = document.getElementById("btnOpenRecycleBin");
+    const btnClose1 = document.getElementById("btnCloseRecycleBin");
+    const btnClose2 = document.getElementById("btnCloseRecycleBin2");
+    const btnEmpty = document.getElementById("btnEmptyRecycleBin");
+    const listEl = document.getElementById("recycleBinList");
+
+    if (btnOpen) {
+      btnOpen.addEventListener("click", () => {
+        document.getElementById("settingsModal")?.classList.add("hidden");
+        this.render();
+        document.getElementById("recycleBinModal")?.classList.remove("hidden");
+      });
+    }
+    [btnClose1, btnClose2].forEach(b => {
+      if (b) b.addEventListener("click", () => document.getElementById("recycleBinModal")?.classList.add("hidden"));
     });
+    if (btnEmpty) btnEmpty.addEventListener("click", () => this.emptyAll());
+
+    if (listEl) {
+      listEl.addEventListener("click", (e) => {
+        const resBtn = e.target.closest("[data-bin-restore]");
+        if (resBtn) {
+          this.restoreItem(resBtn.dataset.binKind, resBtn.dataset.binRestore);
+          return;
+        }
+        const delBtn = e.target.closest("[data-bin-perm]");
+        if (delBtn) {
+          this.deleteForever(delBtn.dataset.binKind, delBtn.dataset.binPerm);
+        }
+      });
+    }
+
+    AppStore.onUpdate(() => this.updateCountBadge());
+  },
+
+  getBinnedItems() {
+    const delivs = (AppStore.deliveries || [])
+      .filter(t => AppStore.isDeliveryDeleted(t))
+      .map(t => {
+        const info = AppStore.parseDeletedDelivery(t) || {};
+        return {
+          kind: "delivery",
+          id: String(t.Task_ID),
+          title: `${t.Direction || "Outward"} — ${t.Office_Name || "Task"}`,
+          sub: t.Items_Summary || t.Enquiry_Text || t.Nature || "",
+          deletedAt: info.deletedAt || "",
+          ts: DateTimeHelper.timestampMs(info.deletedAt, t.Task_ID)
+        };
+      });
+
+    const batches = (AppStore.batches || [])
+      .filter(b => AppStore.isBatchDeleted(b))
+      .map(b => {
+        const dt = AppStore.getBatchDeletedAt(b);
+        return {
+          kind: "postage",
+          id: String(b.Batch_ID),
+          title: `✉️ Postage — SOM #${b.SOM_Number || "?"}`,
+          sub: `${b.Total_Articles || 0} Postage (Speed: ${b.Speed_Posts || 0}, R Parcel: ${b.Registered_Parcels || 0}, Ordinary: ${b.Ordinary_Posts || 0})`,
+          deletedAt: dt,
+          ts: DateTimeHelper.timestampMs(dt, b.Batch_ID)
+        };
+      });
+
+    return [...delivs, ...batches].sort((a, b) => b.ts - a.ts);
+  },
+
+  updateCountBadge() {
+    const el = document.getElementById("recycleBinCount");
+    if (el) el.textContent = String(this.getBinnedItems().length);
+  },
+
+  render() {
+    const items = this.getBinnedItems();
+    this.updateCountBadge();
+    const listEl = document.getElementById("recycleBinList");
+    const emptyBtn = document.getElementById("btnEmptyRecycleBin");
+    if (emptyBtn) emptyBtn.classList.toggle("hidden", items.length === 0);
+    if (!listEl) return;
+
+    if (!items.length) {
+      listEl.innerHTML = `<div class="card muted small" style="text-align:center;">Recycle Bin is empty.</div>`;
+      return;
+    }
+
+    const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    listEl.innerHTML = items.map(it => `
+      <div class="history-item" style="margin-bottom:8px;">
+        <div class="row-between">
+          <strong>${esc(it.title)}</strong>
+          <span class="small muted">${esc(DateTimeHelper.formatShort(it.deletedAt) || "")}</span>
+        </div>
+        ${it.sub ? `<div class="small muted mt-6">${esc(it.sub)}</div>` : ""}
+        <div class="row-gap mt-8">
+          <button type="button" class="btn-mini accent" style="flex:1;" data-bin-kind="${it.kind}" data-bin-restore="${esc(it.id)}">↩ Restore</button>
+          <button type="button" class="btn-mini" style="color:var(--danger); border-color:#fecaca;" data-bin-kind="${it.kind}" data-bin-perm="${esc(it.id)}">✕ Delete Forever</button>
+        </div>
+      </div>
+    `).join("");
+  },
+
+  async restoreItem(kind, id) {
+    if (kind === "delivery") {
+      const t = AppStore.deliveries.find(x => String(x.Task_ID) === String(id));
+      if (!t) return;
+      const info = AppStore.parseDeletedDelivery(t);
+      t.Delivery_Status = info ? info.prevStatus : "";
+      await AppStore.pushAction("saveDelivery", t);
+      showToast(`Restored ${t.Office_Name || "task"} ✓`);
+    } else if (kind === "postage") {
+      const b = AppStore.batches.find(x => String(x.Batch_ID) === String(id));
+      if (!b) return;
+      const somConflict = AppStore.getActiveBatches().some(
+        x => String(x.SOM_Number).trim().toLowerCase() === String(b.SOM_Number).trim().toLowerCase()
+      );
+      if (somConflict) {
+        showToast(`SOM #${b.SOM_Number} is already in use by an active batch.`);
+        return;
+      }
+      let pt = {};
+      try { pt = JSON.parse(b.Proof_Tracking_JSON || "{}"); } catch (_) {}
+      delete pt._deleted;
+      delete pt._deletedAt;
+      b.Proof_Tracking_JSON = JSON.stringify(pt);
+      await AppStore.pushAction("saveBatch", b);
+      showToast(`Restored SOM #${b.SOM_Number} ✓`);
+    }
+    this.render();
+  },
+
+  async deleteForever(kind, id) {
+    if (!confirm("Permanently delete this record from Google Sheets? This cannot be undone.")) return;
+    if (kind === "delivery") {
+      const idx = AppStore.deliveries.findIndex(x => String(x.Task_ID) === String(id));
+      if (idx !== -1) {
+        const removed = AppStore.deliveries.splice(idx, 1)[0];
+        await AppStore.pushAction("deleteDelivery", { Task_ID: removed.Task_ID });
+      }
+    } else if (kind === "postage") {
+      const idx = AppStore.batches.findIndex(x => String(x.Batch_ID) === String(id));
+      if (idx !== -1) {
+        const removed = AppStore.batches.splice(idx, 1)[0];
+        await AppStore.pushAction("deleteBatch", { Batch_ID: removed.Batch_ID });
+      }
+    }
+    this.render();
+    showToast("Permanently deleted");
+  },
+
+  async emptyAll() {
+    const items = this.getBinnedItems();
+    if (!items.length) return;
+    if (!confirm(`Permanently delete all ${items.length} item(s) in Recycle Bin? This cannot be undone.`)) return;
+    for (const it of items) {
+      if (it.kind === "delivery") {
+        const idx = AppStore.deliveries.findIndex(x => String(x.Task_ID) === String(it.id));
+        if (idx !== -1) {
+          const removed = AppStore.deliveries.splice(idx, 1)[0];
+          await AppStore.pushAction("deleteDelivery", { Task_ID: removed.Task_ID });
+        }
+      } else if (it.kind === "postage") {
+        const idx = AppStore.batches.findIndex(x => String(x.Batch_ID) === String(it.id));
+        if (idx !== -1) {
+          const removed = AppStore.batches.splice(idx, 1)[0];
+          await AppStore.pushAction("deleteBatch", { Batch_ID: removed.Batch_ID });
+        }
+      }
+    }
+    this.render();
+    showToast("Recycle Bin emptied");
   }
 };
 
@@ -764,11 +890,14 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
+  RecycleBin.init();
+
   const btnSettings = document.getElementById("btnSettings");
   if (btnSettings) {
     btnSettings.addEventListener("click", (e) => {
       e.stopPropagation();
       document.getElementById("settingsApiUrl").value = AppStore.apiUrl.includes("PASTE_YOUR") ? "" : AppStore.apiUrl;
+      RecycleBin.updateCountBadge();
       settingsModal.classList.remove("hidden");
     });
   }

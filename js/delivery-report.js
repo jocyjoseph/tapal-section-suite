@@ -1759,15 +1759,15 @@ Object.assign(DeliveryModule, {
   },
 
   async deleteSingleDelivery(taskId) {
-    const idx = AppStore.deliveries.findIndex(t => String(t.Task_ID) === String(taskId));
-    if (idx === -1) return;
-    const removed = AppStore.deliveries[idx];
-    AppStore.deliveries.splice(idx, 1);
-    await AppStore.pushAction("deleteDelivery", { Task_ID: removed.Task_ID });
+    const t = AppStore.deliveries.find(x => String(x.Task_ID) === String(taskId));
+    if (!t) return;
+    const prevStatus = String(t.Delivery_Status || "");
+    t.Delivery_Status = `__BIN__|${DateTimeHelper.nowLocalISO()}|${prevStatus}`;
+    await AppStore.pushAction("saveDelivery", t);
     this.renderActiveTasks();
     this.renderUnreportedTasks();
     this.renderHistory();
-    showToast(`Deleted record (${removed.Office_Name})`);
+    showToast(`Moved to Recycle Bin (${t.Office_Name || "Task"})`);
   }
 
 });

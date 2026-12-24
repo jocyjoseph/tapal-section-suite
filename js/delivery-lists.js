@@ -93,7 +93,7 @@ Object.assign(DeliveryModule, {
   },
 
   renderUnreportedTasks() {
-    const unrepTasks = AppStore.deliveries.filter(t => {
+    const unrepTasks = AppStore.getActiveDeliveries().filter(t => {
       if (this.isCancelledTask(t) || this.isHeldForCorrection(t) || this.isReturnedClosed(t) || this.isScheduledPickup(t)) return false;
       const dir = t.Direction || "Outward";
       if (dir === "Outward" && (t.Delivery_Status === "Delivered" || t.Delivery_Status === "Returned") && !t.Receipt_Given) return true;
@@ -109,7 +109,7 @@ Object.assign(DeliveryModule, {
       ? PostageModule.isBatchReadyForFullReport(b)
       : Boolean(b.SOM_Received && b.Receipt_Received);
 
-    const unrepPostage = (AppStore.batches || []).filter(b => isSentPostage(b) && b.Given_To_Tapal !== "Yes");
+    const unrepPostage = AppStore.getActiveBatches().filter(b => isSentPostage(b) && b.Given_To_Tapal !== "Yes");
     const batchablePostage = unrepPostage.filter(isBatchablePostage);
     const totalUnrep = unrepTasks.length + unrepPostage.length;
     document.getElementById("dUnrepCount").textContent = totalUnrep;
@@ -170,8 +170,8 @@ Object.assign(DeliveryModule, {
         : "";
       const isPartial = b.Given_To_Tapal === "Partial";
       const hasAnyReady = pt
-        ? ((PostageModule.isProofResolved(pt.som.status) && !pt.som.handedOver) ||
-           (PostageModule.isProofResolved(pt.rec.status) && !pt.rec.handedOver))
+        ? (((pt.som.status === "Yes" || pt.som.status === "Lost") && !pt.som.handedOver) ||
+           ((pt.rec.status === "Yes" || pt.rec.status === "Lost") && !pt.rec.handedOver))
         : true;
       const nextStage = hasAnyReady ? 3 : 2;
       const nextLabel = hasAnyReady ? "Reporting →" : "Update Posting →";
@@ -205,8 +205,8 @@ Object.assign(DeliveryModule, {
   },
 
   renderHistory() {
-    const completed = AppStore.deliveries.filter(t => this.isCompletedLifecycle(t));
-    const reportedPostage = (AppStore.batches || []).filter(b => b.Given_To_Tapal === "Yes");
+    const completed = AppStore.getActiveDeliveries().filter(t => this.isCompletedLifecycle(t));
+    const reportedPostage = AppStore.getActiveBatches().filter(b => b.Given_To_Tapal === "Yes");
 
     this.populateSelectFilter("dHistoryFilterOffice", [
       ...completed.map(t => t.Office_Name),

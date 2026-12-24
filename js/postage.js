@@ -38,7 +38,7 @@ const PostageModule = {
       lostBy: "",
       lostReason: "",
       lostDt: "",
-      handedOver: Boolean(isFullReported && (legacyStatus === "Yes" || legacyStatus === "Lost")),
+      handedOver: Boolean(isFullReported && (legacyStatus === "Yes" || legacyStatus === "Lost" || legacyStatus === "NA")),
       handoverDt: isFullReported ? fallbackGivenDT : "",
       receiver: isFullReported ? (b?.Received_By_Name || "") : ""
     });
@@ -61,8 +61,26 @@ const PostageModule = {
     return { som, rec };
   },
 
+  isOrdinaryOnlyBatch(b = null) {
+    const src = b || this.currentBatch || {};
+    const spEl = document.getElementById("pSpeedPosts");
+    const rgEl = document.getElementById("pRegParcels");
+    const ordEl = document.getElementById("pOrdPosts");
+    const s = b ? Number(src.Speed_Posts || 0) : parseInt(spEl ? spEl.value : (src.Speed_Posts || 0), 10) || 0;
+    const r = b ? Number(src.Registered_Parcels || 0) : parseInt(rgEl ? rgEl.value : (src.Registered_Parcels || 0), 10) || 0;
+    const o = b ? Number(src.Ordinary_Posts || 0) : parseInt(ordEl ? ordEl.value : (src.Ordinary_Posts || 0), 10) || 0;
+    return s === 0 && r === 0 && o > 0;
+  },
+
+  updateOrdinaryProofUI() {
+    const btn = document.getElementById("btnBothProofRecNow");
+    if (btn) {
+      btn.textContent = this.isOrdinaryOnlyBatch() ? "✓ SOM Received" : "✓ Both Received (Same Time)";
+    }
+  },
+
   isProofResolved(status) {
-    return status === "Yes" || status === "Lost";
+    return status === "Yes" || status === "Lost" || status === "NA";
   },
 
   isBatchReadyForFullReport(b) {
@@ -86,6 +104,7 @@ const PostageModule = {
   },
 
   formatProofShortLabel(item, label) {
+    if (item.status === "NA") return `${label}: N/A`;
     if (item.handedOver) return `${label}: Reported ✓`;
     if (item.status === "Yes") return `${label}: Rec ✓`;
     if (item.status === "Lost") return `${label}: Lost`;
@@ -246,6 +265,12 @@ const PostageModule = {
       lostDtInp.value = DateTimeHelper.nowLocalISO();
       lostDtInp.max = DateTimeHelper.nowLocalISO();
     }
+    if (!isSom) {
+      const lostBtn = document.getElementById("btnRecMarkLost");
+      if (lostBtn) {
+        lostBtn.textContent = status === "Lost" ? "✕ Cancel Lost" : "Mark Lost";
+      }
+    }
     this.updateAutoLabels();
   },
 
@@ -260,17 +285,18 @@ const PostageModule = {
     const priorText = document.getElementById("pPriorHandoverText");
     const tapalLbl = document.getElementById("lblPTapalGiven");
 
-    const somReady = this.isProofResolved(pt.som.status) && !pt.som.handedOver;
-    const recReady = this.isProofResolved(pt.rec.status) && !pt.rec.handedOver;
+    const recIsNA = pt.rec.status === "NA";
+    const somReady = (pt.som.status === "Yes" || pt.som.status === "Lost") && !pt.som.handedOver;
+    const recReady = (pt.rec.status === "Yes" || pt.rec.status === "Lost") && !pt.rec.handedOver;
     const somPending = !this.isProofResolved(pt.som.status);
     const recPending = !this.isProofResolved(pt.rec.status);
 
     // Show prior partial handover line if one item was already handed over earlier
     const priorLines = [];
-    if (pt.som.handedOver && !pt.rec.handedOver) {
+    if (pt.som.handedOver && !pt.rec.handedOver && !recIsNA) {
       priorLines.push(`✓ SOM handed over${pt.som.handoverDt ? " on " + DateTimeHelper.formatShort(pt.som.handoverDt) : ""}${pt.som.receiver ? " to " + pt.som.receiver : ""}`);
     }
-    if (pt.rec.handedOver && !pt.som.handedOver) {
+    if (pt.rec.handedOver && !recIsNA && !pt.som.handedOver) {
       priorLines.push(`✓ Receipt handed over${pt.rec.handoverDt ? " on " + DateTimeHelper.formatShort(pt.rec.handoverDt) : ""}${pt.rec.receiver ? " to " + pt.rec.receiver : ""}`);
     }
     if (priorBox && priorText) {
@@ -353,6 +379,16 @@ const PostageModule = {
       document.getElementById("pDeliveredDTWrap").classList.add("hidden");
       document.getElementById("pSomRecDTWrap")?.classList.add("hidden");
       document.getElementById("pRecRecDTWrap")?.classList.add("hidden");
+      const ordOnly = this.isOrdinaryOnlyBatch();
+      const curRec = this.getToggle("pRecRecGroup");
+      if (ordOnly && !curRec) {
+        this.setToggle("pRecRecGroup", "NA");
+        this.applyProofStatusUI("rec", "NA", false);
+      } else if (!ordOnly && curRec === "NA") {
+        this.setToggle("pRecRecGroup", "");
+        this.applyProofStatusUI("rec", "", false);
+      }
+      this.updateOrdinaryProofUI();
     }
     if (stageNum === 3) {
       const inp = document.getElementById("pGivenDT");
@@ -431,6 +467,7 @@ const PostageModule = {
     document.getElementById("pReceivedBy").value = b.Received_By_Name || "";
     document.getElementById("pComments").value = b.Comments || "";
 
+    this.updateOrdinaryProofUI();
     this.refreshStage3ProofUI();
     this.updateAutoLabels();
     this.updateStageSummaries();
@@ -455,7 +492,7 @@ const PostageModule = {
     const existingCodes = [...speed, ...reg].map(c => c.toUpperCase());
 
     const historyMap = new Map();
-    (AppStore.batches || []).forEach(b => {
+    AppStore.getActiveBatches().forEach(b => {
       if (String(b.Batch_ID) === String(this.currentBatch.Batch_ID)) return;
       const codes = [b.Speed_Barcodes, b.Registered_Barcodes]
         .filter(Boolean)
@@ -697,6 +734,7 @@ const PostageModule = {
     const statusLabel = b.Given_To_Tapal === "Yes" ? "Reported" : b.Given_To_Tapal === "Partial" ? "Partial" : sent ? "Sent" : "Logged";
 
     const fmtProofDetail = (item, noReason) => {
+      if (item.status === "NA") return "Not Applicable (Ordinary Only)";
       if (item.status === "Yes") return `Received (${DateTimeHelper.formatShort(item.dt || b.Delivered_DateTime) || "—"})`;
       if (item.status === "Lost") return `Lost (${item.lostBy || "Unknown"}${item.lostDt ? ", " + DateTimeHelper.formatShort(item.lostDt) : ""})`;
       if (item.status === "No") return `Pending${noReason ? " — " + noReason : ""}`;
@@ -704,12 +742,15 @@ const PostageModule = {
     };
 
     const fmtHandoverLine = (item) => {
+      if (item.status === "NA") return "Not Applicable";
       if (!item.handedOver) return "Not handed over yet";
       return `${DateTimeHelper.formatShort(item.handoverDt || b.Given_DateTime) || "—"}${item.receiver ? " (" + item.receiver + ")" : ""}`;
     };
 
-    const splitHandover = (pt.som.handedOver !== pt.rec.handedOver) ||
-      (pt.som.handedOver && pt.rec.handedOver && (pt.som.handoverDt !== pt.rec.handoverDt || pt.som.receiver !== pt.rec.receiver));
+    const splitHandover = pt.rec.status !== "NA" && (
+      (pt.som.handedOver !== pt.rec.handedOver) ||
+      (pt.som.handedOver && pt.rec.handedOver && (pt.som.handoverDt !== pt.rec.handoverDt || pt.som.receiver !== pt.rec.receiver))
+    );
 
     const notes = [
       b.PO_Comments ? `Posting: ${b.PO_Comments}` : "",
@@ -768,19 +809,22 @@ const PostageModule = {
   },
 
   async deleteSingleBatch(batchId) {
-    const idx = AppStore.batches.findIndex(b => String(b.Batch_ID) === String(batchId));
-    if (idx === -1) return;
-    const removed = AppStore.batches[idx];
-    AppStore.batches.splice(idx, 1);
+    const b = AppStore.batches.find(x => String(x.Batch_ID) === String(batchId));
+    if (!b) return;
+    const pt = this.getProofTracking(b);
+    pt._deleted = true;
+    pt._deletedAt = DateTimeHelper.nowLocalISO();
+    b.Proof_Tracking_JSON = JSON.stringify(pt);
 
-    await AppStore.pushAction("deleteBatch", { Batch_ID: removed.Batch_ID });
+    await AppStore.pushAction("saveBatch", b);
     this.renderHistory();
     this.renderSearchResults();
     if (typeof DeliveryModule !== "undefined") {
       DeliveryModule.renderActiveTasks();
       DeliveryModule.renderUnreportedTasks();
+      DeliveryModule.renderHistory();
     }
-    showToast(`SOM #${removed.SOM_Number} deleted`);
+    showToast(`SOM #${b.SOM_Number} moved to Recycle Bin`);
   },
 
   // =========================================================
@@ -793,7 +837,7 @@ const PostageModule = {
       return false;
     }
 
-    const duplicate = AppStore.batches.find(
+    const duplicate = AppStore.getActiveBatches().find(
       b => String(b.SOM_Number).trim().toLowerCase() === som.toLowerCase() &&
            String(b.Batch_ID) !== String(this.currentBatch.Batch_ID)
     );
@@ -899,8 +943,9 @@ const PostageModule = {
     }
 
     const pt = this.getProofTracking(this.currentBatch);
-    const somReady = this.isProofResolved(pt.som.status) && !pt.som.handedOver;
-    const recReady = this.isProofResolved(pt.rec.status) && !pt.rec.handedOver;
+    const recIsNA = pt.rec.status === "NA";
+    const somReady = (pt.som.status === "Yes" || pt.som.status === "Lost") && !pt.som.handedOver;
+    const recReady = (pt.rec.status === "Yes" || pt.rec.status === "Lost") && !pt.rec.handedOver;
     const somPending = !this.isProofResolved(pt.som.status);
     const recPending = !this.isProofResolved(pt.rec.status);
 
@@ -922,13 +967,15 @@ const PostageModule = {
         pt.som.handoverDt = givenDT;
         pt.som.receiver = receiver;
       }
-      if (recReady || (!pt.rec.handedOver && this.isProofResolved(pt.rec.status))) {
+      if (recIsNA) {
+        pt.rec.handedOver = true;
+      } else if (recReady || (!pt.rec.handedOver && this.isProofResolved(pt.rec.status))) {
         pt.rec.handedOver = true;
         pt.rec.handoverDt = givenDT;
         pt.rec.receiver = receiver;
       }
 
-      const bothDone = pt.som.handedOver && pt.rec.handedOver;
+      const bothDone = pt.som.handedOver && (pt.rec.handedOver || recIsNA);
       this.currentBatch.Given_To_Tapal = bothDone ? "Yes" : "Partial";
       this.currentBatch.Tapal_No_Reason = "";
     } else {
@@ -970,7 +1017,10 @@ const PostageModule = {
       this.collapseAllStages();
     } else if (stageNum === 2) {
       const pt = this.getProofTracking(this.currentBatch);
-      if (this.isProofResolved(pt.som.status) || this.isProofResolved(pt.rec.status)) {
+      const hasHandoverItem =
+        (pt.som.status === "Yes" || pt.som.status === "Lost") ||
+        (pt.rec.status === "Yes" || pt.rec.status === "Lost");
+      if (hasHandoverItem) {
         this.openStage(3);
       } else {
         this.collapseAllStages();
@@ -1039,22 +1089,20 @@ const PostageModule = {
   },
 
   refreshLearnedChips() {
-    const counters = AppStore.rankByFrequency(AppStore.batches.map(b => b.Counter_Number), CONFIG.DEFAULT_COUNTERS).slice(0, 8);
-    const somReasons = AppStore.rankByFrequency(AppStore.batches.map(b => b.SOM_No_Reason), CONFIG.DEFAULT_SOM_NO_REASONS).slice(0, 8);
-    const recReasons = AppStore.rankByFrequency(AppStore.batches.map(b => b.Receipt_No_Reason), CONFIG.DEFAULT_REC_NO_REASONS).slice(0, 8);
-    const tapalReasons = AppStore.rankByFrequency(AppStore.batches.map(b => b.Tapal_No_Reason), CONFIG.DEFAULT_TAPAL_NO_REASONS).slice(0, 8);
-    const staff = AppStore.rankByFrequency(AppStore.batches.map(b => b.Received_By_Name)).slice(0, 10);
-    const poComments = AppStore.rankByFrequency(AppStore.batches.map(b => b.PO_Comments)).slice(0, 8);
-    const comments = AppStore.rankByFrequency(AppStore.batches.map(b => b.Comments)).slice(0, 8);
+    const activeBatches = AppStore.getActiveBatches();
+    const counters = AppStore.rankByFrequency(activeBatches.map(b => b.Counter_Number), CONFIG.DEFAULT_COUNTERS).slice(0, 8);
+    const somReasons = AppStore.rankByFrequency(activeBatches.map(b => b.SOM_No_Reason), CONFIG.DEFAULT_SOM_NO_REASONS).slice(0, 8);
+    const recReasons = AppStore.rankByFrequency(activeBatches.map(b => b.Receipt_No_Reason), CONFIG.DEFAULT_REC_NO_REASONS).slice(0, 8);
+    const tapalReasons = AppStore.rankByFrequency(activeBatches.map(b => b.Tapal_No_Reason), CONFIG.DEFAULT_TAPAL_NO_REASONS).slice(0, 8);
+    const staff = AppStore.rankByFrequency(activeBatches.map(b => b.Received_By_Name)).slice(0, 10);
+    const poComments = AppStore.rankByFrequency(activeBatches.map(b => b.PO_Comments)).slice(0, 8);
+    const comments = AppStore.rankByFrequency(activeBatches.map(b => b.Comments)).slice(0, 8);
 
-    // Group A: Native <select> + "+ Type manually..."
-    HybridDropdown.bindSelect("pCounterNumber", counters, { placeholder: "Select Counter", chipContainerId: "pCounterPills" });
-    HybridDropdown.bindSelect("pSomNoReason", somReasons, { placeholder: "Select Reason", chipContainerId: "pSomNoChips" });
-    HybridDropdown.bindSelect("pRecNoReason", recReasons, { placeholder: "Select Reason", chipContainerId: "pRecNoChips" });
-    HybridDropdown.bindSelect("pTapalNoReason", tapalReasons, { placeholder: "Select Reason", chipContainerId: "pTapalNoChips" });
-    HybridDropdown.bindSelect("pReceivedBy", staff, { placeholder: "Select Staff", chipContainerId: "pNameChips" });
-
-    // Group B: Text Box + Floating List
+    HybridDropdown.bindCombo("pCounterNumber", counters, { chipContainerId: "pCounterPills" });
+    HybridDropdown.bindCombo("pSomNoReason", somReasons, { chipContainerId: "pSomNoChips" });
+    HybridDropdown.bindCombo("pRecNoReason", recReasons, { chipContainerId: "pRecNoChips" });
+    HybridDropdown.bindCombo("pTapalNoReason", tapalReasons, { chipContainerId: "pTapalNoChips" });
+    HybridDropdown.bindCombo("pReceivedBy", staff, { chipContainerId: "pNameChips" });
     HybridDropdown.bindCombo("pPoComments", poComments, { chipContainerId: "pPoCommentChips" });
     HybridDropdown.bindCombo("pComments", comments, { chipContainerId: "pCommentChips" });
   },
@@ -1069,7 +1117,7 @@ const PostageModule = {
 
   renderSearchResults() {
     const q = document.getElementById("postageSearchInput").value.trim().toLowerCase();
-    let results = this.sortNewestFirst(AppStore.batches);
+    let results = this.sortNewestFirst(AppStore.getActiveBatches());
 
     if (this.searchFilter === "LOGGED") {
       results = results.filter(b => !this.isSentBatch(b));
@@ -1098,7 +1146,7 @@ const PostageModule = {
   },
 
   renderHistory() {
-    let list = this.sortNewestFirst(AppStore.batches);
+    let list = this.sortNewestFirst(AppStore.getActiveBatches());
     if (this.historyFilter === "LOGGED") list = list.filter(b => !this.isSentBatch(b));
     if (this.historyFilter === "SENT") list = list.filter(b => this.isSentBatch(b));
 
@@ -1263,12 +1311,30 @@ const PostageModule = {
     document.getElementById("btnBothProofRecNow")?.addEventListener("click", () => {
       const postDT = document.getElementById("pDeliveredDT").value || DateTimeHelper.nowLocalISO();
       this.setToggle("pSomRecGroup", "Yes");
-      this.setToggle("pRecRecGroup", "Yes");
       document.getElementById("pSomRecDT").value = postDT;
-      document.getElementById("pRecRecDT").value = postDT;
       this.applyProofStatusUI("som", "Yes", false);
-      this.applyProofStatusUI("rec", "Yes", false);
-      showToast("Both SOM & Receipt marked Received ✓");
+      if (this.isOrdinaryOnlyBatch()) {
+        this.setToggle("pRecRecGroup", "NA");
+        this.applyProofStatusUI("rec", "NA", false);
+        showToast("SOM marked Received (Receipt: N/A) ✓");
+      } else {
+        this.setToggle("pRecRecGroup", "Yes");
+        document.getElementById("pRecRecDT").value = postDT;
+        this.applyProofStatusUI("rec", "Yes", false);
+        showToast("Both SOM & Receipt marked Received ✓");
+      }
+    });
+
+    document.getElementById("btnRecMarkLost")?.addEventListener("click", () => {
+      const cur = this.getToggle("pRecRecGroup");
+      if (cur === "Lost") {
+        const fallback = this.isOrdinaryOnlyBatch() ? "NA" : "";
+        this.setToggle("pRecRecGroup", fallback);
+        this.applyProofStatusUI("rec", fallback, false);
+      } else {
+        this.setToggle("pRecRecGroup", "Lost");
+        this.applyProofStatusUI("rec", "Lost", true);
+      }
     });
 
     document.querySelectorAll("#pSomRecGroup button").forEach(btn => {

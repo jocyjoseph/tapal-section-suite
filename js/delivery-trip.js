@@ -139,7 +139,7 @@ Object.assign(DeliveryModule, {
   },
 
   getSchedulableTasks() {
-    return AppStore.deliveries.filter(t => {
+    return AppStore.getActiveDeliveries().filter(t => {
       if (this.isCompletedLifecycle(t)) return false;
       const dir = t.Direction || "Outward";
       if (dir === "Inward" && !this.isScheduledPickup(t) && this.getLegNumber(t) <= 1 && !this.isReturnCollection(t)) return false;
@@ -150,7 +150,7 @@ Object.assign(DeliveryModule, {
   },
 
   getSchedulablePostage() {
-    return (AppStore.batches || []).filter(b => {
+    return AppStore.getActiveBatches().filter(b => {
       if (Number(b.Total_Articles) <= 0) return false;
       if (typeof PostageModule !== "undefined" && typeof PostageModule.isSentBatch === "function") {
         return !PostageModule.isSentBatch(b);

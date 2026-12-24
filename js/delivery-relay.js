@@ -233,8 +233,8 @@ Object.assign(DeliveryModule, {
       ...(AppStore.batches || []).map(b => b.Received_By_Name || b.Received_By || b.Tapal_Received_By)
     ]).slice(0, 10);
 
-    HybridDropdown.bindSelect("grpReceiptNoReason", noReasons, { placeholder: "Select Reason", chipContainerId: "grpReceiptNoChips" });
-    HybridDropdown.bindSelect("grpReceiverName", receivers, { placeholder: "Select Staff", chipContainerId: "grpReceiverChips" });
+    HybridDropdown.bindCombo("grpReceiptNoReason", noReasons, { chipContainerId: "grpReceiptNoChips" });
+    HybridDropdown.bindCombo("grpReceiverName", receivers, { chipContainerId: "grpReceiverChips" });
 
     document.getElementById("groupReportModal").classList.remove("hidden");
   },

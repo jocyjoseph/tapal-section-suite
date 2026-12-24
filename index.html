@@ -232,11 +232,15 @@
               </div>
             </div>
             <div class="form-group">
-              <label>Receipt Status</label>
+              <div class="row-between mb-6">
+                <label style="margin:0;">Receipt Status</label>
+                <button type="button" id="btnRecMarkLost" class="btn-mini" style="padding:2px 8px; font-size:0.72rem; color:var(--danger); border-color:#fecaca; background:#fff5f5;">Mark Lost</button>
+              </div>
               <div class="toggle-row" id="pRecRecGroup">
                 <button type="button" class="toggle-btn" data-val="Yes">Received</button>
                 <button type="button" class="toggle-btn" data-val="No">Pending</button>
-                <button type="button" class="toggle-btn" data-val="Lost">Lost</button>
+                <button type="button" class="toggle-btn" data-val="NA">N/A</button>
+                <button type="button" class="toggle-btn hidden" data-val="Lost">Lost</button>
               </div>
               <div id="pRecRecDTBox" class="hidden mt-6">
                 <div class="auto-dt-strip">
@@ -1906,10 +1910,10 @@
         </div>
       </div>
       <div id="postageDeleteWarningBox" class="no-reason-box hidden mt-12">
-        <div class="small" style="font-weight:800; color:var(--danger);">🗑️ Warning: Permanently Delete This SOM?</div>
-        <div class="small mt-6">This will permanently delete this SOM record and its barcodes from Google Sheets. This cannot be undone.</div>
+        <div class="small" style="font-weight:800; color:var(--danger);">🗑️ Move This SOM to Recycle Bin?</div>
+        <div class="small mt-6">It will be hidden from Postage lists and can be restored anytime from Settings → Recycle Bin.</div>
         <div class="row-gap mt-8">
-          <button type="button" id="btnConfirmDeletePostage" class="btn btn-danger btn-sm" style="flex:1;">Yes, Delete Record</button>
+          <button type="button" id="btnConfirmDeletePostage" class="btn btn-danger btn-sm" style="flex:1;">Move to Bin</button>
           <button type="button" id="btnCancelPostageDeleteWarn" class="btn btn-secondary btn-sm">Cancel</button>
         </div>
       </div>
@@ -2024,10 +2028,10 @@
         </div>
       </div>
       <div id="deliveryDeleteWarningBox" class="no-reason-box hidden" style="margin:0 22px 12px;">
-        <div class="small" style="font-weight:800; color:var(--danger);">🗑️ Warning: Permanently Delete This Record?</div>
-        <div class="small mt-6">This will permanently remove this record from Reported history and Google Sheets. This cannot be undone.</div>
+        <div class="small" style="font-weight:800; color:var(--danger);">🗑️ Move This Record to Recycle Bin?</div>
+        <div class="small mt-6">It will be hidden from your lists and can be restored anytime from Settings → Recycle Bin.</div>
         <div class="row-gap mt-8">
-          <button type="button" id="btnConfirmDeleteHistory" class="btn btn-danger btn-sm" style="flex:1;">Yes, Delete Record</button>
+          <button type="button" id="btnConfirmDeleteHistory" class="btn btn-danger btn-sm" style="flex:1;">Move to Bin</button>
           <button type="button" id="btnCancelHistoryDeleteWarn" class="btn btn-secondary btn-sm">Cancel</button>
         </div>
       </div>
@@ -2073,6 +2077,25 @@
       <div class="row-gap mt-12">
         <button type="button" id="btnSaveSettings" class="btn btn-primary" style="flex:1;">Save & Sync</button>
         <button type="button" id="btnCloseSettings" class="btn btn-secondary">Close</button>
+      </div>
+      <div class="form-group" style="margin-top:12px; padding-top:10px; border-top:1px dashed #cbd5e1;">
+        <button type="button" id="btnOpenRecycleBin" class="btn btn-secondary btn-block">🗑 Recycle Bin (<span id="recycleBinCount">0</span>)</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Recycle Bin Modal -->
+  <div id="recycleBinModal" class="modal hidden no-print">
+    <div class="modal-card" style="max-width:480px; max-height:88vh; display:flex; flex-direction:column;">
+      <div class="row-between">
+        <h3 style="margin:0;">🗑 Recycle Bin</h3>
+        <button type="button" id="btnCloseRecycleBin" class="btn btn-secondary btn-sm">×</button>
+      </div>
+      <div class="small muted mt-6">Deleted Postage and Inward/Outward records stay here until you restore them or delete them forever.</div>
+      <div id="recycleBinList" class="mt-8" style="flex:1; min-height:0; overflow-y:auto;"></div>
+      <div class="row-between mt-12">
+        <button type="button" id="btnEmptyRecycleBin" class="btn btn-danger btn-sm hidden">Empty Bin</button>
+        <button type="button" id="btnCloseRecycleBin2" class="btn btn-primary btn-sm" style="margin-left:auto;">Close</button>
       </div>
     </div>
   </div>

@@ -2676,6 +2676,11 @@ input[type="text"], input[type="number"], input[type="datetime-local"], input[ty
   justify-content: space-between;
   gap: 8px;
 }
+.toggle-btn[data-val="NA"].selected {
+  background: #475569;
+  border-color: #475569;
+  color: #fff;
+}
 .hd-float-item:hover,
 .hd-float-item.is-selected {
   background: var(--primary-light);
